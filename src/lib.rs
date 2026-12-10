@@ -1,0 +1,114 @@
+//! erqol: Elden Ring offline QoL mod, loaded by Mod Engine 2 as an external DLL.
+mod config;
+mod cursor;
+mod dev;
+mod features;
+mod fmg;
+mod hotkeys;
+mod menu;
+mod overlay;
+mod quests;
+mod status;
+mod ui;
+mod world;
+pub mod log;
+mod patch;
+mod vpad;
+
+use std::{
+    path::PathBuf,
+    sync::{OnceLock, atomic::{AtomicBool, Ordering}},
+    time::Duration,
+};
+
+use config::Config;
+use eldenring::{cs::{CSTaskGroupIndex, CSTaskImp}, fd4::FD4TaskData};
+use fromsoftware_shared::SharedTaskImpExt;
+use windows::Win32::{Foundation::HMODULE, System::LibraryLoader::GetModuleFileNameW};
+
+pub static CONFIG: OnceLock<Config> = OnceLock::new();
+/// Folder holding erqol.dll (config, logs, saved journal).
+pub static DIR: OnceLock<PathBuf> = OnceLock::new();
+static HMODULE_RAW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn dll_dir(hmodule: HMODULE) -> PathBuf {
+    let mut buf = [0u16; 1024];
+    let n = unsafe { GetModuleFileNameW(Some(hmodule), &mut buf) } as usize;
+    PathBuf::from(String::from_utf16_lossy(&buf[..n])).parent().map(|p| p.to_path_buf()).unwrap_or_default()
+}
+
+/// Runs `f` and swallows panics so a mod bug can never unwind into game code.
+fn guarded(name: &str, f: impl FnOnce()) {
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_err() {
+        log!("[{name}] panicked; skipped this frame");
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ()) -> bool {
+    if reason != 1 {
+        return true;
+    }
+    HMODULE_RAW.store(hmodule.0 as usize, Ordering::Relaxed);
+    let dir = dll_dir(hmodule);
+    log::init(&dir);
+    let _ = DIR.set(dir.clone());
+    log!("erqol {} loading from {}", env!("CARGO_PKG_VERSION"), dir.display());
+    let cfg = CONFIG.get_or_init(|| Config::load(&dir));
+    // Code patches go in now, before the game reads the patched values.
+    features::apply_code_patches(cfg);
+    menu::init_pause();
+    cursor::install();
+    dev::init(&dir);
+
+    std::thread::spawn(|| {
+        let Ok(tasks) = CSTaskImp::wait_for_instance(Duration::from_secs(120)) else {
+            log!("[init] game task system never appeared; runtime features disabled");
+            return;
+        };
+        log!("[init] task system ready");
+        static PARAMS_DONE: AtomicBool = AtomicBool::new(false);
+        tasks.run_recurring(
+            |_: &FD4TaskData| {
+                guarded("frame", || {
+                    let cfg = CONFIG.get().unwrap();
+                    if !PARAMS_DONE.load(Ordering::Relaxed) && features::apply_params(cfg) {
+                        PARAMS_DONE.store(true, Ordering::Relaxed);
+                    }
+                    hotkeys::tick(cfg);
+                    menu::tick();
+                    cursor::release();
+                    dev::tick();
+                })
+            },
+            CSTaskGroupIndex::FrameBegin,
+        );
+        tasks.run_recurring(|_: &FD4TaskData| guarded("input", dev::inject), CSTaskGroupIndex::GameFlowStep);
+        // World/quest/inventory model for the journal, tracker and minimap (twice a second).
+        static WORLD_TICK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        tasks.run_recurring(
+            |_: &FD4TaskData| {
+                if WORLD_TICK.fetch_add(1, Ordering::Relaxed) % 30 == 0 { guarded("world", world::refresh); }
+            },
+            CSTaskGroupIndex::FrameBegin,
+        );
+
+        let cfg = CONFIG.get().unwrap();
+        // Camera + enemies, collected after the camera has updated so projections match this frame.
+        tasks.run_recurring(
+            |_: &FD4TaskData| guarded("status", || {
+                let c = CONFIG.get().unwrap();
+                status::collect(c.overlay_range, c.overlay_show_all)
+            }),
+            CSTaskGroupIndex::DrawParamUpdate,
+        );
+        let hmodule = HMODULE_RAW.load(Ordering::Relaxed);
+        let r = hudhook::Hudhook::builder()
+            .with::<hudhook::hooks::dx12::ImguiDx12Hooks>(overlay::Overlay::new(cfg.clone()))
+            .with_hmodule(hudhook::windows::Win32::Foundation::HINSTANCE(hmodule as *mut _))
+            .build()
+            .apply();
+        log!("[overlay] DX12 hooks: {r:?}");
+    });
+    true
+}

@@ -1,0 +1,28 @@
+[package]
+name = "erqol"
+version = "0.1.0"
+edition = "2024"
+description = "Elden Ring offline QoL mod (Mod Engine 2 external DLL)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Pinned to the commit that added Elden Ring 2.7.2.0 support.
+eldenring = { git = "https://github.com/vswarte/fromsoftware-rs", rev = "8f76807d4bb5df9e71cedf35592a12cb11c7888c" }
+fromsoftware-shared = { git = "https://github.com/vswarte/fromsoftware-rs", rev = "8f76807d4bb5df9e71cedf35592a12cb11c7888c" }
+hudhook = { git = "https://github.com/veeenu/hudhook", rev = "6a361de92396bcbb1f46cec31348fd73344ed031", features = ["imgui-tables-api"] }
+glam = "0.30"
+pelite = "0.10"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+retour = "0.3"
+
+[dependencies.windows]
+version = "0.61"
+features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+debug = 1

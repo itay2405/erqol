@@ -1,0 +1,470 @@
+# erqol quest database.
+# done: boss:<GameAreaParam id> | grace:<Site of Grace name> | item:<exact item name> | flag:<event flag> | manual
+#       (alternatives separated by " | "). Steps without an automatic check are ticked by hand.
+# at:   where to go (boss:<id> or grace:<name>); drives the waypoint, minimap route and arrow.
+# Boss ids come from the game's GameAreaParam (names: Paramdex).
+
+# ---------------------------------------------------------------- Main story
+[[quest]]
+id = "main_stormveil"
+name = "The Grafted Lord"
+kind = "Main Story"
+region = "Limgrave"
+summary = "Reach Stormveil Castle and claim Godrick's Great Rune."
+[[quest.step]]
+text = "Get Torrent from Melina (rest at the grace near Gatefront Ruins or Church of Elleh)"
+done = "item:Spectral Steed Whistle"
+[[quest.step]]
+text = "Defeat Margit, the Fell Omen at the Stormveil gate"
+at = "boss:10000850"
+done = "boss:10000850"
+[[quest.step]]
+text = "Defeat Godrick the Grafted"
+at = "boss:10000800"
+done = "boss:10000800"
+
+[[quest]]
+id = "main_liurnia"
+name = "Queen of the Full Moon"
+kind = "Main Story"
+region = "Liurnia of the Lakes"
+summary = "Enter the Academy of Raya Lucaria and defeat Rennala."
+[[quest.step]]
+text = "Find the Academy Glintstone Key (guarded by Glintstone Dragon Smarag)"
+at = "boss:1034450800"
+done = "item:Academy Glintstone Key"
+[[quest.step]]
+text = "Defeat the Red Wolf of Radagon"
+at = "boss:14000850"
+done = "boss:14000850"
+[[quest.step]]
+text = "Defeat Rennala, Queen of the Full Moon"
+at = "boss:14000800"
+done = "boss:14000800"
+
+[[quest]]
+id = "main_radahn"
+name = "Radahn Festival"
+kind = "Main Story"
+region = "Caelid"
+summary = "Answer the festival call at Redmane Castle and fell the Starscourge."
+[[quest.step]]
+text = "Travel to Redmane Castle in southeast Caelid when the festival is announced"
+at = "boss:1051360800"
+[[quest.step]]
+text = "Defeat Starscourge Radahn"
+at = "boss:1052380800"
+done = "boss:1052380800"
+
+[[quest]]
+id = "main_capital"
+name = "The Royal Capital"
+kind = "Main Story"
+region = "Altus Plateau / Leyndell"
+summary = "With two Great Runes, ascend to the Altus Plateau and take Leyndell."
+[[quest.step]]
+text = "Obtain the Dectus Medallion (Left) in Fort Haight, Limgrave"
+done = "item:Dectus Medallion (Left)"
+[[quest.step]]
+text = "Obtain the Dectus Medallion (Right) in Fort Faroth, Caelid"
+done = "item:Dectus Medallion (Right)"
+[[quest.step]]
+text = "Defeat the Draconic Tree Sentinel at the Capital Rampart"
+at = "boss:1045520800"
+done = "boss:1045520800"
+[[quest.step]]
+text = "Defeat Godfrey, First Elden Lord (golden shade)"
+at = "boss:11000850"
+done = "boss:11000850"
+[[quest.step]]
+text = "Defeat Morgott, the Omen King"
+at = "boss:11000800"
+done = "boss:11000800"
+
+[[quest]]
+id = "main_giants"
+name = "Burn the Erdtree"
+kind = "Main Story"
+region = "Mountaintops of the Giants"
+summary = "Take the Grand Lift of Rold and reach the Forge of the Giants."
+[[quest.step]]
+text = "Receive the Rold Medallion after Morgott (from Melina)"
+done = "item:Rold Medallion"
+[[quest.step]]
+text = "Defeat the Fire Giant"
+at = "boss:1052520800"
+done = "boss:1052520800"
+[[quest.step]]
+text = "Rest at the Forge of the Giants grace and let Melina burn the Erdtree"
+done = "boss:13000850 | boss:13000800"
+
+[[quest]]
+id = "main_farum"
+name = "Crumbling Farum Azula"
+kind = "Main Story"
+region = "Crumbling Farum Azula"
+summary = "Find a way through the thorns at the Erdtree."
+[[quest.step]]
+text = "Defeat the Godskin Duo"
+at = "boss:13000850"
+done = "boss:13000850"
+[[quest.step]]
+text = "Defeat Maliketh, the Black Blade"
+at = "boss:13000800"
+done = "boss:13000800"
+
+[[quest]]
+id = "main_ashen"
+name = "Elden Lord"
+kind = "Main Story"
+region = "Leyndell, Ashen Capital"
+summary = "Return to the ashen capital and face what waits beneath the Erdtree."
+[[quest.step]]
+text = "Defeat Sir Gideon Ofnir, the All-Knowing"
+at = "boss:11050850"
+done = "boss:11050850"
+[[quest.step]]
+text = "Defeat Godfrey, First Elden Lord / Hoarah Loux"
+at = "boss:11050800"
+done = "boss:11050800"
+[[quest.step]]
+text = "Defeat Radagon of the Golden Order and the Elden Beast"
+at = "boss:19000800"
+done = "boss:19000800"
+
+# ---------------------------------------------------------------- Endings
+[[quest]]
+id = "end_fracture"
+name = "Age of Fracture / Elden Lord"
+kind = "Ending"
+region = "Erdtree"
+summary = "The default endings: mend the ring (or not) after the Elden Beast."
+[[quest.step]]
+text = "Defeat the Elden Beast"
+at = "boss:19000800"
+done = "boss:19000800"
+[[quest.step]]
+text = "Choose to mend the Elden Ring (with or without a Mending Rune)"
+
+[[quest]]
+id = "end_stars"
+name = "Age of the Stars"
+kind = "Ending"
+region = "Liurnia / Ainsel River / Lake of Rot"
+summary = "Ranni's ending. Follow her questline to the end, then summon her after the Elden Beast."
+[[quest.step]]
+text = "Complete Ranni's questline (see 'Ranni the Witch')"
+done = "item:Dark Moon Ring"
+[[quest.step]]
+text = "Defeat the Elden Beast"
+at = "boss:19000800"
+done = "boss:19000800"
+[[quest.step]]
+text = "Use the summoning sign to call Ranni and choose her age"
+
+[[quest]]
+id = "end_frenzy"
+name = "Lord of Frenzied Flame"
+kind = "Ending"
+region = "Subterranean Shunning-Grounds"
+summary = "Embrace the Three Fingers beneath Leyndell. Shabriri's Woe and later talks with Hyetta help, but are optional."
+[[quest.step]]
+text = "Reach the Frenzied Flame Proscription deep in the Subterranean Shunning-Grounds"
+at = "boss:35000800"
+[[quest.step]]
+text = "Remove all armour and embrace the Three Fingers"
+[[quest.step]]
+text = "Defeat the Elden Beast"
+at = "boss:19000800"
+done = "boss:19000800"
+
+[[quest]]
+id = "end_duskborn"
+name = "Age of the Duskborn"
+kind = "Ending"
+region = "Deeproot Depths"
+summary = "Fia's ending. Help her reach Deeproot Depths and defeat the Lichdragon."
+[[quest.step]]
+text = "Meet Fia at the Roundtable Hold and accept her embrace (several times)"
+[[quest.step]]
+text = "Deliver the Weathered Dagger to D, then meet Fia in Deeproot Depths"
+[[quest.step]]
+text = "Defeat Fia's Champions"
+at = "boss:12030800"
+done = "boss:12030800"
+[[quest.step]]
+text = "Defeat Lichdragon Fortissax"
+at = "boss:12030850"
+done = "boss:12030850"
+[[quest.step]]
+text = "Take the Mending Rune of the Death-Prince from Fia"
+done = "item:Mending Rune of the Death-Prince"
+
+[[quest]]
+id = "end_order"
+name = "Age of Order"
+kind = "Ending"
+region = "Altus Plateau / Leyndell"
+summary = "Goldmask and Brother Corhyn. Solve Goldmask's riddle on the broken Leyndell bridge."
+[[quest.step]]
+text = "Find Corhyn and Goldmask at the Altus Plateau (Corhyn moves there from the Roundtable)"
+[[quest.step]]
+text = "Read the Law of Regression with Goldmask, then reach the Ashen Capital"
+[[quest.step]]
+text = "Take the Mending Rune of Perfect Order from Goldmask's body"
+done = "item:Mending Rune of Perfect Order"
+
+[[quest]]
+id = "end_despair"
+name = "Blessing of Despair"
+kind = "Ending"
+region = "Leyndell"
+summary = "The Dung Eater's ending. Free him with the Sewer-Gaol Key and give him the Seedbed Curses."
+[[quest.step]]
+text = "Find the Sewer-Gaol Key in Leyndell's Subterranean Shunning-Grounds"
+done = "item:Sewer-Gaol Key"
+[[quest.step]]
+text = "Give the Dung Eater five Seedbed Curses"
+[[quest.step]]
+text = "Take the Mending Rune of the Fell Curse"
+done = "item:Mending Rune of the Fell Curse"
+
+# ---------------------------------------------------------------- NPC questlines
+[[quest]]
+id = "npc_ranni"
+name = "Ranni the Witch"
+kind = "NPC Quest"
+region = "Liurnia / Nokron / Ainsel River"
+summary = "Serve Ranni at her Rise in northwest Liurnia. Talk to her after every step."
+[[quest.step]]
+text = "Meet Ranni at Ranni's Rise and swear service (after meeting Renna at Church of Elleh)"
+[[quest.step]]
+text = "Defeat Starscourge Radahn so the star falls"
+at = "boss:1052380800"
+done = "boss:1052380800"
+[[quest.step]]
+text = "Find the Fingerslayer Blade in Nokron, Eternal City (Night's Sacred Ground)"
+at = "boss:12020850"
+done = "item:Fingerslayer Blade"
+[[quest.step]]
+text = "Return the blade to Ranni, then take the Ainsel River well near Uhl Palace"
+[[quest.step]]
+text = "Find Miniature Ranni and beat the Baleful Shadow in Nokstella"
+at = "boss:12010800"
+done = "item:Miniature Ranni"
+[[quest.step]]
+text = "Cross the Lake of Rot and defeat Astel, Naturalborn of the Void"
+at = "boss:12040800"
+done = "boss:12040800"
+[[quest.step]]
+text = "Find the Cursemark of Death in the Grand Cloister"
+done = "item:Cursemark of Death"
+[[quest.step]]
+text = "Take the Dark Moon Ring from Ranni in the Cathedral of Manus Celes (Moonlight Altar)"
+at = "boss:1033420800"
+done = "item:Dark Moon Ring"
+
+[[quest]]
+id = "npc_millicent"
+name = "Millicent"
+kind = "NPC Quest"
+region = "Caelid / Altus / Haligtree"
+summary = "Cure Millicent's rot with Gowry's help, then follow her to the Haligtree."
+[[quest.step]]
+text = "Talk to Gowry at his shack in Caelid"
+[[quest.step]]
+text = "Defeat Commander O'Neil in the Swamp of Aeonia for the Unalloyed Gold Needle"
+at = "boss:1049380800"
+done = "item:Unalloyed Gold Needle"
+[[quest.step]]
+text = "Give the needle to Gowry, then to Millicent at the Church of the Plague"
+[[quest.step]]
+text = "Meet Millicent again in Altus (Erdtree-Gazing Hill), Mt. Gelmir and the Haligtree (help her in each summon)"
+[[quest.step]]
+text = "Defeat Malenia, Blade of Miquella"
+at = "boss:15000800"
+done = "boss:15000800"
+[[quest.step]]
+text = "Return to Millicent's spot near Malenia for Millicent's Prosthesis"
+done = "item:Millicent's Prosthesis"
+
+[[quest]]
+id = "npc_alexander"
+name = "Iron Fist Alexander"
+kind = "NPC Quest"
+region = "Limgrave / Caelid / Farum Azula"
+summary = "Free the jar warrior and follow him to the end of his journey."
+[[quest.step]]
+text = "Free Alexander from the ground in Stormhill (hit him)"
+[[quest.step]]
+text = "Meet him at the Radahn festival and fight Radahn"
+at = "boss:1052380800"
+done = "boss:1052380800"
+[[quest.step]]
+text = "Free him again in Mt. Gelmir, then meet him at the Fire Giant"
+at = "boss:1052520800"
+done = "boss:1052520800"
+[[quest.step]]
+text = "Duel him in Crumbling Farum Azula for Alexander's Innards"
+at = "boss:13000850"
+done = "item:Alexander's Innards"
+
+[[quest]]
+id = "npc_volcano"
+name = "Volcano Manor"
+kind = "NPC Quest"
+region = "Mt. Gelmir"
+summary = "Join Tanith's manor, finish its hunting contracts, then face Rykard."
+[[quest.step]]
+text = "Accept Tanith's invitation (Rya, Liurnia) and reach Volcano Manor"
+[[quest.step]]
+text = "Defeat the Godskin Noble in the temple"
+at = "boss:16000850"
+done = "boss:16000850"
+[[quest.step]]
+text = "Defeat the Abductor Virgins"
+at = "boss:16000860"
+done = "boss:16000860"
+[[quest.step]]
+text = "Defeat Rykard, Lord of Blasphemy"
+at = "boss:16000800"
+done = "boss:16000800"
+
+[[quest]]
+id = "npc_haligtree"
+name = "Miquella's Haligtree"
+kind = "NPC Quest"
+region = "Consecrated Snowfield / Haligtree"
+summary = "Reunite the Haligtree Secret Medallion and ride the lift at the Grand Lift of Rold."
+[[quest.step]]
+text = "Haligtree Secret Medallion (Left): Albus in the Village of the Albinaurics, Liurnia"
+done = "item:Haligtree Secret Medallion (Left)"
+[[quest.step]]
+text = "Haligtree Secret Medallion (Right): Castle Sol, Mountaintops"
+at = "boss:1051570800"
+done = "item:Haligtree Secret Medallion (Right)"
+[[quest.step]]
+text = "Defeat Loretta, Knight of the Haligtree"
+at = "boss:15000850"
+done = "boss:15000850"
+[[quest.step]]
+text = "Defeat Malenia, Blade of Miquella"
+at = "boss:15000800"
+done = "boss:15000800"
+
+[[quest]]
+id = "npc_mohg"
+name = "Lord of Blood"
+kind = "NPC Quest"
+region = "Mohgwyn Palace"
+summary = "White Mask Varre's path to Mohgwyn (or the teleporter in the Consecrated Snowfield)."
+[[quest.step]]
+text = "Follow Varre's task, or take the waygate in the Consecrated Snowfield"
+[[quest.step]]
+text = "Defeat Mohg, Lord of Blood"
+at = "boss:12050800"
+done = "boss:12050800"
+
+[[quest]]
+id = "npc_siofra"
+name = "The Eternal Cities"
+kind = "NPC Quest"
+region = "Siofra / Nokron / Ainsel"
+summary = "The underground rivers and their guardians."
+[[quest.step]]
+text = "Defeat the Ancestor Spirit in Siofra River"
+at = "boss:12080800"
+done = "boss:12080800"
+[[quest.step]]
+text = "Defeat the Mimic Tear in Nokron"
+at = "boss:12020850"
+done = "boss:12020850"
+[[quest.step]]
+text = "Defeat the Regal Ancestor Spirit"
+at = "boss:12090800"
+done = "boss:12090800"
+[[quest.step]]
+text = "Defeat the Valiant Gargoyles"
+at = "boss:12020800"
+done = "boss:12020800"
+
+# ---------------------------------------------------------------- Shadow of the Erdtree
+[[quest]]
+id = "dlc_enter"
+name = "Into the Land of Shadow"
+kind = "Shadow of the Erdtree"
+region = "Mohgwyn Palace"
+summary = "Requirements to enter the DLC."
+[[quest.step]]
+text = "Defeat Starscourge Radahn"
+at = "boss:1052380800"
+done = "boss:1052380800"
+[[quest.step]]
+text = "Defeat Mohg, Lord of Blood"
+at = "boss:12050800"
+done = "boss:12050800"
+[[quest.step]]
+text = "Touch the withered arm in Mohg's cocoon"
+done = "boss:20000800 | boss:2046460800 | boss:2048440800"
+
+[[quest]]
+id = "dlc_main"
+name = "Miquella's Path"
+kind = "Shadow of the Erdtree"
+region = "Realm of Shadow"
+summary = "The DLC's main route to Enir-Ilim. Collect Scadutree Fragments along the way."
+[[quest.step]]
+text = "Defeat the Divine Beast Dancing Lion in Belurat"
+at = "boss:20000800"
+done = "boss:20000800 | boss:2046460800"
+[[quest.step]]
+text = "Defeat Rellana, Twin Moon Knight in Castle Ensis"
+at = "boss:2048440800"
+done = "boss:2048440800"
+[[quest.step]]
+text = "Defeat Messmer the Impaler in Shadow Keep"
+at = "boss:21010800"
+done = "boss:21010800"
+[[quest.step]]
+text = "Defeat Romina, Saint of the Bud at the Ancient Ruins of Rauh"
+at = "boss:2044450800"
+done = "boss:2044450800"
+[[quest.step]]
+text = "Defeat Promised Consort Radahn in Enir-Ilim"
+at = "boss:20010800"
+done = "boss:20010800"
+
+[[quest]]
+id = "dlc_optional"
+name = "Shadow Lords"
+kind = "Shadow of the Erdtree"
+region = "Realm of Shadow"
+summary = "Major optional bosses of the DLC."
+[[quest.step]]
+text = "Defeat the Golden Hippopotamus"
+at = "boss:21000850"
+done = "boss:21000850"
+[[quest.step]]
+text = "Defeat Commander Gaius"
+at = "boss:2049480800"
+done = "boss:2049480800"
+[[quest.step]]
+text = "Defeat the Scadutree Avatar"
+at = "boss:2050480800"
+done = "boss:2050480800"
+[[quest.step]]
+text = "Defeat the Putrescent Knight"
+at = "boss:22000800"
+done = "boss:22000800"
+[[quest.step]]
+text = "Defeat Metyr, Mother of Fingers"
+at = "boss:25000800"
+done = "boss:25000800"
+[[quest.step]]
+text = "Defeat Midra, Lord of Frenzied Flame"
+at = "boss:28000800"
+done = "boss:28000800"
+[[quest.step]]
+text = "Defeat Bayle the Dread"
+at = "boss:2054390800"
+done = "boss:2054390800"

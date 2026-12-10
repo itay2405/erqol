@@ -1,0 +1,273 @@
+//! DX12 overlay (hudhook + imgui): enemy posture/status bars, boss panel, floating combat text.
+use std::time::Instant;
+
+use hudhook::{ImguiRenderLoop, RenderContext, imgui::{self, Context, FontId, FontSource, ImColor32, Ui}};
+
+use crate::status::{Cam, Enemy, PopupKind, SNAPSHOT, STATUS_NAMES};
+
+pub const STATUS_COLORS: [[u8; 3]; 7] = [
+    [111, 191, 64],  // poison
+    [222, 92, 46],   // scarlet rot
+    [214, 28, 52],   // hemorrhage
+    [150, 132, 176], // deathblight
+    [150, 220, 255], // frostbite
+    [130, 146, 255], // sleep
+    [255, 184, 40],  // madness
+];
+const POSTURE: [u8; 3] = [236, 214, 160];
+const POSTURE_HOT: [u8; 3] = [255, 112, 60];
+
+struct Floating { at: [f32; 3], text: String, kind: PopupKind, born: Instant, jitter: f32 }
+
+pub struct Overlay {
+    small: Option<FontId>,
+    big: Option<FontId>,
+    floats: Vec<Floating>,
+    seed: u32,
+    pub cfg: crate::config::Config,
+    ui: crate::ui::UiState,
+    /// Running error of the two candidate HP-tag coordinate spaces (see tag_to_screen).
+    tag_err: [f32; 2],
+}
+
+// SAFETY: FontIds are only used on the render thread that created them.
+unsafe impl Send for Overlay {}
+unsafe impl Sync for Overlay {}
+
+impl Overlay {
+    pub fn new(cfg: crate::config::Config) -> Self {
+        Self { small: None, big: None, floats: vec![], seed: 1, cfg, ui: Default::default(), tag_err: [0.0; 2] }
+    }
+}
+
+fn col(c: [u8; 3], a: f32) -> ImColor32 {
+    ImColor32::from_rgba(c[0], c[1], c[2], (a.clamp(0.0, 1.0) * 255.0) as u8)
+}
+
+/// World position -> screen pixels; None if behind the camera.
+pub fn project(cam: &Cam, p: [f32; 3], w: f32, h: f32) -> Option<[f32; 2]> {
+    let d = [p[0] - cam.pos[0], p[1] - cam.pos[1], p[2] - cam.pos[2]];
+    let dot = |a: [f32; 3]| a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
+    let (x, y, z) = (dot(cam.right), dot(cam.up), dot(cam.fwd));
+    if z < 0.3 { return None; }
+    let t = (cam.fov * 0.5).tan();
+    // Use the real screen aspect: the ultrawide patch widens the view to the full window.
+    let aspect = w / h;
+    let nx = x / (z * t * aspect);
+    let ny = y / (z * t);
+    if nx.abs() > 1.2 || ny.abs() > 1.2 { return None; }
+    Some([(nx + 1.0) * 0.5 * w, (1.0 - ny) * 0.5 * h])
+}
+
+fn load_font(ctx: &mut Context, size: f32) -> Option<FontId> {
+    for f in ["C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\arialbd.ttf"] {
+        if let Ok(bytes) = std::fs::read(f) {
+            let data: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+            return Some(ctx.fonts().add_font(&[FontSource::TtfData { data, size_pixels: size, config: None }]));
+        }
+    }
+    None
+}
+
+/// One labelled bar; returns the height used.
+fn bar(dl: &imgui::DrawListMut, x: f32, y: f32, w: f32, fill: f32, c: [u8; 3], s: f32, pulse: f32) -> f32 {
+    let h = 5.0 * s;
+    dl.add_rect([x - 1.0, y - 1.0], [x + w + 1.0, y + h + 1.0], col([12, 10, 8], 0.75)).filled(true).rounding(2.0).build();
+    if fill > 0.0 {
+        let a = 0.85 + 0.15 * pulse;
+        dl.add_rect([x, y], [x + w * fill.min(1.0), y + h], col(c, a)).filled(true).rounding(2.0).build();
+    }
+    h
+}
+
+/// The game's HP tag coordinates are in its 1920x1080 UI space. With the ultrawide patch the UI may
+/// either stretch across the window or stay a centred 16:9 box; calibrate which from live data.
+fn tag_to_screen(t: [f32; 2], w: f32, h: f32, mode: usize) -> [f32; 2] {
+    match mode {
+        0 => [t[0] / 1920.0 * w, t[1] / 1080.0 * h],
+        _ => { let uw = h * 16.0 / 9.0; [(w - uw) * 0.5 + t[0] / 1920.0 * uw, t[1] / 1080.0 * h] }
+    }
+}
+
+/// Dark parchment + gold, close to the game's own menus.
+fn theme(ctx: &mut Context) {
+    use hudhook::imgui::StyleColor as C;
+    let st = ctx.style_mut();
+    st.window_rounding = 2.0;
+    st.frame_rounding = 2.0;
+    st.tab_rounding = 2.0;
+    st.window_border_size = 1.0;
+    st.window_padding = [12.0, 10.0];
+    st.item_spacing = [8.0, 6.0];
+    st.scrollbar_size = 12.0;
+    let gold = [0.82, 0.70, 0.45, 1.0];
+    let set = |st: &mut hudhook::imgui::Style, c: C, v: [f32; 4]| st[c] = v;
+    set(st, C::Text, [0.93, 0.90, 0.84, 1.0]);
+    set(st, C::TextDisabled, [0.58, 0.55, 0.50, 1.0]);
+    set(st, C::WindowBg, [0.06, 0.055, 0.05, 0.94]);
+    set(st, C::ChildBg, [0.0, 0.0, 0.0, 0.0]);
+    set(st, C::PopupBg, [0.07, 0.065, 0.06, 0.97]);
+    set(st, C::Border, [0.55, 0.46, 0.30, 0.55]);
+    set(st, C::FrameBg, [0.14, 0.13, 0.11, 1.0]);
+    set(st, C::FrameBgHovered, [0.22, 0.19, 0.14, 1.0]);
+    set(st, C::FrameBgActive, [0.28, 0.24, 0.17, 1.0]);
+    set(st, C::TitleBg, [0.09, 0.08, 0.07, 1.0]);
+    set(st, C::TitleBgActive, [0.14, 0.12, 0.09, 1.0]);
+    set(st, C::TitleBgCollapsed, [0.09, 0.08, 0.07, 1.0]);
+    set(st, C::ScrollbarBg, [0.05, 0.05, 0.04, 0.6]);
+    set(st, C::ScrollbarGrab, [0.35, 0.30, 0.22, 1.0]);
+    set(st, C::ScrollbarGrabHovered, [0.48, 0.41, 0.28, 1.0]);
+    set(st, C::ScrollbarGrabActive, gold);
+    set(st, C::CheckMark, gold);
+    set(st, C::Button, [0.20, 0.17, 0.12, 1.0]);
+    set(st, C::ButtonHovered, [0.34, 0.28, 0.18, 1.0]);
+    set(st, C::ButtonActive, [0.46, 0.38, 0.23, 1.0]);
+    set(st, C::Header, [0.30, 0.25, 0.16, 0.85]);
+    set(st, C::HeaderHovered, [0.38, 0.31, 0.19, 0.9]);
+    set(st, C::HeaderActive, [0.46, 0.38, 0.23, 1.0]);
+    set(st, C::Separator, [0.45, 0.38, 0.25, 0.5]);
+    set(st, C::Tab, [0.13, 0.115, 0.09, 1.0]);
+    set(st, C::TabHovered, [0.34, 0.28, 0.18, 1.0]);
+    set(st, C::TabActive, [0.30, 0.25, 0.16, 1.0]);
+    set(st, C::TextSelectedBg, [0.46, 0.38, 0.23, 0.6]);
+}
+
+impl ImguiRenderLoop for Overlay {
+    fn initialize<'a>(&'a mut self, ctx: &mut Context, _rc: &'a mut dyn RenderContext) {
+        ctx.set_ini_filename(None);
+        let h = 1080.0f32; // fonts are sized for 1080p and scaled per frame
+        let _ui_font = load_font(ctx, 19.0); // first font = imgui default (journal, tracker, minimap)
+        self.small = load_font(ctx, (h / 72.0).round());
+        theme(ctx);
+        self.big = load_font(ctx, (h / 34.0).round());
+    }
+
+    fn before_render<'a>(&'a mut self, ctx: &mut Context, _rc: &'a mut dyn RenderContext) {
+        // The game hides the OS cursor; let imgui draw one while the journal is open.
+        ctx.io_mut().mouse_draw_cursor = crate::hotkeys::journal_open();
+    }
+
+    /// While the journal is open, keep mouse/keyboard messages away from the game.
+    fn message_filter(&self, _io: &hudhook::imgui::Io) -> hudhook::MessageFilter {
+        if crate::hotkeys::journal_open() { hudhook::MessageFilter::InputAll } else { hudhook::MessageFilter::empty() }
+    }
+
+    fn render(&mut self, ui: &mut Ui) {
+        let snap = { SNAPSHOT.lock().unwrap().as_mut().map(|s| { let c = s.clone(); s.popups.clear(); c }) };
+        let in_game = snap.as_ref().map(|s| s.in_game).unwrap_or(false);
+        let journal = crate::hotkeys::journal_open() && in_game;
+        let z = crate::hotkeys::ZOOM.swap(0, std::sync::atomic::Ordering::Relaxed);
+        if z != 0 { self.ui.minimap_zoom = (self.ui.minimap_zoom.max(0.25) * 1.5f32.powi(z)).clamp(0.25, 8.0); }
+        let Some(snap) = snap.filter(|s| s.in_game) else { self.floats.clear(); return };
+        crate::ui::render(ui, &mut self.ui, &self.cfg, Some(&snap.cam), journal);
+        if !self.cfg.status_overlay || !crate::hotkeys::overlay_visible() { self.floats.clear(); return; }
+        let [w, h] = ui.io().display_size;
+        let s = h / 1080.0;
+        let now = Instant::now();
+        let pulse = ((std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() % 600) as f32 / 600.0 * std::f32::consts::TAU).sin() * 0.5 + 0.5;
+
+        for p in snap.popups {
+            if p.tagged && matches!(p.kind, PopupKind::Damage | PopupKind::BigDamage) { continue; }
+            self.seed = self.seed.wrapping_mul(1103515245).wrapping_add(12345);
+            let jitter = ((self.seed >> 16) % 100) as f32 / 100.0 - 0.5;
+            self.floats.push(Floating { at: p.at, text: p.text, kind: p.kind, born: now, jitter });
+        }
+
+        let dl = ui.get_background_draw_list();
+        let small = self.small.map(|f| ui.push_font(f));
+
+        for e in &snap.enemies {
+            if e.boss_slot.is_some() { continue; }
+            // Without the game's tag, only show enemies with buildup worth watching.
+            let busy = e.posture > 0.01 || e.status.iter().flatten().any(|v| *v > 0.01);
+            if e.tag.is_none() && !busy && !self.cfg.overlay_show_all { continue; }
+            let proj = project(&snap.cam, e.head, w, h);
+            let anchor = match (e.tag, proj) {
+                (Some(t), Some(p)) => {
+                    // Learn which UI space the tags use by comparing x with our own projection.
+                    for m in 0..2 {
+                        let err = (tag_to_screen(t, w, h, m)[0] - p[0]).abs();
+                        self.tag_err[m] = self.tag_err[m] * 0.98 + err * 0.02;
+                    }
+                    let m = if self.tag_err[0] <= self.tag_err[1] { 0 } else { 1 };
+                    let [x, y] = tag_to_screen(t, w, h, m);
+                    Some([x - 8.0 * s, y + 12.0 * s]) // centred just under the game's HP bar
+                }
+                (Some(t), None) => { let m = if self.tag_err[0] <= self.tag_err[1] { 0 } else { 1 }; let [x, y] = tag_to_screen(t, w, h, m); Some([x - 8.0 * s, y + 12.0 * s]) }
+                (None, p) => p,
+            };
+            let Some([cx, cy]) = anchor else { continue };
+            draw_enemy(&dl, ui, e, cx, cy, s, pulse, &self.cfg);
+        }
+        // Boss panels sit just above the game's boss bars (bottom centre, stacked upwards).
+        for e in snap.enemies.iter().filter(|e| e.boss_slot.is_some()) {
+            draw_boss(&dl, ui, e, w, h, s, pulse, &self.cfg);
+        }
+        drop(small);
+
+        // Floating combat text.
+        let big = self.big.map(|f| ui.push_font(f));
+        self.floats.retain(|f| now.duration_since(f.born).as_secs_f32() < 1.4);
+        for f in &self.floats {
+            let age = now.duration_since(f.born).as_secs_f32();
+            let Some([x, y]) = project(&snap.cam, f.at, w, h) else { continue };
+            let (c, scale) = match f.kind {
+                PopupKind::Damage => ([255, 244, 220], 0.8),
+                PopupKind::BigDamage => ([255, 214, 120], 1.0),
+                PopupKind::Proc(i) => (STATUS_COLORS[i], 1.0),
+                PopupKind::PostureBreak => (POSTURE_HOT, 1.0),
+            };
+            if matches!(f.kind, PopupKind::Damage | PopupKind::BigDamage) && !self.cfg.damage_numbers { continue; }
+            let rise = age * 60.0 * s;
+            let alpha = if age < 1.0 { 1.0 } else { 1.0 - (age - 1.0) / 0.4 };
+            let size = ui.calc_text_size(&f.text);
+            let fx = x + f.jitter * 50.0 * s - size[0] * scale * 0.5;
+            let fy = y - 30.0 * s - rise;
+            dl.add_text([fx + 2.0, fy + 2.0], col([0, 0, 0], alpha * 0.8), &f.text);
+            dl.add_text([fx, fy], col(c, alpha), &f.text);
+        }
+        drop(big);
+    }
+}
+
+fn draw_enemy(dl: &imgui::DrawListMut, ui: &Ui, e: &Enemy, cx: f32, cy: f32, s: f32, pulse: f32, cfg: &crate::config::Config) {
+    let bw = 132.0 * s; // the game's enemy HP bar width at 1080p
+    let x = cx - bw * 0.5;
+    let mut y = cy;
+    if cfg.show_posture {
+        let hot = e.posture > 0.8;
+        y += bar(dl, x, y, bw, e.posture, if hot { POSTURE_HOT } else { POSTURE }, s, if hot { pulse } else { 0.0 }) + 3.0 * s;
+    }
+    for (i, st) in e.status.iter().enumerate() {
+        let Some(v) = *st else { continue };
+        if v < 0.01 { continue; }
+        let hot = v > 0.8;
+        let lbl = STATUS_NAMES[i];
+        let ts = ui.calc_text_size(lbl);
+        dl.add_text([x - ts[0] - 6.0 * s, y - ts[1] * 0.35], col(STATUS_COLORS[i], 0.95), lbl);
+        y += bar(dl, x, y, bw, v, STATUS_COLORS[i], s, if hot { pulse } else { 0.0 }) + 3.0 * s;
+    }
+}
+
+fn draw_boss(dl: &imgui::DrawListMut, ui: &Ui, e: &Enemy, w: f32, h: f32, s: f32, pulse: f32, cfg: &crate::config::Config) {
+    let slot = e.boss_slot.unwrap_or(0) as f32;
+    let bw = 0.5 * h * 16.0 / 9.0 * 0.62; // roughly the game's boss bar width
+    let x = w * 0.5 - bw * 0.5;
+    let mut y = h * cfg.boss_panel_y - slot * 0.065 * h;
+    let mut rows: Vec<(String, f32, [u8; 3])> = vec![];
+    if cfg.show_posture {
+        rows.push(("Stance".into(), e.posture, if e.posture > 0.8 { POSTURE_HOT } else { POSTURE }));
+    }
+    for (i, st) in e.status.iter().enumerate() {
+        if let Some(v) = *st { if v >= 0.01 { rows.push((STATUS_NAMES[i].into(), v, STATUS_COLORS[i])); } }
+    }
+    // Draw upwards from the anchor so the panel never covers the boss bar.
+    for (label, v, c) in rows.iter().rev() {
+        let bh = 5.0 * s;
+        y -= bh + 4.0 * s;
+        bar(dl, x, y, bw, *v, *c, s, if *v > 0.8 { pulse } else { 0.0 });
+        let pct = format!("{}  {:>3.0}%", label, v * 100.0);
+        let ts = ui.calc_text_size(&pct);
+        dl.add_text([x - ts[0] - 8.0 * s, y - ts[1] * 0.35], col(*c, 0.95), &pct);
+    }
+}
