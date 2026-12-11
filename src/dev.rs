@@ -157,7 +157,7 @@ pub fn tick() {
                 let tab = match a.get(1).copied().unwrap_or("") {
                     "map" => TAB_MAP, "mods" => TAB_MODS, "npcs" => TAB_NPCS, "endings" => TAB_ENDINGS,
                     "keys" => TAB_KEYS, "tools" => TAB_TOOLS, "bosses" => TAB_BOSSES, "graces" => TAB_GRACES,
-                    "items" => TAB_ITEMS, "flow" => TAB_FLOW, "choices" => TAB_CHOICES, "pins" => TAB_PINS, _ => TAB_QUESTS,
+                    "items" => TAB_ITEMS, "flow" => TAB_FLOW, "choices" => TAB_CHOICES, "pins" => TAB_PINS, "storage" => TAB_STORAGE, _ => TAB_QUESTS,
                 };
                 if a[0] == "open" { OPEN_TAB.store(tab, Ordering::Relaxed); }
                 set_journal(a[0] == "open");
@@ -204,6 +204,20 @@ pub fn tick() {
             "flag" => {
                 let r: Vec<String> = a[1..].iter().filter_map(|x| x.parse::<u32>().ok()).map(|f| format!("{f}={}", crate::world::flag(f))).collect();
                 out(dev, &format!("{cmd} => {}", r.join(" ")));
+            }
+            "equipped" => {
+                let r = crate::world::UI.lock().unwrap().as_ref().map(|d| d.items.iter().filter(|i| i.equipped.is_some())
+                    .map(|i| format!("{}={} w{:.1} h{:#x}", i.equipped.unwrap(), i.name, i.info.as_ref().map_or(0.0, |x| x.weight), i.handle)).collect::<Vec<_>>().join("; ")
+                    + &format!(" | max {:.1} talismans {}", d.max_load, d.talisman_slots)).unwrap_or_default();
+                out(dev, &format!("{cmd} => {r}"));
+            }
+            "equip" => {
+                // equip gear|goods <slot> <handle hex|none>
+                let n: u32 = a.get(2).and_then(|s| s.parse().ok()).unwrap_or(99);
+                let slot = if a.get(1) == Some(&"goods") { crate::equip::Slot::Goods(n) } else { crate::equip::Slot::Gear(n) };
+                let h = a.get(3).and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok());
+                crate::equip::request(slot, h);
+                out(dev, &cmd);
             }
             "item" => { let r = crate::world::explain_item(cmd.trim_start_matches("item").trim()); out(dev, &format!("{cmd} => {r}")); }
             // quest <id>: each step's state

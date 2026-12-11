@@ -100,11 +100,16 @@ fn tag_to_screen(t: [f32; 2], w: f32, h: f32, mode: usize) -> [f32; 2] {
 fn theme(ctx: &mut Context) {
     use hudhook::imgui::StyleColor as C;
     let st = ctx.style_mut();
-    st.window_rounding = 2.0;
-    st.frame_rounding = 2.0;
-    st.tab_rounding = 2.0;
+    st.window_rounding = 4.0;
+    st.frame_rounding = 3.0;
+    st.tab_rounding = 3.0;
+    st.grab_rounding = 3.0;
+    st.child_rounding = 3.0;
+    st.popup_rounding = 3.0;
+    st.frame_padding = [8.0, 5.0];
+    st.cell_padding = [6.0, 4.0];
     st.window_border_size = 1.0;
-    st.window_padding = [12.0, 10.0];
+    st.window_padding = [14.0, 12.0];
     st.item_spacing = [8.0, 6.0];
     st.scrollbar_size = 12.0;
     let gold = [0.82, 0.70, 0.45, 1.0];
@@ -137,6 +142,22 @@ fn theme(ctx: &mut Context) {
     set(st, C::TabHovered, [0.34, 0.28, 0.18, 1.0]);
     set(st, C::TabActive, [0.30, 0.25, 0.16, 1.0]);
     set(st, C::TextSelectedBg, [0.46, 0.38, 0.23, 0.6]);
+    // Everything else imgui would draw in its default blue.
+    set(st, C::SliderGrab, [0.62, 0.52, 0.32, 1.0]);
+    set(st, C::SliderGrabActive, gold);
+    set(st, C::ResizeGrip, [0.35, 0.30, 0.22, 0.4]);
+    set(st, C::ResizeGripHovered, [0.48, 0.41, 0.28, 0.8]);
+    set(st, C::ResizeGripActive, gold);
+    set(st, C::SeparatorHovered, [0.62, 0.52, 0.32, 0.8]);
+    set(st, C::SeparatorActive, gold);
+    set(st, C::TableHeaderBg, [0.12, 0.105, 0.085, 1.0]);
+    set(st, C::TableBorderStrong, [0.35, 0.30, 0.20, 0.7]);
+    set(st, C::TableBorderLight, [0.25, 0.21, 0.15, 0.5]);
+    set(st, C::TableRowBgAlt, [1.0, 0.95, 0.85, 0.025]);
+    set(st, C::NavHighlight, gold);
+    set(st, C::PlotHistogram, gold);
+    set(st, C::DragDropTarget, gold);
+    set(st, C::TabUnfocusedActive, [0.30, 0.25, 0.16, 1.0]);
 }
 
 impl ImguiRenderLoop for Overlay {
@@ -167,6 +188,7 @@ impl ImguiRenderLoop for Overlay {
         let journal = crate::hotkeys::journal_open() && in_game;
         let Some(snap) = snap.filter(|s| s.in_game) else { self.floats.clear(); return };
         crate::ui::render(ui, &mut self.ui, &self.cfg, Some(&snap.cam), journal, self.tiles.as_mut());
+        if self.cfg.low_hp_warning && snap.hp > 0.0 && snap.hp <= self.cfg.low_hp_at && !journal { low_hp(ui, snap.hp / self.cfg.low_hp_at.max(0.01)); }
         if !self.cfg.status_overlay || !crate::hotkeys::overlay_visible() { self.floats.clear(); return; }
         let [w, h] = ui.io().display_size;
         let s = h / 1080.0;
@@ -244,6 +266,20 @@ impl ImguiRenderLoop for Overlay {
         }
         drop(big);
     }
+}
+
+/// Red vignette on all four edges; faster and stronger the closer to death (`left` 1 = at the threshold, 0 = dead).
+fn low_hp(ui: &Ui, left: f32) {
+    let [w, h] = ui.io().display_size;
+    let t = ui.time() as f32 * (3.0 + (1.0 - left) * 4.0);
+    let a = (0.25 + 0.35 * (1.0 - left)) * (0.6 + 0.4 * t.sin().abs());
+    let (on, off) = (col([180, 20, 10], a), col([180, 20, 10], 0.0));
+    let e = h * 0.14;
+    let dl = ui.get_background_draw_list();
+    dl.add_rect_filled_multicolor([0.0, 0.0], [w, e], on, on, off, off);
+    dl.add_rect_filled_multicolor([0.0, h - e], [w, h], off, off, on, on);
+    dl.add_rect_filled_multicolor([0.0, 0.0], [e, h], on, off, off, on);
+    dl.add_rect_filled_multicolor([w - e, 0.0], [w, h], off, on, on, off);
 }
 
 fn draw_enemy(dl: &imgui::DrawListMut, ui: &Ui, e: &Enemy, cx: f32, cy: f32, s: f32, pulse: f32, cfg: &crate::config::Config) {

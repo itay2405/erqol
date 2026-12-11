@@ -54,6 +54,14 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
         if ui.slider("Stack size multiplier (1 = off)", 1, 10, &mut m) { c.stack_multiplier = m as u32; }
         note(ui, "Carry more of each consumable (up to 999). Flasks are not affected. Turning it back down keeps what you hold.");
 
+        section(ui, "Low HP warning");
+        ui.checkbox("Pulse the screen edges red when HP is low", &mut c.low_hp_warning);
+        if c.low_hp_warning {
+            ui.set_next_item_width(260.0);
+            let mut pct = c.low_hp_at * 100.0;
+            if ui.slider_config("Warn below", 10.0, 60.0).display_format("%.0f%% HP").build(&mut pct) { c.low_hp_at = pct / 100.0; }
+        }
+
         section(ui, "Enemy bars & damage numbers");
         ui.checkbox("Status / stance bars on enemies and bosses", &mut c.status_overlay);
         if c.status_overlay {
@@ -81,9 +89,9 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
 
         section(ui, "");
         if ui.button("Reset all settings to defaults") {
-            let keep = (c.manager_key.clone(), c.journal_key.clone(), c.map_key.clone(), c.minimap_key.clone(), c.overlay_toggle_key.clone(), c.pause_key.clone(), c.autorun_key.clone());
+            let keep = (c.manager_key.clone(), c.journal_key.clone(), c.map_key.clone(), c.minimap_key.clone(), c.overlay_toggle_key.clone(), c.pause_key.clone(), c.autorun_key.clone(), c.storage_key.clone());
             c = Config::default();
-            (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key, c.autorun_key) = keep;
+            (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key, c.autorun_key, c.storage_key) = keep;
         }
         note(ui, "Changes apply immediately and are saved to erqol.toml.");
     });
@@ -103,7 +111,7 @@ fn note(ui: &Ui, t: &str) {
 }
 
 /// (label, accessor) for every rebindable key.
-fn bindings() -> [(&'static str, fn(&mut Config) -> &mut String); 7] {
+fn bindings() -> [(&'static str, fn(&mut Config) -> &mut String); 8] {
     [
         ("Mod manager (this window, frees the mouse)", |c| &mut c.manager_key),
         ("Journal (quests)", |c| &mut c.journal_key),
@@ -112,6 +120,7 @@ fn bindings() -> [(&'static str, fn(&mut Config) -> &mut String); 7] {
         ("Enemy bars on/off", |c| &mut c.overlay_toggle_key),
         ("Pause anywhere", |c| &mut c.pause_key),
         ("Auto-run (W or S stops it)", |c| &mut c.autorun_key),
+        ("Magic Storage (your items)", |c| &mut c.storage_key),
     ]
 }
 
@@ -161,8 +170,8 @@ pub(super) fn keys_tab(ui: &Ui, st: &mut UiState) {
     ui.text_colored(DIM, "Avoid keys the game uses (WASD, E, Q, R, F, M, G...): both would react.");
     if ui.button("Reset key bindings") {
         let d = Config::default();
-        (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key, c.autorun_key) =
-            (d.manager_key, d.journal_key, d.map_key, d.minimap_key, d.overlay_toggle_key, d.pause_key, d.autorun_key);
+        (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key, c.autorun_key, c.storage_key) =
+            (d.manager_key, d.journal_key, d.map_key, d.minimap_key, d.overlay_toggle_key, d.pause_key, d.autorun_key, d.storage_key);
         crate::set_cfg(c);
     }
 }

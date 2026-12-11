@@ -26,11 +26,12 @@ pub struct MapState {
     show_graces: bool,
     show_bosses: bool,
     hide_done: bool,
+    show_inside: bool,
 }
 
 impl Default for MapState {
     fn default() -> Self {
-        Self { cx: 0.0, cz: 0.0, mpp: 2.0, layer: 0, init: false, show_graces: true, show_bosses: true, hide_done: false }
+        Self { cx: 0.0, cz: 0.0, mpp: 2.0, layer: 0, init: false, show_graces: true, show_bosses: true, hide_done: false, show_inside: true }
     }
 }
 
@@ -39,6 +40,12 @@ const MPP_MAX: f32 = 24.0;
 /// Whole-map extent (41 level-0 tiles).
 const SPAN: f32 = 41.0 * TILE as f32;
 const LAYERS: [&str; 3] = ["Lands Between", "Underground", "Realm of Shadow"];
+
+/// Purple ring marking things inside caves, catacombs and tunnels (not on the open map).
+pub fn inside_ring(dl: &imgui::DrawListMut, s: [f32; 2], r: f32) {
+    dl.add_circle(s, r + 1.0, c32([20, 10, 30], 0.85)).thickness(3.5).build();
+    dl.add_circle(s, r, c32([185, 140, 255], 1.0)).thickness(2.0).build();
+}
 
 fn world_of(layer: u8) -> u8 { if layer == 2 { 61 } else { 60 } }
 fn pin_layer(p: &Pin) -> u8 { if p.world == 61 { 2 } else { p.layer } }
@@ -67,12 +74,17 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
     }
     ui.same_line();
     if ui.button("Whole map") { (m.cx, m.cz, m.mpp) = (ORIGIN_X + SPAN * 0.5, ORIGIN_Z + SPAN * 0.5, MPP_MAX * 0.6); }
-    ui.same_line_with_spacing(0.0, 24.0);
     ui.checkbox("Graces", &mut m.show_graces);
     ui.same_line();
     ui.checkbox("Bosses", &mut m.show_bosses);
     ui.same_line();
     ui.checkbox("Hide found/defeated", &mut m.hide_done);
+    ui.same_line();
+    ui.checkbox("Inside caves & dungeons", &mut m.show_inside);
+    ui.same_line();
+    ui.text_colored([0.72, 0.55, 1.0, 1.0], "\u{25cb}");
+    ui.same_line_with_spacing(0.0, 4.0);
+    ui.text_disabled("= inside a cave, catacomb or tunnel");
     if st.waypoint.is_some() {
         ui.same_line();
         if ui.button("Clear waypoint") { st.waypoint = None; }
@@ -102,7 +114,7 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
     m.cx = m.cx.clamp(ORIGIN_X - 500.0, ORIGIN_X + SPAN + 500.0);
     m.cz = m.cz.clamp(ORIGIN_Z - 500.0, ORIGIN_Z + SPAN + 500.0);
     let (cx, cz, mpp, layer) = (m.cx, m.cz, m.mpp, m.layer);
-    let (show_graces, show_bosses, hide_done) = (m.show_graces, m.show_bosses, m.hide_done);
+    let (show_graces, show_bosses, hide_done, show_inside) = (m.show_graces, m.show_bosses, m.hide_done, m.show_inside);
     let to_s = |x: f32, z: f32| [c[0] + (x - cx) / mpp, c[1] - (z - cz) / mpp];
     let to_w = |s: [f32; 2]| (cx + (s[0] - c[0]) * mpp, cz - (s[1] - c[1]) * mpp);
 
@@ -128,6 +140,32 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
             }
         }
 
+        // Walking route to the current target (dashed where it uses a lift or portal you took before).
+        if let Some(t) = super::target(st, d).filter(|t| t.pos.world == world_of(layer)) {
+            if let Some(r) = crate::nav::route_to(&t.pos) {
+                let next = d.player.and_then(|p| crate::nav::progress(&r, &p)).map_or(0, |x| x.2);
+                let mut prev = d.player.filter(|_| d.map_layer == layer).map(|p| to_s(p.x, p.z));
+                for k in next..r.pts.len() {
+                    let q = to_s(r.pts[k].x, r.pts[k].z);
+                    if let Some(a) = prev {
+                        let learned = r.hops[k] == crate::nav::Hop::Learned;
+                        dl.add_line(a, q, c32([20, 16, 10], 0.7)).thickness(5.0).build();
+                        dl.add_line(a, q, c32([255, 214, 120], if learned { 0.45 } else { 0.95 })).thickness(2.6).build();
+                    }
+                    prev = Some(q);
+                }
+                if r.partial && !r.pts.is_empty() {
+                    let e = r.pts[r.pts.len() - 1];
+                    let (a, b) = (to_s(e.x, e.z), to_s(t.pos.x, t.pos.z));
+                    let n = (((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt() / 8.0) as i32;
+                    for i in (0..n).step_by(2) {
+                        let (u, v) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+                        dl.add_line([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v], c32([236, 120, 56], 0.8)).thickness(2.0).build();
+                    }
+                }
+            }
+        }
+
         // Markers. Remember the one under the cursor.
         let mp = io.mouse_pos;
         let mut hover: Option<(f32, String, GPos, Hit)> = None;
@@ -139,12 +177,13 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
         for pl in &d.places {
             let Some(pos) = pl.pos.filter(|_| pl.layer == layer) else { continue };
             let show = match pl.kind { Kind::Grace => show_graces, Kind::Boss => show_bosses, Kind::Item => !q.is_empty() };
-            if !show || (hide_done && pl.done) { continue; }
+            if !show || (hide_done && pl.done) || (pl.inside == 2 && !show_inside) { continue; }
             let hit = !q.is_empty() && matches(&q, &[&pl.name, &pl.region]);
             if !q.is_empty() && !hit { continue; }
             let s = to_s(pos.x, pos.z);
             if s[0] < p0[0] || s[1] < p0[1] || s[0] > p1[0] || s[1] > p1[1] { continue; }
             let k = if hit { 1.6 } else { 1.0 };
+            if pl.inside == 2 { inside_ring(&dl, s, 9.0 * k); }
             match pl.kind {
                 Kind::Grace => {
                     let col = if pl.done { c32([255, 220, 130], 1.0) } else { c32([170, 160, 140], 0.85) };
@@ -165,8 +204,9 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
                 }
             }
             if hit || mpp < 0.8 { dl.add_text([s[0] + 8.0, s[1] - 8.0], c32([240, 230, 200], 0.95), &pl.name); }
+            let status_where = match pl.inside { 2 => "  [inside a cave / catacomb / tunnel]", 1 => "  [inside a legacy dungeon]", _ => "" };
             let status = match (pl.kind, pl.done) { (Kind::Grace, true) => "  (found)", (Kind::Boss, true) => "  (defeated)", (Kind::Item, true) => "  (picked up)", _ => "" };
-            consider(s, &format!("{}{}{}", pl.name, if pl.region.is_empty() { String::new() } else { format!(" - {}", pl.region) }, status), pos, Hit::Place);
+            consider(s, &format!("{}{}{}{}", pl.name, if pl.region.is_empty() { String::new() } else { format!(" - {}", pl.region) }, status, status_where), pos, Hit::Place);
         }
         for (pi, pin) in st.pins().iter().enumerate().filter(|(_, p)| pin_layer(p) == layer) {
             let s = to_s(pin.x, pin.z);

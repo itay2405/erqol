@@ -7,7 +7,14 @@ pub const GOODS: &[u32] = &[111, 10, 319, 419];
 pub const WEAPON: &[u32] = &[115, 11, 310, 410];
 pub const PROTECTOR: &[u32] = &[117, 12, 313, 413];
 pub const ACCESSORY: &[u32] = &[113, 13, 316, 416];
-pub const GEM: &[u32] = &[35, 335, 435];
+// Binder ids in item_dlc02.msgbnd (base, _dlc01, _dlc02). 335/435 are GoodsInfo2, not gem names.
+pub const GEM: &[u32] = &[35, 322, 422];
+pub const GOODS_CAPTION: &[u32] = &[24, 321, 421];
+pub const WEAPON_CAPTION: &[u32] = &[25, 312, 412];
+pub const PROTECTOR_CAPTION: &[u32] = &[26, 315, 415];
+pub const ACCESSORY_CAPTION: &[u32] = &[27, 318, 418];
+pub const GEM_CAPTION: &[u32] = &[37, 324, 424];
+pub const MAGIC_CAPTION: &[u32] = &[29, 327, 427];
 pub const PLACE: &[u32] = &[120, 19, 329, 429];
 
 unsafe fn rd<T: Copy>(p: usize) -> T { unsafe { std::ptr::read_unaligned(p as *const T) } }

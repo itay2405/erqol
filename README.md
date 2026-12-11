@@ -32,7 +32,7 @@ straight from launch into your save · automatic save backups · and many small 
 - [Save backups](#-save-backups)
 - [Game updates](#-game-updates)
 - [Building from source](#-building-from-source)
-- [Optional: map art pack](#-optional-map-art-pack)
+- [Optional: map art and navigation packs](#-optional-map-art-and-navigation-packs)
 - [How it works](#-how-it-works)
 - [Troubleshooting](#-troubleshooting)
 
@@ -48,14 +48,17 @@ straight from launch into your save · automatic save backups · and many small 
 | **Save backups** | Each launch copies your save into `erqol\save_backups\` and keeps the newest 10. |
 
 ### Journal & mod manager (`F6`)
+Pages sit in a sidebar grouped as World, Story, Character and Settings, with live counts; `F6` reopens the page you used last. The search box at the top filters every page (a *Clear* button and a sidebar note show when it's active).
+
 | | |
 |---|---|
 | **World map** | The game's own map art: Lands Between, underground and the Realm of Shadow. Pan and zoom, graces, bosses, item spots and pins. Click to set a waypoint, right-click to pin a spot. |
 | **Quests** | Main story, every ending and **46 NPC questlines**, plus the DLC. Steps tick themselves from game flags, items received and the conversations you had. Steps the game doesn't record can be ticked by hand. |
-| **Flowchart** | Every questline as a graph: done / next / later / lost, choice points, and the cross-quest links ("needs that first"). |
-| **Choices** | The 16 decisions that lock content: what each option costs, which quests it ends, and what you already chose. |
+| **Flowchart** | Pick a questline on the left; it reads top to bottom on the right: steps (done / next / later / lost, click to set the waypoint), what it needs first, and each choice with its options side by side. |
+| **Choices** | The 16 decisions that lock content: what each option costs, which quests it ends, and what you already chose. Decisions you haven't reached yet stay hidden (no spoilers) unless you tick *Show choices I haven't reached*. |
 | **Warnings** | A banner warns *before* a point of no return, and only while it matters: when you are near it, or the affected questline is under way. |
-| **Items** | Search 2,600+ world pickups by name. Results are sorted nearest first, already-picked ones can be hidden, and **Go** sets the waypoint. The search also shows your inventory and storage. |
+| **Items** | Search 2,600+ world pickups by name. Results are sorted nearest first, already-picked ones can be hidden, and **Go** sets the waypoint. |
+| **Magic Storage** (`F3`) | Everything you carry and everything in the storage chest in one table. Search, filter by category / place / equipped, sort by name, newest, weight, attack, absorption or quantity. Each item shows its full stats and description; weapons get an attack-rating calculator (upgrade level, what-if stats, two-handing, compared with your right hand) and an upgrade planner (smithing stones needed and owned), armor shows the equip load and roll you'd get wearing it. **Equip straight from the list**: weapons (right/left 1-3), arrows and bolts, armor, talismans, quick items and pouch, through the same game functions the Equipment menu uses (checked against the game's own equipped-item indices first; on a mismatch it turns itself off). Items in the storage chest are shown but must be taken out at a grace first. |
 | **Bosses / graces** | Checklists of 212 bosses and 419 graces, with what you have found. |
 | **Tools** | Rebirth (respec), storage chest and level up from anywhere. |
 
@@ -65,6 +68,8 @@ straight from launch into your save · automatic save backups · and many small 
 </div>
 
 ### Navigation
+- **Real walking routes** over the game's own navmeshes (the ones enemies path on): around cliffs, holes and walls instead of a straight line. The route shows on the compass, minimap, full map and as a trail of markers in the world. Lifts, ladders, drops and waygates are learned the first time you use them. Needs the [navigation pack](#-optional-map-art-and-navigation-packs); without it, directions are straight-line.
+- **Auto-walk** follows the same route with a virtual stick, jumps once if blocked, and stops at the destination, at a lift or portal it can't take, or when you touch the stick.
 - **Compass bar** with turn-by-turn direction ("Turn right 40° · 320 m · 12 m up") to the followed quest, a waypoint, item or boss.
 - **Minimap** (`F7`) with graces, bosses, pins, the quest target and your route. Zoom with `-` / `=`.
 - **Quest tracker** under the minimap that follows the quests you are working on. For each quest it shows the current step, a live direction arrow and distance, height, fast-travel hints, when to return to an NPC, and warnings before a choice.
@@ -93,6 +98,7 @@ straight from launch into your save · automatic save backups · and many small 
 | Field of view (×0.8 to ×1.5, live) | ×1.00 |
 | Stack size multiplier for consumables (flasks excluded, capped at 999) | ×1 (off) |
 | Auto-run (`F11`; press `W` or `S` to stop) | |
+| Low HP warning: red pulsing screen edges below a set HP (10-60%) | on, 30% |
 | Pause anywhere (`F9`) | |
 
 ---
@@ -129,7 +135,7 @@ Settings are saved to `Game\erqol\erqol.toml` the first time you change somethin
 
 | Key | Action |
 |---|---|
-| `F6` | Mod manager: map, quests, NPCs, endings, bosses, graces, items, flowchart, choices, pins, tools, settings and keys |
+| `F6` | Mod manager: map, quests, NPCs, endings, bosses, graces, items, Magic Storage, flowchart, choices, pins, tools, settings and keys |
 | `F10` | Mod manager on the map tab |
 | `F5` | Journal |
 | `F7` | Minimap on/off |
@@ -137,6 +143,7 @@ Settings are saved to `Game\erqol\erqol.toml` the first time you change somethin
 | `F8` | Enemy bars on/off |
 | `F9` | Pause |
 | `F11` | Auto-run (keyboard): holds forward until you press it again, `W` or `S` |
+| `F3` | Magic Storage |
 
 Change any of them in **F6 → Keys**.
 
@@ -166,6 +173,8 @@ Every option is in **F6 → Mods**. Changes apply live and are saved to `erqol.t
 | `fov_scale` | `1.0` | 0.8 to 1.5 |
 | `stack_multiplier` | `1` | 1 to 10 |
 | `autorun_key` | `F11` | |
+| `storage_key` | `F3` | Magic Storage |
+| `low_hp_warning`, `low_hp_at` | `true`, `0.3` | Red screen edges below this HP fraction |
 | `status_overlay`, `show_posture`, `damage_numbers` | `true` | |
 | `overlay_range` | `40.0` | metres |
 | `boss_panel_y` | `0.80` | fraction of the screen height |
@@ -238,9 +247,9 @@ python validate_quests.py ..\..\data\quests.toml ..\..\data\npcs.toml
 
 ---
 
-## 🗺️ Optional: map art pack
+## 🗺️ Optional: map art and navigation packs
 
-The world map and minimap use the game's own map art. The art can't be redistributed, so you build the pack yourself from your game files. The build only reads the game archives.
+The world map and minimap use the game's own map art, and routes use the game's own navmeshes. Neither can be redistributed, so you build the packs yourself from your game files. The builds only read the game archives.
 
 ```powershell
 pip install cryptography Pillow numpy        # Python 3.14+
@@ -248,7 +257,12 @@ cd tools\mapx
 python build_pack.py "C:\Program Files (x86)\Steam\steamapps\common\ELDEN RING\Game\erqol\erqol_map.pak"
 ```
 
-Set `ER_GAME` if your game is installed somewhere else. Without the pack, the map shows markers on a plain background.
+Navigation pack (about 10 minutes, 12 MB):
+```powershell
+python navgraph.py "C:\Program Files (x86)\Steam\steamapps\common\ELDEN RING\Game\erqol\erqol_nav.bin"
+```
+
+Set `ER_GAME` if your game is installed somewhere else. Without the map pack, the map shows markers on a plain background; without the navigation pack, directions are straight-line.
 
 ---
 
@@ -264,6 +278,9 @@ Set `ER_GAME` if your game is installed somewhere else. Without the pack, the ma
 | `src/world.rs` | World model, twice a second: player position, graces, bosses, pickups, inventory, quest state |
 | `src/quests.rs` + `data/*.toml` | Quest, step and choice definitions and their conditions (`flag:`, `boss:`, `grace:`, `item:`, `talk:`) |
 | `src/talk.rs` | Remembers which dialogue scripts you have heard, per character |
+| `src/nav.rs` | Routes: A* over the navmesh graph on a worker thread, learned lifts / ladders / portals |
+| `src/equip.rs` | Equipping through the game's own equip functions (signatures from [The Grand Archives](https://github.com/The-Grand-Archives/Elden-Ring-CT-TGA) cheat table), run on the game thread after an index self-check |
+| `src/items.rs` | Item stats from the game's params, attack-rating formula, upgrade costs |
 | `src/ui.rs`, `src/ui/*` | Overlay, compass, minimap and the mod manager (hudhook + Dear ImGui on DX12) |
 | `src/status.rs`, `src/overlay.rs` | Enemy bars, damage numbers |
 | `tools/mapx/` | Python extractors for map art, item locations and talk scripts, and the quest validator |
@@ -284,7 +301,7 @@ The dev test harness (`src/dev.rs`, `src/vpad.rs`, `tools/*.py`) is inactive unl
 | Nothing happens, no `erqol.log` | Start the game with `launchmod_eldenring.bat`, not Steam. Check `external_dlls` in `config_eldenring.toml`. |
 | *erqol: Unsupported game version* | The game was updated. Only the byte patches are active until erqol is updated; see [Game updates](#-game-updates). |
 | Auto-continue doesn't start | It needs an existing save, and the game window must have focus. Any key press during start-up cancels it. |
-| Map is plain | Build the [map art pack](#-optional-map-art-pack). |
+| Map is plain | Build the [map art pack](#-optional-map-art-and-navigation-packs). |
 | A quest step is wrong | Tick it by hand in **F6 → Quests**. Steps the game doesn't record are marked *manual*. |
 
 <div align="center"><sub>Not affiliated with FromSoftware or Bandai Namco. For single-player, offline use.</sub></div>

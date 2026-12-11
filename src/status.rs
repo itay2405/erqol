@@ -44,6 +44,8 @@ pub enum PopupKind { Damage, BigDamage, Proc(usize), PostureBreak }
 #[derive(Default, Clone)]
 pub struct Snapshot {
     pub in_game: bool,
+    /// Your HP as a fraction of max.
+    pub hp: f32,
     pub cam: Cam,
     pub enemies: Vec<Enemy>,
     /// New popups since the overlay last drained them.
@@ -81,6 +83,8 @@ pub fn collect(range: f32, show_all: bool) {
     let load_state = unsafe { std::ptr::read_unaligned(std::ptr::from_ref(&player.chr_ins.load_state) as *const u8) };
     if load_state == 0 || player.current_block_id.area() == 0xFF || player.chr_ins.modules.data.max_hp <= 0 { publish(snap); return; }
     snap.in_game = true;
+    let pd = &player.chr_ins.modules.data;
+    snap.hp = pd.hp.max(0) as f32 / pd.max_hp as f32;
     let params = unsafe { eldenring::cs::SoloParamRepository::instance() }.ok();
     let c = &camera.pers_cam_1;
     let m = &c.matrix;
@@ -112,9 +116,16 @@ pub fn collect(range: f32, show_all: bool) {
     *frame += 1;
     let player_ptr = std::ptr::from_ref(&player.chr_ins);
 
-    for e in wcm.chr_inses_by_distance.iter() {
-        if e.distance > range { break; }
-        let chr = unsafe { e.chr_ins.as_ref() };
+    // NPC invaders and other phantoms are player-type characters, kept in the player set, not the distance list.
+    let me = player.chr_ins.modules.physics.position;
+    let mut chrs: Vec<&ChrIns> = wcm.chr_inses_by_distance.iter().take_while(|e| e.distance <= range).map(|e| unsafe { e.chr_ins.as_ref() }).collect();
+    for p in wcm.player_chr_set.characters() {
+        let c: &ChrIns = &p.chr_ins;
+        let q = c.modules.physics.position;
+        let d2 = (q.0 - me.0).powi(2) + (q.1 - me.1).powi(2) + (q.2 - me.2).powi(2);
+        if d2 <= range * range && !chrs.iter().any(|x| std::ptr::eq(*x, c)) { chrs.push(c); }
+    }
+    for chr in chrs {
         if std::ptr::eq(chr, player_ptr) { continue; }
         let data = &chr.modules.data;
         if data.hp <= 0 || data.max_hp <= 1 { continue; }

@@ -8,3 +8,11 @@ Rebuilds `Game/erqol/erqol_map.pak` (read-only access to the game archives; need
 - `tiles.py` picks each tile's fully revealed variant using `menu/71_maptile.mtmskbnd` (XML: tile id `level*10000+x*100+y` -> mask).
 - Calibration: tile (x, y) at L0 covers world x `7040 + 256x`, z `6016 + 256y` (same for the DLC and underground). Checked by `overlay.py`
   (grace positions from `regulation.bin` via `regulation.py`/`graces.py`, names via `fmgx.py`).
+
+## Navigation pack
+
+    python navgraph.py "<game>/erqol/erqol_nav.bin"
+
+- `hktag.py` reads Havok 2018 tagfiles; `navgraph.py` takes the player-size navmeshes (`n*.hkx` in each `.nvmhktbnd.dcx`),
+  merges faces into ~16 m nodes per tile, drops flat placeholder sheets, stitches open edges across tiles and places legacy
+  dungeons with `WorldMapLegacyConvParam`. Format: `ERNV`, version 1, node/link counts, node positions, world ids, CSR links.

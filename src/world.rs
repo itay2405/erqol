@@ -36,12 +36,26 @@ pub struct Place {
     pub done: bool,
     /// Map art layer it belongs to (see UiData::map_layer).
     pub layer: u8,
+    /// Where it is: 0 outdoors, 1 inside a legacy dungeon (castles, Leyndell...), 2 inside a cave, catacomb, tunnel or similar.
+    pub inside: u8,
 }
+
+/// Map areas: 60/61 open world, 10-29 legacy dungeons (12 = the underground, its own map layer), 30+ small dungeons.
+pub fn inside_of(area: u8) -> u8 { match area { 30.. if area < 60 => 2, 10..=29 if area != 12 => 1, _ => 0 } }
 
 fn layer_of(area: u8, pos: Option<GPos>) -> u8 { if area == 12 { 1 } else if pos.is_some_and(|p| p.world == 61) { 2 } else { 0 } }
 
 #[derive(Clone)]
-pub struct InvItem { pub name: std::sync::Arc<str>, pub qty: u32, pub cat: &'static str, pub storage: bool }
+pub struct InvItem {
+    pub name: std::sync::Arc<str>, pub qty: u32, pub cat: &'static str, pub storage: bool,
+    /// Raw item id (category bits + param id) and the game's acquisition order.
+    pub raw: u32, pub sort_id: u32,
+    /// The game's handle for this exact copy (what equipping uses).
+    pub handle: u32,
+    /// Equipment slot it's in, if equipped.
+    pub equipped: Option<&'static str>,
+    pub info: Option<std::sync::Arc<crate::items::Info>>,
+}
 
 #[derive(Clone, Default)]
 pub struct UiData {
@@ -66,6 +80,10 @@ pub struct UiData {
     pub alerts: Vec<quests::Alert>,
     pub play_time_ms: u32,
     pub deaths: u32,
+    /// Strength, dexterity, intelligence, faith, arcane (with talisman and buff bonuses).
+    pub stats: [u32; 5],
+    pub max_load: f32,
+    pub talisman_slots: usize,
     pub unresolved: Vec<String>,
 }
 
@@ -153,7 +171,7 @@ fn build_static() -> Option<Static> {
         if r.eventflag_id() == 0 { continue; }
         let Some(name) = fmg::text(fmg::PLACE, r.text_id1()) else { continue };
         let pos = to_global(&conv, r.area_no(), r.grid_x_no(), r.grid_z_no(), [r.pos_x(), r.pos_y(), r.pos_z()]);
-        places.push(Place { kind: Kind::Grace, id, name: name.into(), region: "".into(), flag: r.eventflag_id(), pos, done: false, layer: layer_of(r.area_no(), pos) });
+        places.push(Place { kind: Kind::Grace, id, name: name.into(), region: "".into(), flag: r.eventflag_id(), pos, done: false, layer: layer_of(r.area_no(), pos), inside: inside_of(r.area_no()) });
     }
     if places.is_empty() { return None; } // text not loaded yet
     let names = boss_names();
@@ -161,7 +179,7 @@ fn build_static() -> Option<Static> {
         if r.defeat_boss_flag_id() == 0 { continue; }
         let (name, region) = names.get(&id).cloned().unwrap_or_else(|| (format!("Boss {id}"), String::new()));
         let pos = to_global(&conv, r.boss_map_area_no(), r.boss_map_block_no(), r.boss_map_map_no(), [r.boss_pos_x(), r.boss_pos_y(), r.boss_pos_z()]);
-        places.push(Place { kind: Kind::Boss, id, name: name.into(), region: region.into(), flag: r.defeat_boss_flag_id(), pos, done: false, layer: layer_of(r.boss_map_area_no(), pos) });
+        places.push(Place { kind: Kind::Boss, id, name: name.into(), region: region.into(), flag: r.defeat_boss_flag_id(), pos, done: false, layer: layer_of(r.boss_map_area_no(), pos), inside: inside_of(r.boss_map_area_no()) });
     }
     // World pickups (tools/mapx/itemlocs.py): labelled with the nearest grace so lists read "near X".
     let graces: Vec<(std::sync::Arc<str>, GPos)> = places.iter().filter(|p| p.kind == Kind::Grace).filter_map(|p| Some((p.name.clone(), p.pos?))).collect();
@@ -171,7 +189,7 @@ fn build_static() -> Option<Static> {
         let (Ok(a), Ok(x), Ok(z), Ok(px), Ok(py), Ok(pz), Ok(flag)) = (a.parse::<u8>(), x.parse::<u8>(), z.parse::<u8>(), px.parse::<f32>(), py.parse::<f32>(), pz.parse::<f32>(), flag.parse::<u32>()) else { continue };
         let Some(pos) = to_global(&conv, a, x, z, [px, py, pz]) else { continue };
         let near = graces.iter().filter(|(_, g)| g.world == pos.world).min_by(|p, q| p.1.dist2d(&pos).total_cmp(&q.1.dist2d(&pos))).map(|(n, _)| format!("near {n}")).unwrap_or_default();
-        places.push(Place { kind: Kind::Item, id: i as u32, name: name.into(), region: near.into(), flag, pos: Some(pos), done: false, layer: layer_of(a, Some(pos)) });
+        places.push(Place { kind: Kind::Item, id: i as u32, name: name.into(), region: near.into(), flag, pos: Some(pos), done: false, layer: layer_of(a, Some(pos)), inside: inside_of(a) });
     }
     // Graces: region = nearest boss/area label is unreliable; leave empty, UI shows world instead.
     crate::log!("[world] {} graces+bosses, {} legacy map conversions", places.len(), conv.len());
@@ -198,6 +216,10 @@ fn cat_name(c: eldenring::cs::ItemCategory) -> &'static str {
     use eldenring::cs::ItemCategory as C;
     match c { C::Weapon => "Weapon", C::Protector => "Armor", C::Accessory => "Talisman", C::Goods => "Item", C::Gem => "Ash of War", #[allow(unreachable_patterns)] _ => "?" }
 }
+
+/// Set to refresh on the next world tick instead of waiting for the half-second one (after equipping).
+pub static FORCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn refresh_soon() { FORCE.store(true, std::sync::atomic::Ordering::Relaxed); }
 
 /// Item id -> (display name, lowercase name).
 static NAME_CACHE: Mutex<Option<HashMap<u32, (std::sync::Arc<str>, std::sync::Arc<str>)>>> = Mutex::new(None);
@@ -253,8 +275,14 @@ fn refresh_inner() {
     let cache = cache.get_or_insert_with(HashMap::new);
     let inv = &pgd.equipment.equip_inventory_data.items_data;
     let storage = pgd.storage.as_ref().map(|s| &s.items_data);
+    let eff = |e: u32, b: u32| if e > 0 { e } else { b };
+    ui.stats = [eff(pgd.effective_strength, pgd.strength), eff(pgd.effective_dexterity, pgd.dexterity), eff(pgd.effective_intelligence, pgd.intelligence), eff(pgd.effective_faith, pgd.faith), eff(pgd.effective_arcane, pgd.arcane)];
+    ui.max_load = pgd.max_equip_load;
+    ui.talisman_slots = (pgd.unlocked_talisman_slots as usize + 1).min(4);
+    let equipped = crate::equip::equipped(&pgd.equipment);
     // Names, sorting and the owned set only when the inventory changed (checksum of ids and counts).
     let mut sum: u64 = 0xcbf2_9ce4_8422_2325;
+    for (id, _) in &equipped { sum = (sum ^ *id as u64).wrapping_mul(0x100_0000_01b3); }
     for (items, tag) in [(Some(inv), 1u64), (storage, 2)] {
         for e in items.into_iter().flat_map(|i| i.items()) {
             sum = (sum ^ (e.item_id.into_inner() as u64) << 32 ^ e.quantity as u64 ^ tag).wrapping_mul(0x100_0000_01b3);
@@ -271,13 +299,18 @@ fn refresh_inner() {
         let Some(items) = items else { continue };
         for e in items.items() {
             let raw = e.item_id.into_inner();
+            let handle: u32 = unsafe { std::mem::transmute_copy(&e.gaitem_handle) };
             let (name, lower) = cache.entry(raw).or_insert_with(|| {
                 let n = fmg::item_name(e.item_id.category(), e.item_id.param_id()).unwrap_or_default();
                 (n.as_str().into(), n.to_lowercase().into())
             }).clone();
             if name.is_empty() { continue; }
             owned.insert(lower);
-            ui.items.push(InvItem { name, qty: e.quantity, cat: cat_name(e.item_id.category()), storage: in_storage });
+            let info = crate::items::info(raw, e.item_id.category(), e.item_id.param_id());
+            // Tutorials ("About ...") and the invisible Unarmed / bare-body items aren't shown in the game's inventory either.
+            if info.as_ref().is_some_and(|i| i.hidden) || matches!(raw, 110000 | 0x1000_2710 | 0x1000_2774 | 0x1000_27d8 | 0x1000_283c) { continue; }
+            let slot = if in_storage { None } else { equipped.iter().find(|(h, _)| *h == handle).map(|(_, s)| *s) };
+            ui.items.push(InvItem { name, qty: e.quantity, cat: cat_name(e.item_id.category()), storage: in_storage, raw, sort_id: e.sort_id, handle, equipped: slot, info });
         }
     }
     ui.items.sort_by(|a, b| a.name.cmp(&b.name));
@@ -309,4 +342,13 @@ fn refresh_inner() {
     }
     ui.unresolved = unresolved;
     *UI.lock().unwrap() = Some(ui);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn inside_areas() {
+        use super::inside_of;
+        assert_eq!([60, 61, 12, 10, 16, 30, 31, 32, 43].map(inside_of), [0, 0, 0, 1, 1, 2, 2, 2, 2]);
+    }
 }

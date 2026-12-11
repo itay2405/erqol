@@ -7,6 +7,7 @@ mod guide;
 pub mod hud;
 pub mod mapview;
 mod settings;
+mod storage;
 
 use hudhook::imgui::{self, Condition, ImColor32, Ui};
 use serde::{Deserialize, Serialize};
@@ -80,8 +81,37 @@ pub struct UiState {
     /// When each choice warning was first shown this session (full box for 15 s, then one line).
     banner_since: HashMap<String, f64>,
     flow: flow::FlowState,
-    items_inv: bool,
+    nav: crate::nav::Tracker,
+    storage: storage::StorageState,
+    /// Mod manager page (a TAB_* id), kept while the game runs.
+    page: u8,
+    walk: AutoWalk,
 }
+
+/// Where the guidance points right now: along the walking route when there is one, else straight.
+struct Aim { pos: GPos, dist: f32, note: Option<String>, route: Option<std::sync::Arc<crate::nav::Route>>, next: usize }
+
+fn aim(d: &UiData, t: &Waypoint) -> Option<Aim> {
+    let p = d.player.filter(|p| p.world == t.pos.world)?;
+    let straight = Aim { pos: t.pos, dist: p.dist2d(&t.pos), note: None, route: None, next: 0 };
+    let Some(r) = crate::nav::route_to(&t.pos) else { return Some(straight) };
+    let Some((pos, mut dist, next)) = crate::nav::progress(&r, &p) else { return Some(straight) };
+    let mut note = None;
+    if r.partial {
+        let end = r.pts[r.pts.len() - 1];
+        dist += end.dist2d(&t.pos);
+        if p.dist2d(&end) < 30.0 { note = Some("No known way on foot from here: look for a lift, ladder or portal".to_string()); }
+    }
+    // A lift / portal / drop you used before is next on the route.
+    if let Some(k) = (next..r.pts.len()).find(|&k| r.hops[k] == crate::nav::Hop::Learned) {
+        if r.pts[k - 1].dist2d(&p) < 25.0 { note = Some("Use the lift, ladder or portal here (you took it before)".into()); }
+    }
+    Some(Aim { pos, dist, note, route: Some(r), next })
+}
+
+/// Auto-walk state: steering along the route with the left stick of erqol's virtual pad.
+#[derive(Default)]
+struct AutoWalk { steering: bool, last: Option<(GPos, f64)>, stuck: u8, jump_until: f64 }
 
 /// Minimap size/zoom the player picked; kept across sessions in erqol_view.toml.
 #[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq)]
@@ -181,6 +211,59 @@ fn target(st: &UiState, d: &UiData) -> Option<Waypoint> {
     guide::plan(st, d).into_iter().find_map(|g| g.place.map(|(l, p)| Waypoint { label: format!("{}: {}", g.quest.name, l), pos: p }))
 }
 
+/// Auto-walk: with a target set, the auto-run key follows the walking route by holding erqol's virtual
+/// left stick toward it, relative to the camera (so you can look around). Stops when you arrive, when you
+/// move yourself (W/A/S/D or a real stick), at a lift/portal, or when something blocks the way.
+fn auto_walk(st: &mut UiState, d: &UiData, cam: Option<&Cam>, tgt: Option<&Waypoint>, a: Option<&Aim>, now: f64) {
+    use crate::cursor::dinput::{AUTORUN, STEER};
+    let stop = |st: &mut UiState| {
+        *crate::vpad::STEER.lock().unwrap() = (0, 0, 0);
+        STEER.store(false, Ordering::Relaxed);
+        if !crate::dev::enabled() { crate::vpad::set_fake_pad(false); }
+        st.walk = AutoWalk::default();
+    };
+    let (Some(cam), Some(t), Some(a), Some(p)) = (cam, tgt, a.filter(|a| a.route.is_some()), d.player) else {
+        if st.walk.steering { stop(st); }
+        return;
+    };
+    if !AUTORUN.load(Ordering::Relaxed) || crate::vpad::stick_moved() {
+        if st.walk.steering { AUTORUN.store(false, Ordering::Relaxed); stop(st); }
+        return;
+    }
+    if !st.walk.steering {
+        crate::vpad::install();
+        crate::vpad::set_fake_pad(true);
+        STEER.store(true, Ordering::Relaxed);
+        st.walk = AutoWalk { steering: true, last: Some((p, now)), stuck: 0, jump_until: 0.0 };
+    }
+    let end = |st: &mut UiState, head: &str, body: String| {
+        AUTORUN.store(false, Ordering::Relaxed);
+        stop(st);
+        st.toasts.push((head.into(), body, now));
+    };
+    if p.dist2d(&t.pos) < 10.0 && (p.y - t.pos.y).abs() < 12.0 { return end(st, "Arrived", t.label.clone()); }
+    if let Some(n) = &a.note { return end(st, "Auto-walk stopped", n.clone()); }
+    // Every 3 s: if you barely moved, jump once; if still stuck, give control back.
+    if let Some((lp, lt)) = st.walk.last {
+        if now - lt > 3.0 {
+            if lp.dist2d(&p) < 2.0 {
+                st.walk.stuck += 1;
+                if st.walk.stuck >= 2 { return end(st, "Auto-walk stopped", "Something is in the way. Walk past it and press the auto-run key again.".into()); }
+                st.walk.jump_until = now + 0.25;
+            } else {
+                st.walk.stuck = 0;
+            }
+            st.walk.last = Some((p, now));
+        }
+    }
+    let (r, f) = ground_basis(cam);
+    let dv = [a.pos.x - p.x, a.pos.z - p.z];
+    let l = (dv[0] * dv[0] + dv[1] * dv[1]).sqrt().max(1e-3);
+    let (sx, sy) = ((dv[0] * r[0] + dv[1] * r[1]) / l, (dv[0] * f[0] + dv[1] * f[1]) / l);
+    let jump = if now < st.walk.jump_until { 0x1000 } else { 0 }; // A (jump on the default layout)
+    *crate::vpad::STEER.lock().unwrap() = ((sx * 32000.0) as i16, (sy * 32000.0) as i16, jump);
+}
+
 /// Automatic upkeep: follow quests you just started, drop finished/ended ones, clear a reached waypoint.
 fn auto_upkeep(st: &mut UiState, d: &UiData, cfg: &crate::config::Config, now: f64) {
     let started: std::collections::HashSet<String> = d.quests.iter().filter(|q| q.started).map(|q| q.id.clone()).collect();
@@ -229,6 +312,10 @@ pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Optio
     let [w, h] = ui.io().display_size;
     let s = h / 1080.0;
     let tgt = target(st, &d);
+    let graces: Vec<GPos> = d.places.iter().filter(|g| g.kind == Kind::Grace && g.done).filter_map(|g| g.pos).collect();
+    st.nav.tick(d.player, tgt.as_ref().map(|t| &t.pos), |p| graces.iter().any(|g| g.world == p.world && g.dist2d(p) < 25.0), ui.time());
+    let aim_now = tgt.as_ref().and_then(|t| aim(&d, t));
+    auto_walk(st, &d, cam, tgt.as_ref(), aim_now.as_ref(), ui.time());
     // Stay out of the game's own menus, map and cutscenes: draw only while its HUD is in the normal state.
     let game_hud = unsafe { eldenring::cs::CSFeManImp::instance() }.map(|f| f.hud_state == eldenring::cs::CSFeManHudState::Default).unwrap_or(true);
     if !game_hud && !journal_open { return; }
@@ -236,11 +323,11 @@ pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Optio
     let map_on = cfg.minimap && crate::hotkeys::minimap_visible() && cam.is_some();
     // Tracker sits under the minimap (whose size the player can change).
     let top = if map_on { (2.0 * st.view.minimap_size + 30.0 + if cfg.show_level_cost { 74.0 } else { 50.0 }).max(300.0) } else { 300.0 } * s;
-    if cfg.quest_tracker { tracker(ui, st, &d, w, s, top, cam, tgt.as_ref()); }
-    if map_on { if let Some(cam) = cam { minimap(ui, st, &d, cfg, w, s, cam, tgt.as_ref(), tiles.as_deref_mut()); } }
+    if cfg.quest_tracker { tracker(ui, st, &d, w, s, top, cam, aim_now.as_ref()); }
+    if map_on { if let Some(cam) = cam { minimap(ui, st, &d, cfg, w, s, cam, tgt.as_ref(), aim_now.as_ref(), tiles.as_deref_mut()); } }
     if let (Some(cam), Some(t)) = (cam, tgt.as_ref()) {
-        world_marker(ui, &d, cam, t, w, h, s);
-        if cfg.nav_compass { compass(ui, &d, cam, t, w, s); }
+        world_marker(ui, &d, cam, t, aim_now.as_ref(), w, h, s);
+        if cfg.nav_compass { compass(ui, &d, cam, t, aim_now.as_ref(), w, s); }
     }
     if menu::PAUSED.load(Ordering::Relaxed) && !journal_open {
         let dl = ui.get_background_draw_list();
@@ -350,7 +437,9 @@ impl Row {
 
 /// Quest tracker under the minimap, in the game's style: quest names in pale gold over a fading
 /// rule, the current step with a diamond, where to go with a live direction arrow and distance.
-fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Option<&Cam>, tgt: Option<&Waypoint>) {
+fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Option<&Cam>, aim: Option<&Aim>) {
+    let tgt = target(st, d);
+    let tgt = tgt.as_ref();
     let ang_to = |pos: &GPos| -> Option<f32> {
         let (cam, p) = (cam?, d.player?);
         let (r, f) = ground_basis(cam);
@@ -360,9 +449,13 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
     // Where-to-go rows for a target: arrow + place + distance, then height and fast-travel hints.
     let goto = |rows: &mut Vec<Row>, label: &str, pos: &GPos| {
         let Some(p) = d.player else { return };
-        let mut r = Row::new(10.0, hud::GOLD, label, ang_to(pos).filter(|_| pos.world == p.world).map_or(Bullet::Ring(hud::GOLD), Bullet::Arrow));
-        if pos.world == p.world { r.right = dist_label(p.dist2d(pos)); }
+        // The active target follows the walking route; other places point straight.
+        let a = aim.filter(|_| tgt.is_some_and(|t| t.pos.world == pos.world && t.pos.dist2d(pos) < 1.0));
+        let toward = a.map_or(*pos, |a| a.pos);
+        let mut r = Row::new(10.0, hud::GOLD, label, ang_to(&toward).filter(|_| pos.world == p.world).map_or(Bullet::Ring(hud::GOLD), Bullet::Arrow));
+        if pos.world == p.world { r.right = dist_label(a.map_or(p.dist2d(pos), |a| a.dist)); }
         rows.push(r);
+        if let Some(n) = a.and_then(|a| a.note.as_ref()) { rows.push(Row::new(26.0, hud::EMBER, n.clone(), Bullet::None)); }
         if pos.world != p.world {
             let realm = if pos.world == 61 { "the Realm of Shadow" } else { "the Lands Between" };
             rows.push(Row::new(26.0, hud::DIM, format!("In {realm}: travel there first"), Bullet::None));
@@ -521,7 +614,7 @@ fn clip_to_circle(mut poly: Vec<Vtx>, c: [f32; 2], r: f32, n: usize) -> Vec<Vtx>
 }
 
 #[allow(clippy::too_many_arguments)]
-fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w: f32, s: f32, cam: &Cam, tgt: Option<&Waypoint>, tiles: Option<&mut crate::maptiles::Tiles>) {
+fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w: f32, s: f32, cam: &Cam, tgt: Option<&Waypoint>, aim: Option<&Aim>, tiles: Option<&mut crate::maptiles::Tiles>) {
     let Some(p) = d.player else { return };
     let dl = ui.get_background_draw_list();
     let r = st.view.minimap_size * s;
@@ -590,9 +683,11 @@ fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w
         }
     }
     for pl in &d.places {
-        let Some(q) = pl.pos.filter(|q| q.world == p.world) else { continue };
+        // Same map layer only: the underground and the surface share coordinates.
+        let Some(q) = pl.pos.filter(|q| q.world == p.world && pl.layer == d.map_layer) else { continue };
         let (m, len) = to_map(&q);
         if len > r - 4.0 * s { continue; }
+        if pl.inside == 2 && pl.kind != Kind::Item { mapview::inside_ring(&dl, m, 6.0 * s); }
         match pl.kind {
             Kind::Grace => {
                 let col = if pl.done { c32([255, 220, 130], 0.95) } else { c32([150, 140, 120], 0.6) };
@@ -617,10 +712,30 @@ fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w
         let (m, len) = to_map(&t.pos);
         let m = if len > r - 6.0 * s { [c[0] + (m[0] - c[0]) * (r - 6.0 * s) / len, c[1] + (m[1] - c[1]) * (r - 6.0 * s) / len] } else { m };
         let (dx, dy) = (m[0] - c[0], m[1] - c[1]);
-        let n = ((dx * dx + dy * dy).sqrt() / (7.0 * s)) as i32;
-        for i in (1..n).step_by(2) {
-            let (a, b) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
-            dl.add_line([c[0] + dx * a, c[1] + dy * a], [c[0] + dx * b, c[1] + dy * b], c32([255, 214, 120], 0.75)).thickness(2.0 * s).build();
+        if let Some((rt, a)) = aim.and_then(|a| a.route.as_ref().map(|r| (r, a))) {
+            // Walking route: a solid gold line along the path, cut at the rim.
+            let inside = |q: [f32; 2]| ((q[0] - c[0]).powi(2) + (q[1] - c[1]).powi(2)).sqrt() <= r - 6.0 * s;
+            let mut prev = c;
+            for k in a.next..rt.pts.len() {
+                let (q, _) = to_map(&rt.pts[k]);
+                let dashed = rt.hops[k] == crate::nav::Hop::Learned;
+                let q2 = if inside(q) { q } else {
+                    // Clip the segment to the circle.
+                    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+                    for _ in 0..12 { let mid = (lo + hi) * 0.5; if inside([prev[0] + (q[0] - prev[0]) * mid, prev[1] + (q[1] - prev[1]) * mid]) { lo = mid } else { hi = mid } }
+                    [prev[0] + (q[0] - prev[0]) * lo, prev[1] + (q[1] - prev[1]) * lo]
+                };
+                dl.add_line(prev, q2, c32([20, 16, 10], 0.6)).thickness(4.5 * s).build();
+                dl.add_line(prev, q2, c32([255, 214, 120], if dashed { 0.45 } else { 0.95 })).thickness(2.4 * s).build();
+                if !inside(q) { break; }
+                prev = q;
+            }
+        } else {
+            let n = ((dx * dx + dy * dy).sqrt() / (7.0 * s)) as i32;
+            for i in (1..n).step_by(2) {
+                let (a, b) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+                dl.add_line([c[0] + dx * a, c[1] + dy * a], [c[0] + dx * b, c[1] + dy * b], c32([255, 214, 120], 0.75)).thickness(2.0 * s).build();
+            }
         }
         let q = 6.0 * s;
         dl.add_triangle([m[0], m[1] - q], [m[0] + q, m[1]], [m[0], m[1] + q], c32([255, 214, 120], 1.0)).filled(true).build();
@@ -660,7 +775,7 @@ fn group(n: u32) -> String {
 
 /// Heading strip at the top of the screen: N/E/S/W ticks for the camera, the target on it,
 /// and a plain instruction ("Turn left", "Ahead", "Climb 40 m").
-fn compass(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, w: f32, s: f32) {
+fn compass(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, aim: Option<&Aim>, w: f32, s: f32) {
     let Some(p) = d.player.filter(|p| p.world == t.pos.world) else { return };
     let dl = ui.get_background_draw_list();
     let (r, f) = ground_basis(cam);
@@ -688,28 +803,60 @@ fn compass(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, w: f32, s: f32) {
         let (col, alpha) = if lbl.len() == 1 { (hud::TEXT, 0.95) } else { (hud::DIM, 0.7) };
         hud::text(&dl, [x - ts[0] * 0.5, y + (sh - ts[1]) * 0.5], col, alpha * fade, lbl);
     }
-    let dv = [t.pos.x - p.x, t.pos.z - p.z];
+    // Point along the walking route (the next bend), not through cliffs.
+    let toward = aim.map_or(t.pos, |a| a.pos);
+    let dv = [toward.x - p.x, toward.z - p.z];
     let rel = (dv[0] * r[0] + dv[1] * r[1]).atan2(dv[0] * f[0] + dv[1] * f[1]);
     let off = rel.abs() > FOV * 0.5;
     let x = xof(rel.clamp(-FOV * 0.5, FOV * 0.5));
     hud::diamond(&dl, [x, y + sh], 7.0 * s, hud::c([10, 8, 6], 0.9), true);
     hud::diamond(&dl, [x, y + sh], 5.5 * s, hud::c(hud::GOLD, 1.0), !off);
-    let dist = p.dist2d(&t.pos);
+    let dist = aim.map_or(p.dist2d(&t.pos), |a| a.dist);
     let deg = rel.to_degrees();
-    let turn = if dist < 25.0 { "You're here".to_string() }
+    let here = dist < 8.0;
+    let turn = if here { "You're here".to_string() }
         else if deg.abs() < 15.0 { "Ahead".into() }
         else if deg.abs() > 150.0 { "Behind you".into() }
         else if deg < 0.0 { format!("Turn left {:.0}\u{b0}", -deg) } else { format!("Turn right {:.0}\u{b0}", deg) };
-    let mut txt = format!("{turn}  \u{b7}  {}", dist_label(dist));
+    let mut txt = if here { turn } else { format!("{turn}  \u{b7}  {}", dist_label(dist)) };
     if let Some(n) = height_note(t.pos.y - p.y) { txt += &format!("  \u{b7}  {n}"); }
     let ts = ui.calc_text_size(&txt);
     hud::text(&dl, [cx - ts[0] * 0.5, y + sh + 9.0 * s], hud::GOLD, 1.0, &txt);
+    if let Some(n) = aim.and_then(|a| a.note.as_ref()) {
+        let ts2 = ui.calc_text_size(n);
+        hud::text(&dl, [cx - ts2[0] * 0.5, y + sh + 13.0 * s + ts[1]], hud::EMBER, 1.0, n);
+    }
 }
 
 /// Diamond over the target in the 3D view, with distance.
-fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, w: f32, h: f32, s: f32) {
+fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, aim: Option<&Aim>, w: f32, h: f32, s: f32) {
     let Some(p) = d.player.filter(|p| p.world == t.pos.world) else { return };
     let o = d.local_offset;
+    // Trail on the ground along the next ~120 m of the route, fading out with distance.
+    if let Some((r, a)) = aim.and_then(|a| a.route.as_ref().map(|r| (r, a))) {
+        let dl = ui.get_background_draw_list();
+        let mut prev = p;
+        let mut walked = 0.0;
+        let mut next_dot = 6.0;
+        for k in a.next..r.pts.len() {
+            if r.hops[k] == crate::nav::Hop::Learned { break; }
+            let q = r.pts[k];
+            let l = prev.dist2d(&q);
+            while next_dot <= walked + l && next_dot < 120.0 {
+                let u = (next_dot - walked) / l.max(1e-3);
+                let g = [prev.x + (q.x - prev.x) * u - o[0], prev.y + (q.y - prev.y) * u - o[1] + 0.4, prev.z + (q.z - prev.z) * u - o[2]];
+                if let Some(sp) = crate::overlay::project(cam, g, w, h) {
+                    let fade = 1.0 - next_dot / 120.0;
+                    hud::diamond(&dl, sp, 4.5 * s, hud::c([10, 8, 6], 0.5 * fade), true);
+                    hud::diamond(&dl, sp, 3.2 * s, hud::c(hud::GOLD, 0.85 * fade), true);
+                }
+                next_dot += 8.0;
+            }
+            walked += l;
+            prev = q;
+            if walked > 120.0 { break; }
+        }
+    }
     let local = [t.pos.x - o[0], t.pos.y - o[1] + 2.0, t.pos.z - o[2]];
     let Some([x, y]) = crate::overlay::project(cam, local, w, h) else { return };
     let dl = ui.get_background_draw_list();
@@ -722,22 +869,25 @@ fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, w: f32, h: f32, s:
 }
 
 fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&Cam>, tiles: Option<&mut crate::maptiles::Tiles>) {
-    use crate::hotkeys::{OPEN_TAB, TAB_BOSSES, TAB_CHOICES, TAB_ENDINGS, TAB_FLOW, TAB_GRACES, TAB_ITEMS, TAB_KEYS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_PINS, TAB_QUESTS, TAB_TOOLS};
-    use imgui::TabItemFlags;
+    use crate::hotkeys::{OPEN_TAB, TAB_STORAGE, TAB_BOSSES, TAB_CHOICES, TAB_ENDINGS, TAB_FLOW, TAB_GRACES, TAB_ITEMS, TAB_KEYS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_PINS, TAB_QUESTS, TAB_TOOLS};
     let jump = OPEN_TAB.swap(0, Ordering::Relaxed);
-    let flag = |t: u8| if jump == t { TabItemFlags::SET_SELECTED } else { TabItemFlags::empty() };
     let mut open = true;
     let k = h / 1080.0;
     ui.window("erqol - Mod Manager")
-        .size([1180.0 * k, 800.0 * k], Condition::FirstUseEver)
-        .position([w * 0.5 - 590.0 * k, h * 0.09], Condition::FirstUseEver)
+        .size([1440.0 * k, 860.0 * k], Condition::FirstUseEver)
+        .position([w * 0.5 - 720.0 * k, h * 0.07], Condition::FirstUseEver)
         .collapsible(false)
         .opened(&mut open)
         .build(|| {
-            ui.set_next_item_width(-1.0);
+            let searching = !st.query.trim().is_empty();
+            ui.set_next_item_width(if searching { -90.0 * k } else { -1.0 });
             if st.focus_search { ui.set_keyboard_focus_here(); st.focus_search = false; }
             if let Some(q) = DEV_QUERY.lock().unwrap().take() { st.query = q; }
-            ui.input_text("##search", &mut st.query).hint("Search quests, NPCs, endings, bosses, graces, items, pins (also filters the map)...").build();
+            ui.input_text("##search", &mut st.query).hint("Search everything: quests, NPCs, bosses, graces, items you own, pins (also filters the map)...").build();
+            if searching {
+                ui.same_line();
+                if ui.button_with_size("Clear", [-1.0, 0.0]) { st.query.clear(); }
+            }
             let q = st.query.clone();
             let quest_hit = |x: &&QuestView| matches(&q, &[&x.name, &x.kind, &x.region, &x.summary]) || x.steps.iter().any(|s| !q.is_empty() && matches(&q, &[&s.text]));
             let quests: Vec<&QuestView> = d.quests.iter().filter(quest_hit).collect();
@@ -747,45 +897,65 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
             let endings: Vec<&QuestView> = quests.iter().copied().filter(|x| x.kind == "Ending").collect();
             let bosses: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Boss && matches(&q, &[&p.name, &p.region, "boss"])).collect();
             let graces: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Grace && matches(&q, &[&p.name, "grace"])).collect();
-            let items: Vec<_> = d.items.iter().filter(|i| matches(&q, &[&i.name, i.cat])).collect();
             let pins = st.pins();
-            let Some(_tb) = ui.tab_bar("tabs") else { return };
-            if let Some(_t) = ui.tab_item_with_flags("Map###map", None, flag(TAB_MAP)) { mapview::tab(ui, st, d, cam, tiles); }
+            if jump != 0 { st.page = jump; }
+            if st.page == 0 { st.page = TAB_MAP; }
             let qd = d.quests.iter().filter(|x| x.complete()).count();
-            if let Some(_t) = ui.tab_item_with_flags(format!("Quests ({}/{})###q", qd, d.quests.len()), None, flag(TAB_QUESTS)) { quests_tab(ui, st, d, &quests); }
-            if let Some(_t) = ui.tab_item_with_flags(format!("NPCs ({})###n", npcs.len()), None, flag(TAB_NPCS)) { npcs_tab(ui, st, d, &npcs); }
-            if let Some(_t) = ui.tab_item_with_flags(format!("Endings ({})###e", endings.len()), None, flag(TAB_ENDINGS)) { endings_tab(ui, st, d, &endings); }
             let bd = d.places.iter().filter(|p| p.kind == Kind::Boss && p.done).count();
             let bt = d.places.iter().filter(|p| p.kind == Kind::Boss).count();
-            if let Some(_t) = ui.tab_item_with_flags(format!("Bosses ({bd}/{bt})###b"), None, flag(TAB_BOSSES)) { places_tab(ui, st, d, &bosses, "Defeated"); }
             let gd = d.places.iter().filter(|p| p.kind == Kind::Grace && p.done).count();
             let gt = d.places.iter().filter(|p| p.kind == Kind::Grace).count();
-            if let Some(_t) = ui.tab_item_with_flags(format!("Graces ({gd}/{gt})###g"), None, flag(TAB_GRACES)) { places_tab(ui, st, d, &graces, "Found"); }
-            if let Some(_t) = ui.tab_item_with_flags(format!("Items ({})###i", items.len()), None, flag(TAB_ITEMS)) {
-                if ui.radio_button_bool("Where to find (world pickups)", !st.items_inv) { st.items_inv = false; }
-                ui.same_line();
-                if ui.radio_button_bool("In your inventory", st.items_inv) { st.items_inv = true; }
-                if !st.items_inv {
+            let seen_choices = crate::quests::choices().iter().filter(|c| st.flow.spoilers || flow::seen(d, c)).count();
+            let carried = d.items.iter().filter(|i| !i.storage).count();
+            // Sidebar: grouped pages with their counts, like a settings app; the last page stays open.
+            let nav: [(&str, Vec<(u8, &str, String)>); 4] = [
+                ("WORLD", vec![(TAB_MAP, "Map", String::new()), (TAB_BOSSES, "Bosses", format!("{bd}/{bt}")), (TAB_GRACES, "Graces", format!("{gd}/{gt}")), (TAB_ITEMS, "Item finder", String::new()), (TAB_PINS, "Pins", pins.len().to_string())]),
+                ("STORY", vec![(TAB_QUESTS, "Quests", format!("{qd}/{}", d.quests.len())), (TAB_NPCS, "NPCs", npcs.len().to_string()), (TAB_FLOW, "Flowchart", String::new()), (TAB_CHOICES, "Choices", seen_choices.to_string()), (TAB_ENDINGS, "Endings", endings.len().to_string())]),
+                ("CHARACTER", vec![(TAB_STORAGE, "Magic Storage", carried.to_string()), (TAB_TOOLS, "Tools", String::new())]),
+                ("SETTINGS", vec![(TAB_MODS, "Mods", String::new()), (TAB_KEYS, "Keys", String::new())]),
+            ];
+            let side = 200.0 * k;
+            ui.child_window("nav").size([side, 0.0]).build(|| {
+                if searching {
+                    ui.text_colored(WARN, "Filtered by search");
+                    ui.text_wrapped(format!("'{}': the counts show matches. Clear to see everything.", st.query.trim()));
+                }
+                for (g, entries) in &nav {
+                    ui.dummy([0.0, 4.0 * k]);
+                    ui.text_colored([0.62, 0.55, 0.42, 1.0], g);
+                    for (id, label, count) in entries {
+                        let y = ui.cursor_pos()[1];
+                        if ui.selectable_config(format!("  {label}##nav{id}")).selected(st.page == *id).size([0.0, 26.0 * k]).build() { st.page = *id; }
+                        if !count.is_empty() {
+                            let w = ui.calc_text_size(count)[0];
+                            ui.set_cursor_pos([side - w - 14.0 * k, y + 3.0 * k]);
+                            ui.text_colored(DIM, count);
+                        }
+                    }
+                }
+            });
+            ui.same_line_with_spacing(0.0, 12.0 * k);
+            ui.child_window("page").build(|| match st.page {
+                TAB_MAP => mapview::tab(ui, st, d, cam, tiles),
+                TAB_QUESTS => quests_tab(ui, st, d, &quests),
+                TAB_NPCS => npcs_tab(ui, st, d, &npcs),
+                TAB_ENDINGS => endings_tab(ui, st, d, &endings),
+                TAB_BOSSES => places_tab(ui, st, d, &bosses, "Defeated"),
+                TAB_GRACES => places_tab(ui, st, d, &graces, "Found"),
+                TAB_ITEMS => {
+                    ui.text_disabled("Where to find things in the world. What you own is in Magic Storage.");
                     let spots: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Item && matches(&q, &[&p.name, &p.region])).collect();
                     if q.trim().is_empty() { ui.text_disabled("Type an item, weapon or armour name in the search box (it also marks every spot on the map)."); }
                     else { places_tab(ui, st, d, &spots, "Picked up"); }
-                } else {
-                    ui.child_window("items").build(|| {
-                        for it in &items {
-                            ui.text(&it.name);
-                            ui.same_line_with_pos(360.0 * k);
-                            ui.text_colored(DIM, format!("x{}  {}{}", it.qty, it.cat, if it.storage { "  (storage)" } else { "" }));
-                        }
-                        if items.is_empty() { ui.text_disabled("No matching items."); }
-                    });
                 }
-            }
-            if let Some(_t) = ui.tab_item_with_flags("Flowchart###f", None, flag(TAB_FLOW)) { flow::tab(ui, st, d); }
-            if let Some(_t) = ui.tab_item_with_flags(format!("Choices ({})###c", crate::quests::choices().len()), None, flag(TAB_CHOICES)) { choices_tab(ui, st, d); }
-            if let Some(_t) = ui.tab_item_with_flags(format!("Pins ({})###p", pins.len()), None, flag(TAB_PINS)) { pins_tab(ui, st, d, &pins); }
-            if let Some(_t) = ui.tab_item_with_flags("Tools###t", None, flag(TAB_TOOLS)) { tools_tab(ui, st, d); }
-            if let Some(_t) = ui.tab_item_with_flags("Mods###m", None, flag(TAB_MODS)) { settings::mods_tab(ui, st); }
-            if let Some(_t) = ui.tab_item_with_flags("Keys###k", None, flag(TAB_KEYS)) { settings::keys_tab(ui, st); }
+                TAB_STORAGE => storage::tab(ui, st, d),
+                TAB_FLOW => flow::tab(ui, st, d),
+                TAB_CHOICES => choices_tab(ui, st, d),
+                TAB_PINS => pins_tab(ui, st, d, &pins),
+                TAB_TOOLS => tools_tab(ui, st, d),
+                TAB_MODS => settings::mods_tab(ui, st),
+                _ => settings::keys_tab(ui, st),
+            });
         });
     if !open { crate::hotkeys::set_journal(false); }
 }
@@ -818,16 +988,19 @@ fn choice_widget(ui: &Ui, st: &mut UiState, d: &UiData, c: &crate::quests::Choic
 
 /// Every split point in the game, with what you chose or plan to choose.
 fn choices_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
-    ui.text_colored(DIM, "Split points: pick your plan ahead of time and the tracker will warn you when you get there and what it locks out.");
+    ui.text_colored(DIM, "Split points you've reached: pick your plan and the tracker warns you before you get there and what it locks out.");
+    ui.checkbox("Show choices I haven't reached (spoilers)", &mut st.flow.spoilers);
     ui.separator();
+    let hidden = crate::quests::choices().iter().filter(|c| !st.flow.spoilers && !flow::seen(d, c)).count();
     ui.child_window("choices").build(|| {
         for c in crate::quests::choices() {
-            if !matches(&st.query, &[&c.question, &c.quest]) { continue; }
+            if !matches(&st.query, &[&c.question, &c.quest]) || !(st.flow.spoilers || flow::seen(d, c)) { continue; }
             let q = d.quests.iter().find(|q| q.id == c.quest);
             ui.text_colored([0.92, 0.92, 0.92, 1.0], q.map(|q| q.name.as_str()).unwrap_or(&c.quest));
             choice_widget(ui, st, d, c);
             ui.separator();
         }
+        if hidden > 0 { ui.text_colored(DIM, format!("{hidden} more come up later in your journey; they stay hidden until you reach them.")); }
     });
 }
 
@@ -994,6 +1167,8 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
     });
     ui.same_line();
     ui.child_window("qdetail").size([0.0, hh]).build(|| {
+        // Nothing picked yet: open on the quest you're following.
+        if st.selected_quest.is_none() { st.selected_quest = st.tracked().first().cloned(); }
         let Some(q) = st.selected_quest.clone().and_then(|id| d.quests.iter().find(|q| q.id == id)) else {
             ui.text_disabled("Select a quest.");
             return;
@@ -1035,7 +1210,7 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
             if !sv.done { if let Some(r) = sv.requires.as_ref().and_then(|r| d.quests.iter().find(|x| &x.id == r)).filter(|r| !r.complete()) {
                 ui.text_colored(DIM, format!("      Needs \"{}\" first ({}/{}).", r.name, r.done, r.steps.len()));
             } }
-            if let Some(c) = crate::quests::choices().iter().find(|c| c.quest == q.id && c.step == i) { choice_widget(ui, st, d, c); }
+            if let Some(c) = crate::quests::choices().iter().find(|c| c.quest == q.id && c.step == i).filter(|c| st.flow.spoilers || flow::seen(d, c)) { choice_widget(ui, st, d, c); }
             if let (Some(at), Some(lbl)) = (sv.at, sv.at_label.as_ref()) {
                 let dist = d.player.filter(|p| p.world == at.world).map(|p| format!(" ({})", dist_label(p.dist2d(&at)))).unwrap_or_default();
                 ui.text_colored(DIM, format!("      \u{25c6} {lbl}{dist}"));
@@ -1163,8 +1338,8 @@ fn tools_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     let open: Vec<&QuestView> = d.quests.iter().filter(|q| q.started && !q.complete() && q.ended.is_none()).collect();
     ui.text(format!("Quests in progress {}   finished {}   ended {}", open.len(), d.quests.iter().filter(|q| q.complete()).count(), d.quests.iter().filter(|q| q.ended.is_some()).count()));
     ui.text_disabled(format!(
-        "Keys: {} mod manager, {} journal, {} full map, {} minimap, {} enemy bars, {} pause, {} auto-run. Change them in Keys.",
-        cfg.manager_key, cfg.journal_key, cfg.map_key, cfg.minimap_key, cfg.overlay_toggle_key, cfg.pause_key, cfg.autorun_key
+        "Keys: {} mod manager, {} journal, {} full map, {} minimap, {} enemy bars, {} pause, {} auto-run, {} Magic Storage. Change them in Keys.",
+        cfg.manager_key, cfg.journal_key, cfg.map_key, cfg.minimap_key, cfg.overlay_toggle_key, cfg.pause_key, cfg.autorun_key, cfg.storage_key
     ));
 }
 

@@ -28,6 +28,11 @@ static FAKE_PAD: AtomicBool = AtomicBool::new(false);
 static USER: AtomicBool = AtomicBool::new(false);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 pub fn set_fake_pad(on: bool) { FAKE_PAD.store(on, Relaxed); }
+/// Auto-walk's left stick and buttons, merged over PAD (which the dev harness rewrites every frame).
+pub static STEER: Mutex<(i16, i16, u16)> = Mutex::new((0, 0, 0));
+/// The real left stick was pushed (auto-walk hands control back).
+static STICK: AtomicBool = AtomicBool::new(false);
+pub fn stick_moved() -> bool { STICK.swap(false, Relaxed) }
 /// Only meaningful once the hooks are installed (dev harness); otherwise real pads aren't watched.
 pub fn user_pressed() -> bool { INSTALLED.load(Relaxed) && USER.swap(false, Relaxed) }
 /// Leaked detours (as addresses) so the originals can be called.
@@ -40,8 +45,12 @@ fn merged(user: u32, out: *mut XInputState, which: usize) -> u32 {
     if user != 0 {
         return r;
     }
-    let v = *PAD.lock().unwrap();
+    let mut v = *PAD.lock().unwrap();
+    let steer = *STEER.lock().unwrap();
+    if steer.0 != 0 || steer.1 != 0 { v.lx = steer.0; v.ly = steer.1; }
+    v.buttons |= steer.2;
     if r == 0 && unsafe { (*out).buttons } & !v.buttons != 0 { USER.store(true, Relaxed); }
+    if r == 0 && unsafe { ((*out).lx as i32).pow(2) + ((*out).ly as i32).pow(2) } > 14000 * 14000 { STICK.store(true, Relaxed); }
     if v.buttons == 0 && v.lx == 0 && v.ly == 0 && v.rx == 0 && v.ry == 0 && v.lt == 0 && v.rt == 0 {
         return r;
     }

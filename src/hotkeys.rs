@@ -30,6 +30,7 @@ pub const TAB_ITEMS: u8 = 10;
 pub const TAB_FLOW: u8 = 11;
 pub const TAB_CHOICES: u8 = 12;
 pub const TAB_PINS: u8 = 13;
+pub const TAB_STORAGE: u8 = 14;
 
 pub fn overlay_visible() -> bool { OVERLAY_ON.load(Ordering::Relaxed) }
 pub fn journal_open() -> bool { JOURNAL_ON.load(Ordering::Relaxed) }
@@ -105,9 +106,8 @@ pub fn tick(cfg: &crate::config::Config) {
         return;
     }
     if pressed(vk(&cfg.manager_key)) {
-        let open = !journal_open();
-        if open { OPEN_TAB.store(TAB_MODS, Ordering::Relaxed); }
-        set_journal(open);
+        // No tab jump: the tab bar reopens on whatever tab was last used.
+        set_journal(!journal_open());
     }
     if pressed(vk(&cfg.overlay_toggle_key)) { OVERLAY_ON.fetch_xor(true, Ordering::Relaxed); }
     if pressed(vk(&cfg.map_key)) {
@@ -118,6 +118,11 @@ pub fn tick(cfg: &crate::config::Config) {
     if pressed(vk(&cfg.journal_key)) {
         let open = !journal_open();
         if open { OPEN_TAB.store(TAB_QUESTS, Ordering::Relaxed); }
+        set_journal(open);
+    }
+    if pressed(vk(&cfg.storage_key)) {
+        let open = !journal_open();
+        if open { OPEN_TAB.store(TAB_STORAGE, Ordering::Relaxed); }
         set_journal(open);
     }
     if pressed(vk(&cfg.pause_key)) { crate::menu::PAUSED.fetch_xor(true, Ordering::Relaxed); }

@@ -7,9 +7,12 @@ mod dev;
 mod features;
 mod fmg;
 mod hotkeys;
+mod items;
+mod equip;
 mod maptiles;
 mod talk;
 mod menu;
+mod nav;
 mod overlay;
 mod quests;
 mod status;
@@ -117,6 +120,7 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
                     if cfg.no_fall_damage { features::fall_tick(cfg.fall_pit_depth); }
                     cursor::release();
                     dev::tick();
+                    equip::tick();
                 })
             },
             CSTaskGroupIndex::FrameBegin,
@@ -126,7 +130,7 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
         static WORLD_TICK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         tasks.run_recurring(
             |_: &FD4TaskData| {
-                if WORLD_TICK.fetch_add(1, Ordering::Relaxed) % 30 == 0 { guarded("world", world::refresh); }
+                if WORLD_TICK.fetch_add(1, Ordering::Relaxed) % 30 == 0 || world::FORCE.swap(false, Ordering::Relaxed) { guarded("world", world::refresh); }
             },
             CSTaskGroupIndex::FrameBegin,
         );

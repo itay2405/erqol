@@ -48,6 +48,8 @@ pub struct Config {
     pub stack_multiplier: u32,
     /// Toggle auto-run (keyboard: holds forward until you press it again, W or S).
     pub autorun_key: String,
+    /// Opens Magic Storage (everything you own, sortable, with details and calculators).
+    pub storage_key: String,
     /// Journal: quests, bosses, graces, item search, pins, respec/storage/level up.
     pub journal_key: String,
     /// Pause/unpause anywhere.
@@ -73,6 +75,10 @@ pub struct Config {
     pub minimap_size: f32,
     /// Dev/testing: show bars for every living character in range.
     pub overlay_show_all: bool,
+    /// Pulse the screen edges red when your HP is low.
+    pub low_hp_warning: bool,
+    /// HP fraction that counts as low.
+    pub low_hp_at: f32,
 }
 
 impl Default for Config {
@@ -99,6 +105,7 @@ impl Default for Config {
             fov_scale: 1.0,
             stack_multiplier: 1,
             autorun_key: "F11".into(),
+            storage_key: "F3".into(),
             journal_key: "F5".into(),
             pause_key: "F9".into(),
             manager_key: "F6".into(),
@@ -112,6 +119,8 @@ impl Default for Config {
             minimap_range: 200.0,
             minimap_size: 170.0,
             overlay_show_all: false,
+            low_hp_warning: true,
+            low_hp_at: 0.3,
         }
     }
 }

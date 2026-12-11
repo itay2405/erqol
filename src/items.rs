@@ -1,0 +1,312 @@
+//! Item details for Magic Storage, read once per item id from the game's own params and text:
+//! category, weight, description, weapon attack and scaling (with an attack-rating calculator that
+//! follows the game's formula), armor absorption and resistances, spell costs and requirements.
+use std::{collections::HashMap, sync::{Arc, Mutex, OnceLock}};
+
+use eldenring::cs::{
+    AttackElementCorrectParam, CalcCorrectGraph, EquipParamAccessory, EquipParamGem, EquipParamGoods, EquipParamProtector, EquipParamWeapon, ItemCategory as C,
+    Magic, ReinforceParamWeapon, SoloParamRepository,
+};
+use fromsoftware_shared::FromStatic;
+
+use crate::fmg;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+pub enum Cat { Weapon, Ranged, Catalyst, Shield, Ammo, Head, Chest, Arms, Legs, Talisman, Ash, Sorcery, Incantation, Spirit, Consumable, Material, Upgrade, Key }
+
+impl Cat {
+    pub const ALL: [Cat; 18] = [Cat::Weapon, Cat::Ranged, Cat::Catalyst, Cat::Shield, Cat::Ammo, Cat::Head, Cat::Chest, Cat::Arms, Cat::Legs, Cat::Talisman, Cat::Ash, Cat::Sorcery, Cat::Incantation, Cat::Spirit, Cat::Consumable, Cat::Material, Cat::Upgrade, Cat::Key];
+    pub fn label(self) -> &'static str {
+        match self {
+            Cat::Weapon => "Weapons", Cat::Ranged => "Bows & crossbows", Cat::Catalyst => "Staves & seals", Cat::Shield => "Shields", Cat::Ammo => "Arrows & bolts",
+            Cat::Head => "Helms", Cat::Chest => "Chest armor", Cat::Arms => "Gauntlets", Cat::Legs => "Leg armor", Cat::Talisman => "Talismans", Cat::Ash => "Ashes of War",
+            Cat::Sorcery => "Sorceries", Cat::Incantation => "Incantations", Cat::Spirit => "Spirit Ashes", Cat::Consumable => "Consumables", Cat::Material => "Crafting materials",
+            Cat::Upgrade => "Upgrade materials", Cat::Key => "Key items",
+        }
+    }
+}
+
+/// Attack data for the calculator. Elements: physical, magic, fire, lightning, holy.
+/// Stats: strength, dexterity, intelligence, faith, arcane.
+pub struct Weapon {
+    pub base: [f32; 5],
+    pub scale: [f32; 5],
+    pub req: [u8; 5],
+    pub graph: [u8; 5],
+    pub elem_stat: [[bool; 5]; 5],
+    /// Per upgrade level: attack rate per element, scaling rate per stat.
+    pub rates: Vec<([f32; 5], [f32; 5])>,
+    pub level: usize,
+}
+
+pub struct Armor { pub absorb: [f32; 8], pub resist: [u16; 4], pub poise: f32 }
+pub struct Spell { pub fp: i16, pub stamina: i16, pub slots: u8, pub req: [u8; 3] }
+
+pub struct Info {
+    pub cat: Cat,
+    pub kind: &'static str,
+    pub desc: String,
+    pub weight: f32,
+    pub sell: i32,
+    pub level: u8,
+    pub infusion: &'static str,
+    pub weapon: Option<Weapon>,
+    pub armor: Option<Armor>,
+    pub spell: Option<Spell>,
+    pub max_held: i16,
+    pub max_stored: i16,
+    /// Goods that go in quick / pouch slots.
+    pub quick: bool,
+    /// Not an inventory item (tutorial info entries).
+    pub hidden: bool,
+}
+
+pub const ELEMENTS: [&str; 5] = ["Physical", "Magic", "Fire", "Lightning", "Holy"];
+pub const STATS: [&str; 5] = ["Str", "Dex", "Int", "Fai", "Arc"];
+pub const ABSORB: [&str; 8] = ["Physical", "Strike", "Slash", "Pierce", "Magic", "Fire", "Lightning", "Holy"];
+pub const RESIST: [&str; 4] = ["Immunity", "Robustness", "Focus", "Vitality"];
+
+/// Scaling curves (CalcCorrectGraph) by id: 5 stat thresholds, 5 outputs, 5 exponents.
+pub type Graph = [f32; 15];
+static GRAPHS: OnceLock<HashMap<u8, Graph>> = OnceLock::new();
+static CACHE: Mutex<Option<HashMap<u32, Arc<Info>>>> = Mutex::new(None);
+
+pub fn graphs() -> Option<&'static HashMap<u8, Graph>> { GRAPHS.get() }
+
+const INFUSIONS: [&str; 13] = ["", "Heavy", "Keen", "Quality", "Fire", "Flame Art", "Lightning", "Sacred", "Magic", "Cold", "Poison", "Blood", "Occult"];
+
+fn weapon_kind(t: u16) -> (&'static str, Cat) {
+    match t {
+        1 => ("Dagger", Cat::Weapon), 3 => ("Straight Sword", Cat::Weapon), 5 => ("Greatsword", Cat::Weapon), 7 => ("Colossal Sword", Cat::Weapon),
+        9 => ("Curved Sword", Cat::Weapon), 11 => ("Curved Greatsword", Cat::Weapon), 13 => ("Katana", Cat::Weapon), 14 => ("Twinblade", Cat::Weapon),
+        15 => ("Thrusting Sword", Cat::Weapon), 16 => ("Heavy Thrusting Sword", Cat::Weapon), 17 => ("Axe", Cat::Weapon), 19 => ("Greataxe", Cat::Weapon),
+        21 => ("Hammer", Cat::Weapon), 23 => ("Great Hammer", Cat::Weapon), 24 => ("Flail", Cat::Weapon), 25 => ("Spear", Cat::Weapon),
+        28 => ("Great Spear", Cat::Weapon), 29 => ("Halberd", Cat::Weapon), 31 => ("Reaper", Cat::Weapon), 35 => ("Fist", Cat::Weapon),
+        37 => ("Claw", Cat::Weapon), 39 => ("Whip", Cat::Weapon), 41 => ("Colossal Weapon", Cat::Weapon), 50 => ("Light Bow", Cat::Ranged),
+        51 => ("Bow", Cat::Ranged), 53 => ("Greatbow", Cat::Ranged), 55 => ("Crossbow", Cat::Ranged), 56 => ("Ballista", Cat::Ranged),
+        57 => ("Glintstone Staff", Cat::Catalyst), 61 => ("Sacred Seal", Cat::Catalyst), 65 => ("Small Shield", Cat::Shield), 67 => ("Medium Shield", Cat::Shield),
+        69 => ("Greatshield", Cat::Shield), 81 => ("Arrow", Cat::Ammo), 83 => ("Greatarrow", Cat::Ammo), 85 => ("Bolt", Cat::Ammo), 86 => ("Greatbolt", Cat::Ammo),
+        87 => ("Torch", Cat::Weapon), 88 => ("Hand-to-Hand Art", Cat::Weapon), 89 => ("Perfume Bottle", Cat::Weapon), 90 => ("Thrusting Shield", Cat::Shield),
+        91 => ("Throwing Blade", Cat::Weapon), 92 => ("Backhand Blade", Cat::Weapon), 93 => ("Light Greatsword", Cat::Weapon), 94 => ("Great Katana", Cat::Weapon),
+        95 => ("Beast Claw", Cat::Weapon),
+        _ => ("Weapon", Cat::Weapon),
+    }
+}
+
+fn goods_kind(t: u8) -> (&'static str, Cat) {
+    match t {
+        1 => ("Key item", Cat::Key), 12 => ("Info", Cat::Key), 2 => ("Crafting material", Cat::Material), 3 => ("Remembrance", Cat::Key), 5 | 17 => ("Sorcery", Cat::Sorcery),
+        7 | 8 => ("Spirit Ash", Cat::Spirit), 9 | 10 => ("Wondrous Physick", Cat::Consumable), 14 => ("Upgrade material", Cat::Upgrade), 15 => ("Great Rune", Cat::Key),
+        16 | 18 => ("Incantation", Cat::Incantation), _ => ("Item", Cat::Consumable),
+    }
+}
+
+/// Item details by raw item id (category bits + param id), cached for the session.
+pub fn info(raw: u32, cat: C, param: u32) -> Option<Arc<Info>> {
+    let mut g = CACHE.lock().unwrap();
+    let cache = g.get_or_insert_with(HashMap::new);
+    if let Some(i) = cache.get(&raw) { return Some(i.clone()); }
+    let repo = unsafe { SoloParamRepository::instance() }.ok()?;
+    load_graphs(repo);
+    let i = Arc::new(build(repo, cat, param)?);
+    cache.insert(raw, i.clone());
+    Some(i)
+}
+
+fn load_graphs(repo: &SoloParamRepository) {
+    if GRAPHS.get().is_some() { return; }
+    let m: HashMap<u8, Graph> = repo.rows::<CalcCorrectGraph>().filter(|(id, _)| *id < 256).map(|(id, r)| (id as u8, [
+        r.stage_max_val0(), r.stage_max_val1(), r.stage_max_val2(), r.stage_max_val3(), r.stage_max_val4(),
+        r.stage_max_grow_val0(), r.stage_max_grow_val1(), r.stage_max_grow_val2(), r.stage_max_grow_val3(), r.stage_max_grow_val4(),
+        r.adj_pt_max_grow_val0(), r.adj_pt_max_grow_val1(), r.adj_pt_max_grow_val2(), r.adj_pt_max_grow_val3(), r.adj_pt_max_grow_val4(),
+    ])).collect();
+    if !m.is_empty() { let _ = GRAPHS.set(m); }
+}
+
+fn caption(cats: &[u32], id: i32) -> String { fmg::text(cats, id).unwrap_or_default().replace("\r", "") }
+
+fn build(repo: &SoloParamRepository, cat: C, param: u32) -> Option<Info> {
+    let blank = |c: Cat, kind: &'static str| Info { cat: c, kind, desc: String::new(), weight: 0.0, sell: 0, level: 0, infusion: "", weapon: None, armor: None, spell: None, max_held: 0, max_stored: 0, quick: false, hidden: false };
+    let id = param as i32;
+    Some(match cat {
+        C::Weapon => {
+            let row = (param / 100) * 100;
+            let w = repo.get::<EquipParamWeapon>(row)?;
+            let (kind, c) = weapon_kind(w.wep_type());
+            let level = (param % 100) as usize;
+            let infusion = INFUSIONS.get(((param / 100) % 100) as usize).copied().unwrap_or("");
+            let mut i = blank(c, kind);
+            i.weight = w.weight();
+            i.sell = w.sell_value();
+            i.level = level as u8;
+            i.infusion = infusion;
+            i.desc = caption(fmg::WEAPON_CAPTION, id - id % 10000);
+            if i.desc.is_empty() { i.desc = caption(fmg::WEAPON_CAPTION, id - id % 100); }
+            let aec = repo.get::<AttackElementCorrectParam>(w.attack_element_correct_id().max(0) as u32);
+            let es = |p: [bool; 5]| p;
+            let elem_stat = match aec {
+                Some(a) => [
+                    es([a.is_strength_correct_by_physics(), a.is_dexterity_correct_by_physics(), a.is_magic_correct_by_physics(), a.is_faith_correct_by_physics(), a.is_luck_correct_by_physics()]),
+                    es([a.is_strength_correct_by_magic(), a.is_dexterity_correct_by_magic(), a.is_magic_correct_by_magic(), a.is_faith_correct_by_magic(), a.is_luck_correct_by_magic()]),
+                    es([a.is_strength_correct_by_fire(), a.is_dexterity_correct_by_fire(), a.is_magic_correct_by_fire(), a.is_faith_correct_by_fire(), a.is_luck_correct_by_fire()]),
+                    es([a.is_strength_correct_by_thunder(), a.is_dexterity_correct_by_thunder(), a.is_magic_correct_by_thunder(), a.is_faith_correct_by_thunder(), a.is_luck_correct_by_thunder()]),
+                    es([a.is_strength_correct_by_dark(), a.is_dexterity_correct_by_dark(), a.is_magic_correct_by_dark(), a.is_faith_correct_by_dark(), a.is_luck_correct_by_dark()]),
+                ],
+                None => [[false; 5]; 5],
+            };
+            let rt = w.reinforce_type_id().max(0) as u32;
+            let rates: Vec<([f32; 5], [f32; 5])> = (0..=25u32).map_while(|k| repo.get::<ReinforceParamWeapon>(rt + k).map(|r| (
+                [r.physics_atk_rate(), r.magic_atk_rate(), r.fire_atk_rate(), r.thunder_atk_rate(), r.dark_atk_rate()],
+                [r.correct_strength_rate(), r.correct_agility_rate(), r.correct_magic_rate(), r.correct_faith_rate(), r.correct_luck_rate()],
+            ))).collect();
+            if c != Cat::Ammo || w.attack_base_physics() > 0 {
+                i.weapon = Some(Weapon {
+                    base: [w.attack_base_physics() as f32, w.attack_base_magic() as f32, w.attack_base_fire() as f32, w.attack_base_thunder() as f32, w.attack_base_dark() as f32],
+                    scale: [w.correct_strength(), w.correct_agility(), w.correct_magic(), w.correct_faith(), w.correct_luck()],
+                    req: [w.proper_strength(), w.proper_agility(), w.proper_magic(), w.proper_faith(), w.proper_luck()],
+                    graph: [w.correct_type_physics(), w.correct_type_magic(), w.correct_type_fire(), w.correct_type_thunder(), w.correct_type_dark()],
+                    elem_stat,
+                    level: level.min(rates.len().saturating_sub(1)),
+                    rates,
+                });
+            }
+            i
+        }
+        C::Protector => {
+            let p = repo.get::<EquipParamProtector>(param)?;
+            let (kind, c) = match p.protector_category() { 0 => ("Helm", Cat::Head), 1 => ("Chest armor", Cat::Chest), 2 => ("Gauntlets", Cat::Arms), _ => ("Leg armor", Cat::Legs) };
+            let mut i = blank(c, kind);
+            i.weight = p.weight();
+            i.sell = p.sell_value();
+            i.desc = caption(fmg::PROTECTOR_CAPTION, id);
+            let a = |r: f32| (1.0 - r) * 100.0;
+            i.armor = Some(Armor {
+                absorb: [a(p.neutral_damage_cut_rate()), a(p.blow_damage_cut_rate()), a(p.slash_damage_cut_rate()), a(p.thrust_damage_cut_rate()),
+                    a(p.magic_damage_cut_rate()), a(p.fire_damage_cut_rate()), a(p.thunder_damage_cut_rate()), a(p.dark_damage_cut_rate())],
+                resist: [p.resist_poison(), p.resist_blood(), p.resist_madness(), p.resist_curse()],
+                poise: p.toughness_correct_rate() * 1000.0,
+            });
+            i
+        }
+        C::Accessory => {
+            let p = repo.get::<EquipParamAccessory>(param)?;
+            let mut i = blank(Cat::Talisman, "Talisman");
+            i.weight = p.weight();
+            i.sell = p.sell_value();
+            i.desc = caption(fmg::ACCESSORY_CAPTION, id);
+            i
+        }
+        C::Gem => {
+            let p = repo.get::<EquipParamGem>(param)?;
+            let mut i = blank(Cat::Ash, "Ash of War");
+            i.sell = p.sell_value();
+            i.desc = caption(fmg::GEM_CAPTION, id);
+            i
+        }
+        C::Goods => {
+            let p = repo.get::<EquipParamGoods>(param)?;
+            let (kind, c) = goods_kind(p.goods_type());
+            let mut i = blank(c, kind);
+            i.weight = p.weight();
+            i.sell = p.sell_value();
+            i.max_held = p.max_num();
+            i.max_stored = p.max_repository_num();
+            i.quick = p.is_equip();
+            i.hidden = p.goods_type() == 12;
+            i.desc = caption(fmg::GOODS_CAPTION, id);
+            if matches!(c, Cat::Sorcery | Cat::Incantation) {
+                if let Some(m) = repo.get::<Magic>(param) {
+                    i.spell = Some(Spell { fp: m.mp(), stamina: m.stamina(), slots: m.slot_length(), req: [m.requirement_intellect(), m.requirement_faith(), m.requirement_luck()] });
+                }
+                if i.desc.is_empty() { i.desc = caption(fmg::MAGIC_CAPTION, id); }
+            }
+            i
+        }
+        #[allow(unreachable_patterns)]
+        _ => return None,
+    })
+}
+
+/// The game's scaling curve: output (as a fraction) for a stat value.
+pub fn curve(g: &Graph, x: f32) -> f32 {
+    let (s, v, e) = (&g[0..5], &g[5..10], &g[10..15]);
+    if x <= s[0] { return v[0] / 100.0; }
+    for i in 0..4 {
+        if x <= s[i + 1] {
+            let span = (s[i + 1] - s[i]).max(1e-3);
+            let mut r = ((x - s[i]) / span).clamp(0.0, 1.0);
+            r = if e[i] > 0.0 { r.powf(e[i]) } else if e[i] < 0.0 { 1.0 - (1.0 - r).powf(-e[i]) } else { r };
+            return (v[i] + (v[i + 1] - v[i]) * r) / 100.0;
+        }
+    }
+    v[4] / 100.0
+}
+
+/// Attack rating per element at an upgrade level with these stats (str, dex, int, fai, arc).
+/// Unmet requirements cost 40% of the element's base instead of the stat's bonus, as in the game.
+pub fn attack(w: &Weapon, level: usize, stats: [u32; 5], two_handed: bool) -> [f32; 5] {
+    let mut out = [0.0; 5];
+    let Some((atk, corr)) = w.rates.get(level.min(w.rates.len().saturating_sub(1))).copied().or(Some(([1.0; 5], [1.0; 5]))) else { return out };
+    let Some(graphs) = graphs() else { return out };
+    let mut st = stats.map(|s| s as f32);
+    if two_handed { st[0] = (st[0] * 1.5).floor(); }
+    for e in 0..5 {
+        let b = w.base[e] * atk[e];
+        if b <= 0.0 { continue; }
+        let mut total = b;
+        for s in 0..5 {
+            if !w.elem_stat[e][s] || w.scale[s] <= 0.0 { continue; }
+            let req_stat = if s == 0 && two_handed { st[0] } else { stats[s] as f32 };
+            if req_stat < w.req[s] as f32 {
+                total -= b * 0.4;
+            } else if let Some(g) = graphs.get(&w.graph[e]) {
+                total += b * w.scale[s] * corr[s] / 100.0 * curve(g, st[s]);
+            }
+        }
+        out[e] = total.max(0.0);
+    }
+    out
+}
+
+/// Smithing stones to go from +`from` to +`to` (max 25 = regular, max 10 = somber), as (name, count).
+pub fn upgrade_cost(max: usize, from: usize, to: usize) -> Vec<(String, u32)> {
+    let mut out: Vec<(String, u32)> = vec![];
+    let mut add = |n: String, k: u32| match out.iter_mut().find(|(m, _)| *m == n) { Some(e) => e.1 += k, None => out.push((n, k)) };
+    for l in from..to.min(max) {
+        match max {
+            25 if l == 24 => add("Ancient Dragon Smithing Stone".into(), 1),
+            25 => add(format!("Smithing Stone [{}]", l / 3 + 1), (l as u32 % 3 + 1) * 2),
+            10 if l == 9 => add("Somber Ancient Dragon Smithing Stone".into(), 1),
+            10 => add(format!("Somber Smithing Stone [{}]", l + 1), 1),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Letter grade for a scaling value as the game shows it.
+pub fn grade(v: f32) -> &'static str {
+    match v { v if v >= 175.0 => "S", v if v >= 140.0 => "A", v if v >= 90.0 => "B", v if v >= 60.0 => "C", v if v >= 25.0 => "D", v if v > 0.0 => "E", _ => "-" }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn curve_matches_linear_and_ends() {
+        // Linear graph 0..100 -> 0..100%.
+        let g: Graph = [0.0, 25.0, 50.0, 75.0, 100.0, 0.0, 25.0, 50.0, 75.0, 100.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+        assert!((curve(&g, 50.0) - 0.5).abs() < 1e-4);
+        assert!((curve(&g, 150.0) - 1.0).abs() < 1e-4);
+        assert!((curve(&g, 0.0)).abs() < 1e-4);
+    }
+    #[test]
+    fn upgrade_costs() {
+        assert_eq!(upgrade_cost(25, 0, 3), vec![("Smithing Stone [1]".to_string(), 12)]);
+        assert_eq!(upgrade_cost(25, 24, 25), vec![("Ancient Dragon Smithing Stone".to_string(), 1)]);
+        assert_eq!(upgrade_cost(10, 8, 10), vec![("Somber Smithing Stone [9]".to_string(), 1), ("Somber Ancient Dragon Smithing Stone".to_string(), 1)]);
+        assert!(upgrade_cost(0, 0, 5).is_empty());
+    }
+    #[test]
+    fn grades() { assert_eq!(grade(150.0), "A"); assert_eq!(grade(10.0), "E"); assert_eq!(grade(0.0), "-"); }
+}
