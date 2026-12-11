@@ -3,7 +3,7 @@
 //! marker to set the waypoint, double-click to set a waypoint there, right-click to drop a pin.
 use hudhook::imgui::{self, ImColor32, MouseButton, Ui};
 
-use super::{c32, dist_label, matches, Pin, UiState, Waypoint, DIM, GOLD};
+use super::{c32, dist_label, matches, Pin, UiState, Waypoint};
 use crate::{
     maptiles::{Tiles, ORIGIN_X, ORIGIN_Z, TILE},
     status::Cam,
@@ -87,32 +87,25 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
     if z != 0 { m.mpp = f32::from_bits(z).clamp(MPP_MIN, MPP_MAX); }
     if let Some((x, zz, l)) = DEV_CENTER.lock().unwrap().take() { (m.cx, m.cz, m.layer) = (x, zz, l); }
     // Toolbar.
-    for (i, name) in LAYERS.iter().enumerate() {
-        if i > 0 { ui.same_line(); }
-        if ui.radio_button_bool(*name, m.layer == i as u8) { m.layer = i as u8; }
-    }
-    ui.same_line_with_spacing(0.0, 24.0);
+    if let Some(i) = super::seg(ui, "layer", &LAYERS, m.layer as usize) { m.layer = i as u8; }
+    ui.same_line_with_spacing(0.0, 16.0);
     if ui.button("Center on me") {
         if let Some(p) = d.player { (m.cx, m.cz, m.layer) = (p.x, p.z, d.map_layer); }
     }
     ui.same_line();
     if ui.button("Whole map") { (m.cx, m.cz, m.mpp) = (ORIGIN_X + SPAN * 0.5, ORIGIN_Z + SPAN * 0.5, MPP_MAX * 0.6); }
-    ui.checkbox("Graces", &mut m.show_graces);
     ui.same_line();
-    ui.checkbox("Bosses", &mut m.show_bosses);
-    ui.same_line();
-    ui.checkbox("Hide found/defeated", &mut m.hide_done);
-    ui.same_line();
-    ui.checkbox("Inside caves & dungeons", &mut m.show_inside);
-    ui.same_line();
-    ui.checkbox("Lifts & ladders", &mut m.show_portals);
-    ui.same_line();
-    ui.text_colored([0.72, 0.55, 1.0, 1.0], "\u{25cb}");
-    ui.same_line_with_spacing(0.0, 4.0);
-    ui.text_disabled("= inside a cave, catacomb or tunnel");
+    if ui.button("Show \u{25be}") { ui.open_popup("map_show"); }
+    ui.popup("map_show", || {
+        ui.checkbox("Graces", &mut m.show_graces);
+        ui.checkbox("Bosses", &mut m.show_bosses);
+        ui.checkbox("Hide found / defeated", &mut m.hide_done);
+        ui.checkbox("Inside caves & dungeons", &mut m.show_inside);
+        ui.checkbox("Lifts & ladders", &mut m.show_portals);
+    });
     if st.waypoint.is_some() {
-        ui.same_line();
-        if ui.button("Clear waypoint") { st.waypoint = None; }
+        super::align_right(ui, 130.0);
+        if ui.button_with_size("Clear waypoint", [130.0, 0.0]) { st.waypoint = None; }
     }
     let m = &mut st.map;
 
@@ -314,8 +307,7 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
             }
         }
     });
-    ui.text_colored(DIM, "Drag: move. Wheel: zoom. Click a marker: waypoint. Double-click: mark a spot. Right-click: drop a pin; right-click a pin or the waypoint to remove it.");
-    let _ = GOLD;
+
 }
 
 fn diamond(dl: &imgui::DrawListMut, s: [f32; 2], r: f32, col: ImColor32) {

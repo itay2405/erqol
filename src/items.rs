@@ -1,6 +1,6 @@
 //! Item details for Magic Storage, read once per item id from the game's own params and text:
-//! category, weight, description, weapon attack and scaling (with an attack-rating calculator that
-//! follows the game's formula), armor absorption and resistances, spell costs and requirements.
+//! category, weight, description, weapon attack and scaling (attack rating by the game's formula),
+//! armor absorption and resistances, spell costs and requirements.
 use std::{collections::HashMap, sync::{Arc, Mutex, OnceLock}};
 
 use eldenring::cs::{
@@ -26,7 +26,7 @@ impl Cat {
     }
 }
 
-/// Attack data for the calculator. Elements: physical, magic, fire, lightning, holy.
+/// Attack data for attack rating. Elements: physical, magic, fire, lightning, holy.
 /// Stats: strength, dexterity, intelligence, faith, arcane.
 pub struct Weapon {
     pub base: [f32; 5],

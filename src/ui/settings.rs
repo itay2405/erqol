@@ -12,6 +12,7 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
     let old = crate::cfg();
     let mut c = old.clone();
     ui.child_window("mods").build(|| {
+
         section(ui, "Death & falling");
         ui.checkbox("No rune loss on death", &mut c.no_rune_loss);
         ui.checkbox("No fall damage", &mut c.no_fall_damage);
@@ -34,8 +35,8 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
         note(ui, "Takes effect next time the game sets the display mode (restart).");
         ui.checkbox("Skip intro logos", &mut c.skip_intro_logos);
         note(ui, "Takes effect next launch.");
-        ui.checkbox("Auto-continue: skip the title screen and its pop-ups, load your last save", &mut c.auto_continue);
-        note(ui, "Next launch. Press any key or button during startup to stop it and use the menu yourself.");
+        ui.checkbox("Auto-continue to your last save", &mut c.auto_continue);
+        note(ui, "Skips the title screen and its pop-ups, from the next launch. Press any key during startup to stop it."); 
         let mut keep = c.save_backups as i32;
         ui.set_next_item_width(260.0);
         if ui.slider("Save backups to keep (0 = off)", 0, 50, &mut keep) { c.save_backups = keep as u32; }
@@ -78,37 +79,34 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
         section(ui, "Quests & map");
         ui.checkbox("Quest tracker", &mut c.quest_tracker);
         ui.checkbox("Follow new quests automatically, drop finished ones", &mut c.auto_follow);
-        ui.checkbox("Navigation compass (top of screen: which way to turn, distance, climb)", &mut c.nav_compass);
+        ui.checkbox("Navigation compass", &mut c.nav_compass);
+        note(ui, "Top of the screen: which way to turn, how far, and how much to climb.");
         ui.checkbox("Minimap", &mut c.minimap);
         if c.minimap {
             ui.indent();
             super::minimap_sliders(ui, st, &c);
-            ui.checkbox("Runes needed for next level (under the minimap)", &mut c.show_level_cost);
+            ui.checkbox("Runes to next level (under the minimap)", &mut c.show_level_cost);
             ui.unindent();
         }
 
         section(ui, "");
-        if ui.button("Reset all settings to defaults") {
+        if ui.button("Reset to defaults") {
             let keep = (c.manager_key.clone(), c.journal_key.clone(), c.map_key.clone(), c.minimap_key.clone(), c.overlay_toggle_key.clone(), c.pause_key.clone(), c.autorun_key.clone(), c.storage_key.clone());
             c = Config::default();
             (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key, c.autorun_key, c.storage_key) = keep;
         }
-        note(ui, "Changes apply immediately and are saved to erqol.toml.");
+        note(ui, "Changes apply immediately and are saved to erqol.toml. Key bindings are kept.");
     });
     if c != old { crate::set_cfg(c); }
 }
 
 fn section(ui: &Ui, title: &str) {
-    ui.spacing();
-    ui.separator();
-    if !title.is_empty() { ui.text_colored(GOLD, title); }
+    ui.dummy([0.0, 10.0]);
+    if !title.is_empty() { super::heading(ui, title); }
 }
 
-fn note(ui: &Ui, t: &str) {
-    ui.indent();
-    ui.text_colored(DIM, t);
-    ui.unindent();
-}
+/// Details for the setting just drawn, behind a "?" on the same line.
+fn note(ui: &Ui, t: &str) { super::help(ui, t); }
 
 /// (label, accessor) for every rebindable key.
 fn bindings() -> [(&'static str, fn(&mut Config) -> &mut String); 8] {
@@ -136,9 +134,6 @@ pub(super) fn keys_tab(ui: &Ui, st: &mut UiState) {
             crate::set_cfg(c.clone());
         }
     }
-    ui.text_colored(GOLD, "Key bindings");
-    ui.text_colored(DIM, "Click Change, then press the new key (Esc cancels).");
-    ui.separator();
     let names: Vec<String> = bindings().iter().map(|(_, f)| f(&mut c.clone()).clone()).collect();
     for (i, (label, f)) in bindings().iter().enumerate() {
         let _id = ui.push_id_usize(i);
@@ -164,10 +159,10 @@ pub(super) fn keys_tab(ui: &Ui, st: &mut UiState) {
             }
         }
     }
-    ui.separator();
-    ui.text_colored(GOLD, "Fixed keys");
-    ui.text_colored(DIM, "'=' / '-' (or numpad + / -): zoom the minimap.  Shift + '=' / '-': resize it.");
-    ui.text_colored(DIM, "Avoid keys the game uses (WASD, E, Q, R, F, M, G...): both would react.");
+    ui.dummy([0.0, 10.0]);
+    super::heading(ui, "Fixed keys");
+    ui.text_colored(DIM, "= / -   zoom the minimap        Shift + = / -   resize it");
+    ui.dummy([0.0, 6.0]);
     if ui.button("Reset key bindings") {
         let d = Config::default();
         (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key, c.autorun_key, c.storage_key) =

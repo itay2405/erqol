@@ -15,9 +15,8 @@ pub struct Guide<'a> {
     /// Quest that sent us here (prerequisite detour), if any.
     pub for_quest: Option<&'a QuestView>,
     pub step: String,
-    /// Where to go: label and position. `ahead` = no location for this step; this is a later one.
+    /// Where to go: label and position (a later step's, when this one has none).
     pub place: Option<(String, GPos)>,
-    pub ahead: bool,
     pub warn: Option<String>,
     pub choice: Option<&'static Choice>,
     pub suggested: bool,
@@ -33,15 +32,13 @@ fn resolve<'a>(d: &'a UiData, q: &'a QuestView, for_quest: Option<&'a QuestView>
     if let Some(r) = st.requires.as_deref().and_then(|r| quest(d, r)).filter(|r| !r.complete() && r.ended.is_none()) {
         if depth < 8 { if let Some(g) = resolve(d, r, Some(for_quest.unwrap_or(q)), depth + 1) { return Some(g); } }
     }
-    let (place, ahead) = match (st.at, st.at_label.as_ref()) {
-        (Some(p), Some(l)) => (Some((l.clone(), p)), false),
-        _ => match q.back.as_ref().and_then(|(n, at, p)| p.map(|p| (format!("{n} at {at}"), p))) {
-            Some(b) => (Some(b), false),
-            None => (q.steps[i..].iter().find_map(|s| s.at.zip(s.at_label.clone()).map(|(p, l)| (l, p))), true),
-        },
+    let place = match (st.at, st.at_label.as_ref()) {
+        (Some(p), Some(l)) => Some((l.clone(), p)),
+        _ => q.back.as_ref().and_then(|(n, at, p)| p.map(|p| (format!("{n} at {at}"), p)))
+            .or_else(|| q.steps[i..].iter().find_map(|s| s.at.zip(s.at_label.clone()).map(|(p, l)| (l, p)))),
     };
     let choice = choices().iter().find(|c| c.quest == q.id && c.step == i);
-    Some(Guide { quest: q, for_quest, step: st.text.clone(), place: place.map(|(l, p)| (l, p)), ahead, warn: st.warn.clone(), choice, suggested: false })
+    Some(Guide { quest: q, for_quest, step: st.text.clone(), place, warn: st.warn.clone(), choice, suggested: false })
 }
 
 /// Everything to show in the tracker, most important first.

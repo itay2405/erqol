@@ -13,6 +13,8 @@ mod build;
 mod collect;
 mod howto;
 mod whereto;
+#[cfg(test)]
+mod shots;
 
 use hudhook::imgui::{self, Condition, ImColor32, Ui};
 use serde::{Deserialize, Serialize};
@@ -25,9 +27,56 @@ use crate::{
     world::{GPos, Kind, UiData},
 };
 
-const GOLD: [f32; 4] = [0.93, 0.80, 0.50, 1.0];
-const DIM: [f32; 4] = [0.60, 0.58, 0.54, 1.0];
-const DONE: [f32; 4] = [0.45, 0.75, 0.45, 1.0];
+const GOLD: [f32; 4] = [0.90, 0.76, 0.48, 1.0];
+const DIM: [f32; 4] = [0.58, 0.58, 0.61, 1.0];
+const DONE: [f32; 4] = [0.50, 0.78, 0.52, 1.0];
+const TEXT: [f32; 4] = [0.92, 0.91, 0.89, 1.0];
+
+thread_local! {
+    /// Mod manager fonts (body, semibold, title), loaded by the overlay; render thread only.
+    pub static SANS: std::cell::Cell<[Option<imgui::FontId>; 3]> = const { std::cell::Cell::new([None; 3]) };
+}
+
+/// Text in the semibold font (section headings inside a page).
+pub(crate) fn heading(ui: &Ui, t: &str) {
+    let _f = SANS.get()[1].map(|f| ui.push_font(f));
+    ui.text(t);
+}
+
+/// Segmented control (one row of joined buttons); returns the index clicked, if it changed.
+pub(crate) fn seg(ui: &Ui, id: &str, labels: &[&str], cur: usize) -> Option<usize> {
+    use imgui::StyleColor as C;
+    let _i = ui.push_id(id);
+    let _v = ui.push_style_var(imgui::StyleVar::ItemSpacing([2.0, 0.0]));
+    let mut hit = None;
+    for (k, n) in labels.iter().enumerate() {
+        if k > 0 { ui.same_line(); }
+        let on = k == cur;
+        let _c = on.then(|| (ui.push_style_color(C::Button, [0.86, 0.72, 0.45, 0.22]), ui.push_style_color(C::ButtonHovered, [0.86, 0.72, 0.45, 0.28]), ui.push_style_color(C::Text, GOLD)));
+        let _d = (!on).then(|| ui.push_style_color(C::Text, DIM));
+        if ui.button(n) && !on { hit = Some(k); }
+    }
+    hit
+}
+
+/// A quiet "?" that explains on hover: help that used to be a paragraph on the page.
+pub(crate) fn help(ui: &Ui, t: &str) {
+    ui.same_line();
+    ui.text_disabled("(?)");
+    if ui.is_item_hovered() { tip(ui, t); }
+}
+
+/// Wrapped tooltip.
+pub(crate) fn tip(ui: &Ui, t: &str) {
+    ui.tooltip(|| { let _w = ui.push_text_wrap_pos_with_pos(ui.current_font_size() * 28.0); ui.text(t); });
+}
+
+/// Right-align the next widget of width `w` on the current line.
+pub(crate) fn align_right(ui: &Ui, w: f32) {
+    ui.same_line();
+    let x = ui.window_content_region_max()[0] - w;
+    if x > ui.cursor_pos()[0] { ui.set_cursor_pos([x, ui.cursor_pos()[1]]); }
+}
 
 fn c32(c: [u8; 3], a: f32) -> ImColor32 { ImColor32::from_rgba(c[0], c[1], c[2], (a.clamp(0.0, 1.0) * 255.0) as u8) }
 
@@ -129,7 +178,8 @@ struct AutoWalk { steering: bool, last: Option<(GPos, f64)>, stuck: u8, jump_unt
 
 /// Minimap size/zoom the player picked; kept across sessions in erqol_view.toml.
 #[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq)]
-struct View { minimap_size: f32, minimap_zoom: f32 }
+struct View { minimap_size: f32, minimap_zoom: f32, /// Last mod manager page.
+    #[serde(default)] page: u8 }
 
 fn view_path() -> std::path::PathBuf { crate::DIR.get().cloned().unwrap_or_default().join("erqol_view.toml") }
 
@@ -288,7 +338,7 @@ fn auto_upkeep(st: &mut UiState, d: &UiData, cfg: &crate::config::Config, now: f
                 if !st.tracked().contains(&q.id) {
                     st.me().tracked.push(q.id.clone());
                     st.save();
-                    st.toasts.push((format!("New quest: {}", q.name), "Now following it (reorder or untrack in the Quests tab).".into(), now));
+                    st.toasts.push((format!("New quest: {}", q.name), "Now following it (change this in Quests).".into(), now));
                 }
             }
         }
@@ -495,7 +545,8 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
     }
     let plans = st.plans();
     let mut target_shown = waypoint;
-    for g in guide::plan(st, d).iter() {
+    // At most three quests: the HUD is a glance, the Quests page has the rest.
+    for g in guide::plan(st, d).iter().take(3) {
         let q = g.quest;
         let caption = match (g.suggested, g.for_quest) {
             (true, _) => Some("Main story".to_string()),
@@ -511,7 +562,6 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
         match &g.place {
             Some((l, pos)) if !target_shown => {
                 target_shown = true;
-                if g.ahead { rows.push(Row::new(26.0, hud::DIM, "No exact spot for this step yet; this is where it leads", Bullet::None)); }
                 goto(&mut rows, l, pos);
             }
             // Later quests: where, and how far, without taking over the compass.
@@ -520,7 +570,6 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
                 r.right = d.player.filter(|p| p.world == pos.world).map(|p| dist_label(p.dist2d(pos))).unwrap_or_default();
                 rows.push(r);
             }
-            None if g.ahead => rows.push(Row::new(26.0, hud::DIM, "No exact spot known for this step", Bullet::None)),
             _ => {}
         }
         if let Some((npc, at, pos)) = &q.back {
@@ -533,15 +582,8 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
         }
         if let Some(wn) = &g.warn { rows.push(Row::new(10.0, hud::EMBER, wn.clone(), Bullet::Ring(hud::EMBER))); }
         if let Some(c) = g.choice {
-            rows.push(Row::new(10.0, hud::GOLD, format!("Choice: {}", c.question), Bullet::Ring(hud::GOLD)));
-            match plans.get(&c.id) {
-                Some(&i) => rows.push(Row::new(26.0, hud::GOLD, format!("Your plan: {}", c.option[i].label), Bullet::None)),
-                None => rows.push(Row::new(26.0, hud::DIM, "Pick your plan in Mod manager \u{b7} Choices", Bullet::None)),
-            }
-            for o in &c.option {
-                let hurt: Vec<&str> = o.ends.iter().filter_map(|e| d.quests.iter().find(|q| &q.id == e)).filter(|q| q.started || st.tracked().contains(&q.id)).map(|q| q.name.as_str()).collect();
-                if !hurt.is_empty() { rows.push(Row::new(26.0, hud::EMBER, format!("\"{}\" ends {}", o.label, hurt.join(", ")), Bullet::None)); }
-            }
+            let plan = plans.get(&c.id).map(|&i| format!(" (plan: {})", c.option[i].label)).unwrap_or_default();
+            rows.push(Row::new(10.0, hud::GOLD, format!("Choice ahead: {}{plan}", c.question), Bullet::Ring(hud::GOLD)));
         }
         for (c, i, made) in guide::threats(st, d, q) {
             if !made { rows.push(Row::new(10.0, hud::EMBER, format!("Your plan \"{}\" ({}) ends this questline", c.option[i].label, c.question), Bullet::Ring(hud::EMBER))); }
@@ -890,26 +932,72 @@ fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, aim: Option<&Aim>,
     hud::text(&dl, [x - ts[0] * 0.5, y + 16.0 * s], hud::GOLD, 0.95, &lbl);
 }
 
+/// One sidebar entry: a page, or several related pages shown as segments of one page.
+struct Entry { label: &'static str, pages: &'static [(u8, &'static str)] }
+
+fn nav_groups() -> [(&'static str, &'static [Entry]); 3] {
+    use crate::hotkeys::*;
+    [
+        ("WORLD", &[
+            Entry { label: "Map", pages: &[(TAB_MAP, "")] },
+            Entry { label: "Where to go", pages: &[(TAB_WHERE, "")] },
+            Entry { label: "Places", pages: &[(TAB_BOSSES, "Bosses"), (TAB_GRACES, "Graces"), (TAB_PINS, "Pins")] },
+            Entry { label: "Find items", pages: &[(TAB_ITEMS, "Item finder"), (TAB_COLLECT, "Collectibles")] },
+        ]),
+        ("STORY", &[
+            Entry { label: "Quests", pages: &[(TAB_QUESTS, "Quests"), (TAB_NPCS, "Characters"), (TAB_ENDINGS, "Endings")] },
+            Entry { label: "Flowchart", pages: &[(TAB_FLOW, "Flowchart"), (TAB_CHOICES, "Choices")] },
+        ]),
+        ("CHARACTER", &[
+            Entry { label: "Magic Storage", pages: &[(TAB_STORAGE, "")] },
+            Entry { label: "Build", pages: &[(TAB_BUILD, "")] },
+            Entry { label: "Tools", pages: &[(TAB_TOOLS, "")] },
+        ]),
+    ]
+}
+const SETTINGS: Entry = Entry { label: "Settings", pages: &[(crate::hotkeys::TAB_MODS, "Features"), (crate::hotkeys::TAB_KEYS, "Keys")] };
+
+/// How each page works, behind the "?" next to its title.
+fn page_help(id: u8) -> &'static str {
+    use crate::hotkeys::*;
+    match id {
+        TAB_MAP => "Drag to move, scroll to zoom. Click a marker to set a waypoint. Double-click marks a spot; right-click drops a pin (right-click a pin or the waypoint to remove it). A ring around a marker means it's inside a cave, catacomb or tunnel.",
+        TAB_WHERE => "Where most players are at each level, and how much of each region you've explored. Go sets a waypoint to the nearest grace you haven't found there. Stuck on a boss? Leave and come back stronger: explore a region that fits your level, collect Golden Seeds and Sacred Tears, upgrade your weapon, use spirit ashes.",
+        TAB_BOSSES | TAB_GRACES => "Nearest first. Click a row to set the waypoint (minimap, compass and full map).",
+        TAB_PINS => "Your own markers. Pin where you stand, or right-click the full map.",
+        TAB_ITEMS => "Type any item, weapon, spell or armor in the search box: who drops or sells it, which quest or trade gives it, and every spot in the world.",
+        TAB_COLLECT => "Upgrade materials and key pickups. Counts come from your save; Go points to the nearest one you haven't picked up.",
+        TAB_QUESTS => "Progress is read live from your save (bosses, graces, items, NPC gifts); tick the rest yourself. Follow a quest to get its route on the minimap and tracker; the top one sets the waypoint.",
+        TAB_NPCS => "Where each character's questline continues next.",
+        TAB_ENDINGS => "Each ending's requirements. Some endings lock each other out: read the steps before committing.",
+        TAB_FLOW => "Every questline as a chart: what unlocks what, and what a choice locks out.",
+        TAB_CHOICES => "Split points you've reached. Pick a plan and the tracker warns you before you get there, with what it would lock out.",
+        TAB_STORAGE => "Everything you carry and everything in the storage chest. Copies of the same item are combined unless they're upgraded or infused differently.",
+        TAB_BUILD => "A meta build planned through the whole game: which attribute to level next, what to pick up and where, what to upgrade, and what to use until the build's own gear is in your hands.",
+        TAB_TOOLS => "Game menus you can open from anywhere, and the minimap's size.",
+        TAB_MODS => "Every feature can be switched on or off live.",
+        TAB_KEYS => "Click Change, then press the new key (Esc cancels). Avoid keys the game uses (WASD, E, Q, R, F, M, G...).",
+        _ => "",
+    }
+}
+
 fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&Cam>, tiles: Option<&mut crate::maptiles::Tiles>) {
-    use crate::hotkeys::{OPEN_TAB, TAB_BUILD, TAB_COLLECT, TAB_WHERE, TAB_STORAGE, TAB_BOSSES, TAB_CHOICES, TAB_ENDINGS, TAB_FLOW, TAB_GRACES, TAB_ITEMS, TAB_KEYS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_PINS, TAB_QUESTS, TAB_TOOLS};
+    use crate::hotkeys::{OPEN_TAB, TAB_BUILD, TAB_COLLECT, TAB_WHERE, TAB_STORAGE, TAB_BOSSES, TAB_CHOICES, TAB_ENDINGS, TAB_FLOW, TAB_GRACES, TAB_ITEMS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_PINS, TAB_QUESTS, TAB_TOOLS};
     let jump = OPEN_TAB.swap(0, Ordering::Relaxed);
     let mut open = true;
     let k = h / 1080.0;
-    ui.window("erqol - Mod Manager")
-        .size([1440.0 * k, 860.0 * k], Condition::FirstUseEver)
-        .position([w * 0.5 - 720.0 * k, h * 0.07], Condition::FirstUseEver)
+    let fonts = SANS.get();
+    let _body = fonts[0].map(|f| ui.push_font(f));
+    ui.window("erqol")
+        .size([1280.0 * k, 800.0 * k], Condition::FirstUseEver)
+        .position([w * 0.5 - 640.0 * k, h * 0.08], Condition::FirstUseEver)
+        .size_constraints([760.0, 480.0], [w, h])
         .collapsible(false)
         .opened(&mut open)
         .build(|| {
-            let searching = !st.query.trim().is_empty();
-            ui.set_next_item_width(if searching { -90.0 * k } else { -1.0 });
-            if st.focus_search { ui.set_keyboard_focus_here(); st.focus_search = false; }
             if let Some(q) = DEV_QUERY.lock().unwrap().take() { st.query = q; }
-            ui.input_text("##search", &mut st.query).hint("Search everything: quests, NPCs, bosses, graces, items you own, pins (also filters the map)...").build();
-            if searching {
-                ui.same_line();
-                if ui.button_with_size("Clear", [-1.0, 0.0]) { st.query.clear(); }
-            }
+            if ui.io().key_ctrl && ui.is_key_pressed(imgui::Key::F) { st.focus_search = true; }
+            let searching = !st.query.trim().is_empty();
             let q = st.query.clone();
             let quest_hit = |x: &&QuestView| matches(&q, &[&x.name, &x.kind, &x.region, &x.summary]) || x.steps.iter().any(|s| !q.is_empty() && matches(&q, &[&s.text]));
             let quests: Vec<&QuestView> = d.quests.iter().filter(quest_hit).collect();
@@ -918,75 +1006,108 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
             npcs.sort_by_key(|x| if x.ended.is_some() { 3 } else if x.complete() { 2 } else if x.started { 0 } else { 1 });
             let endings: Vec<&QuestView> = quests.iter().copied().filter(|x| x.kind == "Ending").collect();
             let bosses: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Boss && matches(&q, &[&p.name, &p.region, "boss"])).collect();
-            let graces: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Grace && matches(&q, &[&p.name, "grace"])).collect();
+            let graces: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Grace && matches(&q, &[&p.name, &p.region, "grace"])).collect();
             let pins = st.pins();
             if jump != 0 { st.page = jump; }
-            if st.page == 0 { st.page = TAB_MAP; }
-            let qd = d.quests.iter().filter(|x| x.complete()).count();
-            let bd = d.places.iter().filter(|p| p.kind == Kind::Boss && p.done).count();
-            let bt = d.places.iter().filter(|p| p.kind == Kind::Boss).count();
-            let gd = d.places.iter().filter(|p| p.kind == Kind::Grace && p.done).count();
-            let gt = d.places.iter().filter(|p| p.kind == Kind::Grace).count();
-            let seen_choices = crate::quests::choices().iter().filter(|c| st.flow.spoilers || flow::seen(d, c)).count();
-            let carried = d.items.iter().filter(|i| !i.storage).count();
-            // Sidebar: grouped pages with their counts, like a settings app; the last page stays open.
-            let nav: [(&str, Vec<(u8, &str, String)>); 4] = [
-                ("WORLD", vec![(TAB_MAP, "Map", String::new()), (TAB_WHERE, "Where to go", String::new()), (TAB_BOSSES, "Bosses", format!("{bd}/{bt}")), (TAB_GRACES, "Graces", format!("{gd}/{gt}")), (TAB_ITEMS, "Item finder", String::new()), (TAB_COLLECT, "Collectibles", String::new()), (TAB_PINS, "Pins", pins.len().to_string())]),
-                ("STORY", vec![(TAB_QUESTS, "Quests", format!("{qd}/{}", d.quests.len())), (TAB_NPCS, "NPCs", npcs.len().to_string()), (TAB_FLOW, "Flowchart", String::new()), (TAB_CHOICES, "Choices", seen_choices.to_string()), (TAB_ENDINGS, "Endings", endings.len().to_string())]),
-                ("CHARACTER", vec![(TAB_STORAGE, "Magic Storage", carried.to_string()), (TAB_BUILD, "Build path", String::new()), (TAB_TOOLS, "Tools", String::new())]),
-                ("SETTINGS", vec![(TAB_MODS, "Mods", String::new()), (TAB_KEYS, "Keys", String::new())]),
-            ];
-            let side = 200.0 * k;
-            ui.child_window("nav").size([side, 0.0]).build(|| {
-                if searching {
-                    ui.text_colored(WARN, "Filtered by search");
-                    ui.text_wrapped(format!("'{}': the counts show matches. Clear to see everything.", st.query.trim()));
-                }
-                for (g, entries) in &nav {
-                    ui.dummy([0.0, 4.0 * k]);
-                    ui.text_colored([0.62, 0.55, 0.42, 1.0], g);
-                    for (id, label, count) in entries {
+            if st.page == 0 { st.page = if st.view.page != 0 { st.view.page } else { TAB_MAP }; }
+            // Match counts per page, shown in the sidebar only while searching.
+            let hits = |id: u8| -> Option<usize> {
+                Some(match id {
+                    TAB_QUESTS => quests.len(), TAB_NPCS => npcs.len(), TAB_ENDINGS => endings.len(),
+                    TAB_BOSSES => bosses.len(), TAB_GRACES => graces.len(),
+                    TAB_PINS => pins.iter().filter(|p| matches(&q, &[&p.name])).count(),
+                    TAB_STORAGE => d.items.iter().filter(|i| matches(&q, &[&i.name])).count(),
+                    _ => return None,
+                })
+            };
+
+            // Sidebar: search on top, then the grouped pages; Settings sits at the bottom.
+            let side = 196.0 * k;
+            let avail_h = ui.content_region_avail()[1];
+            {
+                let _bg = ui.push_style_color(imgui::StyleColor::ChildBg, [1.0, 1.0, 1.0, 0.025]);
+                let _pad = ui.push_style_var(imgui::StyleVar::WindowPadding([8.0, 10.0]));
+                ui.child_window("nav").size([side, avail_h]).always_use_window_padding(true).build(|| {
+                    ui.set_next_item_width(-1.0);
+                    if st.focus_search { ui.set_keyboard_focus_here(); st.focus_search = false; }
+                    ui.input_text("##search", &mut st.query).hint("Search   Ctrl+F").build();
+                    if searching {
+                        if ui.is_item_hovered() { tip(ui, "Filters quests, characters, bosses, graces, items and pins, and the map. Numbers show the matches."); }
+                        if ui.small_button("Clear search") { st.query.clear(); }
+                    }
+                    let item = |ui: &Ui, st: &mut UiState, e: &Entry| {
+                        let on = e.pages.iter().any(|p| p.0 == st.page);
+                        let n: Option<usize> = if searching { e.pages.iter().filter_map(|p| hits(p.0)).reduce(|a, b| a + b) } else { None };
                         let y = ui.cursor_pos()[1];
-                        if ui.selectable_config(format!("  {label}##nav{id}")).selected(st.page == *id).size([0.0, 26.0 * k]).build() { st.page = *id; }
-                        if !count.is_empty() {
-                            let w = ui.calc_text_size(count)[0];
-                            ui.set_cursor_pos([side - w - 14.0 * k, y + 3.0 * k]);
-                            ui.text_colored(DIM, count);
+                        let _c = on.then(|| ui.push_style_color(imgui::StyleColor::Text, GOLD));
+                        if ui.selectable_config(format!("{}##nav{}", e.label, e.pages[0].0)).selected(on).size([0.0, 28.0 * k]).build() && !on { st.page = e.pages[0].0; }
+                        if let Some(n) = n {
+                            let t = n.to_string();
+                            let tw = ui.calc_text_size(&t)[0];
+                            ui.set_cursor_pos([side - tw - 22.0, y + 5.0 * k]);
+                            ui.text_colored(if n > 0 { GOLD } else { DIM }, t);
+                        }
+                    };
+                    for (g, entries) in nav_groups() {
+                        ui.dummy([0.0, 6.0 * k]);
+                        { let _f = fonts[1].map(|f| ui.push_font(f)); ui.text_colored([0.50, 0.50, 0.54, 1.0], g); }
+                        for e in entries { item(ui, st, e); }
+                    }
+                    let bottom = ui.window_content_region_max()[1] - 28.0 * k;
+                    if ui.cursor_pos()[1] < bottom { ui.set_cursor_pos([ui.cursor_pos()[0], bottom]); }
+                    item(ui, st, &SETTINGS);
+                });
+            }
+            ui.same_line_with_spacing(0.0, 16.0 * k);
+            ui.child_window("page").size([0.0, avail_h]).build(|| {
+                // Page header: title, sub-pages as segments, and the page's help behind "?".
+                let groups = nav_groups();
+                let entry = groups.iter().flat_map(|g| g.1.iter()).chain(std::iter::once(&SETTINGS)).find(|e| e.pages.iter().any(|p| p.0 == st.page));
+                if let Some(e) = entry {
+                    { let _f = fonts[2].map(|f| ui.push_font(f)); ui.text(e.label); }
+                    let hp = page_help(st.page);
+                    if !hp.is_empty() { help(ui, hp); }
+                    if e.pages.len() > 1 {
+                        ui.same_line_with_spacing(0.0, 24.0 * k);
+                        let cur = e.pages.iter().position(|p| p.0 == st.page).unwrap_or(0);
+                        let labels: Vec<&str> = e.pages.iter().map(|p| p.1).collect();
+                        if let Some(i) = seg(ui, "sub", &labels, cur) { st.page = e.pages[i].0; }
+                    }
+                    ui.dummy([0.0, 2.0 * k]);
+                }
+                match st.page {
+                    TAB_MAP => mapview::tab(ui, st, d, cam, tiles),
+                    TAB_QUESTS => quests_tab(ui, st, d, &quests),
+                    TAB_NPCS => npcs_tab(ui, st, d, &npcs),
+                    TAB_ENDINGS => endings_tab(ui, st, d, &endings),
+                    TAB_BOSSES => places_tab(ui, st, d, &bosses, "Defeated"),
+                    TAB_GRACES => places_tab(ui, st, d, &graces, "Found"),
+                    TAB_ITEMS => {
+                        if q.trim().is_empty() {
+                            ui.dummy([0.0, 40.0 * k]);
+                            ui.text_disabled("Type an item name in the search box (Ctrl+F).");
+                        } else {
+                            let spots: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Item && matches(&q, &[&p.name, &p.region])).collect();
+                            let how = howto::section(ui, st, d, &q);
+                            if !spots.is_empty() { ui.dummy([0.0, 4.0]); heading(ui, "In the world"); }
+                            if !spots.is_empty() || !how { places_tab(ui, st, d, &spots, "Picked up"); }
                         }
                     }
+                    TAB_STORAGE => storage::tab(ui, st, d),
+                    TAB_BUILD => build::tab(ui, st, d),
+                    TAB_COLLECT => collect::tab(ui, st, d),
+                    TAB_WHERE => whereto::tab(ui, st, d),
+                    TAB_FLOW => flow::tab(ui, st, d),
+                    TAB_CHOICES => choices_tab(ui, st, d),
+                    TAB_PINS => pins_tab(ui, st, d, &pins),
+                    TAB_TOOLS => tools_tab(ui, st, d),
+                    TAB_MODS => settings::mods_tab(ui, st),
+                    _ => settings::keys_tab(ui, st),
                 }
-            });
-            ui.same_line_with_spacing(0.0, 12.0 * k);
-            ui.child_window("page").build(|| match st.page {
-                TAB_MAP => mapview::tab(ui, st, d, cam, tiles),
-                TAB_QUESTS => quests_tab(ui, st, d, &quests),
-                TAB_NPCS => npcs_tab(ui, st, d, &npcs),
-                TAB_ENDINGS => endings_tab(ui, st, d, &endings),
-                TAB_BOSSES => places_tab(ui, st, d, &bosses, "Defeated"),
-                TAB_GRACES => places_tab(ui, st, d, &graces, "Found"),
-                TAB_ITEMS => {
-                    ui.text_disabled("Where to find things in the world. What you own is in Magic Storage.");
-                    let spots: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Item && matches(&q, &[&p.name, &p.region])).collect();
-                    if q.trim().is_empty() { ui.text_disabled("Type an item, weapon, spell or armour name in the search box: how to get it (bosses, merchants, quests, trades) and every spot in the world, also marked on the map."); }
-                    else {
-                        let how = howto::section(ui, st, d, &q);
-                        if !spots.is_empty() { ui.text_colored(GOLD, "In the world"); }
-                        if !spots.is_empty() || !how { places_tab(ui, st, d, &spots, "Picked up"); }
-                    }
-                }
-                TAB_STORAGE => storage::tab(ui, st, d),
-                TAB_BUILD => build::tab(ui, st, d),
-                TAB_COLLECT => collect::tab(ui, st, d),
-                TAB_WHERE => whereto::tab(ui, st, d),
-                TAB_FLOW => flow::tab(ui, st, d),
-                TAB_CHOICES => choices_tab(ui, st, d),
-                TAB_PINS => pins_tab(ui, st, d, &pins),
-                TAB_TOOLS => tools_tab(ui, st, d),
-                TAB_MODS => settings::mods_tab(ui, st),
-                _ => settings::keys_tab(ui, st),
             });
         });
     if !open { crate::hotkeys::set_journal(false); }
+    if st.page != st.view.page { st.view.page = st.page; st.save_view(); }
 }
 
 const WARN: [f32; 4] = [1.0, 0.6, 0.35, 1.0];
@@ -1011,25 +1132,24 @@ fn choice_widget(ui: &Ui, st: &mut UiState, d: &UiData, c: &crate::quests::Choic
         if !ends.is_empty() { ui.text_colored(WARN, format!("Ends: {}", ends.join(", "))); }
         ui.unindent();
     }
-    if made.is_none() { ui.text_colored(DIM, "Your pick is a plan: the tracker warns you before you get there."); }
     ui.unindent();
 }
 
 /// Every split point in the game, with what you chose or plan to choose.
 fn choices_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
-    ui.text_colored(DIM, "Split points you've reached: pick your plan and the tracker warns you before you get there and what it locks out.");
-    ui.checkbox("Show choices I haven't reached (spoilers)", &mut st.flow.spoilers);
-    ui.separator();
+    ui.checkbox("Show ones I haven't reached (spoilers)", &mut st.flow.spoilers);
+    ui.dummy([0.0, 2.0]);
     let hidden = crate::quests::choices().iter().filter(|c| !st.flow.spoilers && !flow::seen(d, c)).count();
     ui.child_window("choices").build(|| {
         for c in crate::quests::choices() {
             if !matches(&st.query, &[&c.question, &c.quest]) || !(st.flow.spoilers || flow::seen(d, c)) { continue; }
             let q = d.quests.iter().find(|q| q.id == c.quest);
-            ui.text_colored([0.92, 0.92, 0.92, 1.0], q.map(|q| q.name.as_str()).unwrap_or(&c.quest));
+            heading(ui, q.map(|q| q.name.as_str()).unwrap_or(&c.quest));
             choice_widget(ui, st, d, c);
+            ui.dummy([0.0, 4.0]);
             ui.separator();
         }
-        if hidden > 0 { ui.text_colored(DIM, format!("{hidden} more come up later in your journey; they stay hidden until you reach them.")); }
+        if hidden > 0 { ui.text_disabled(format!("{hidden} more come up later; they stay hidden until you reach them.")); }
     });
 }
 
@@ -1042,49 +1162,56 @@ fn status_of(q: &QuestView) -> (&'static str, [f32; 4]) {
     if q.ended.is_some() { ("Ended", [0.85, 0.45, 0.35, 1.0]) } else if q.complete() { ("Done", DONE) } else if q.started { ("In progress", GOLD) } else { ("Not started", DIM) }
 }
 
-/// One row per NPC: status, where to find them next, Track / Go / Details.
+/// One row per character: status, where their questline continues, Follow / Go / Details.
 fn npcs_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
-    ui.text_colored(DIM, "Where each character's questline continues. Track a questline to get its route on the minimap and tracker.");
-    ui.separator();
     let tracked = st.tracked();
     let mut act: Option<(u8, String, Option<Waypoint>)> = None;
-    ui.child_window("npcs").build(|| {
+    let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP | imgui::TableFlags::BORDERS_INNER_H;
+    if let Some(_t) = ui.begin_table_with_flags("npcs", 4, flags) {
+        ui.table_setup_scroll_freeze(0, 1);
+        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.24, ..imgui::TableColumnSetup::new("Character") });
+        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.14, ..imgui::TableColumnSetup::new("Status") });
+        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.62, ..imgui::TableColumnSetup::new("Next") });
+        ui.table_setup_column_with(imgui::TableColumnSetup { flags: imgui::TableColumnFlags::WIDTH_FIXED, init_width_or_weight: 180.0, ..imgui::TableColumnSetup::new("") });
+        ui.table_headers_row();
         for (i, q) in list.iter().enumerate() {
             let _id = ui.push_id_usize(i);
             let (stxt, scol) = status_of(q);
             let is_t = tracked.contains(&q.id);
-            if ui.small_button(if is_t { "Untrack" } else { "Track" }) { act = Some((0, q.id.clone(), None)); }
-            ui.same_line();
-            if ui.small_button("Details") { act = Some((1, q.id.clone(), None)); }
-            ui.same_line();
-            ui.text_colored(if is_t { GOLD } else { [0.92, 0.92, 0.92, 1.0] }, &q.name);
-            ui.same_line_with_pos(430.0);
-            ui.text_colored(scol, format!("{stxt}  {}/{}", q.done, q.steps.len()));
+            ui.table_next_row();
+            ui.table_next_column();
+            ui.text_colored(if is_t { GOLD } else { TEXT }, format!("{}{}", if is_t { "\u{25c6} " } else { "" }, q.name));
+            ui.table_next_column();
+            ui.text_colored(scol, format!("{stxt} {}/{}", q.done, q.steps.len()));
+            ui.table_next_column();
+            let mut go = None;
             if let Some(n) = q.next() {
-                ui.indent();
-                ui.text_colored(DIM, format!("Next: {}", n.text));
-                if let (Some(at), Some(lbl)) = (n.at, n.at_label.as_ref()) {
-                    let dist = d.player.filter(|p| p.world == at.world).map(|p| format!(" ({})", dist_label(p.dist2d(&at)))).unwrap_or_default();
-                    ui.text_colored(DIM, format!("\u{25c6} {lbl}{dist}"));
-                    ui.same_line();
-                    if ui.small_button("Go") { act = Some((2, q.id.clone(), Some(Waypoint { label: lbl.clone(), pos: at }))); }
-                }
+                let _w = ui.push_text_wrap_pos_with_pos(0.0);
+                ui.text_colored(DIM, &n.text);
+                if let (Some(at), Some(lbl)) = (n.at, n.at_label.as_ref()) { go = Some(Waypoint { label: lbl.clone(), pos: at }); }
                 if let Some((npc, at, pos)) = &q.back {
-                    let dist = pos.zip(d.player).filter(|(a, p)| p.world == a.world).map(|(a, p)| format!(" ({})", dist_label(p.dist2d(&a)))).unwrap_or_default();
-                    ui.text_colored([0.6, 0.78, 1.0, 1.0], format!("Then go back to {npc} at {at}{dist} for more"));
-                    if let Some(pos) = pos {
-                        ui.same_line();
-                        if ui.small_button("Go##back") { act = Some((2, q.id.clone(), Some(Waypoint { label: format!("{npc} ({at})"), pos: *pos }))); }
-                    }
+                    ui.text_colored([0.6, 0.78, 1.0, 1.0], format!("Then back to {npc} at {at}"));
+                    if go.is_none() { go = pos.map(|pos| Waypoint { label: format!("{npc} ({at})"), pos }); }
                 }
-                ui.unindent();
+            }
+            ui.table_next_column();
+            if ui.small_button(if is_t { "Unfollow" } else { "Follow" }) { act = Some((0, q.id.clone(), None)); }
+            ui.same_line();
+            if ui.small_button("Steps") { act = Some((1, q.id.clone(), None)); }
+            if let Some(w) = go {
+                ui.same_line();
+                if ui.small_button("Go") { act = Some((2, q.id.clone(), Some(w.clone()))); }
+                if ui.is_item_hovered() {
+                    let dist = d.player.filter(|p| p.world == w.pos.world).map(|p| format!(" ({})", dist_label(p.dist2d(&w.pos)))).unwrap_or_default();
+                    ui.tooltip_text(format!("Waypoint: {}{dist}", w.label));
+                }
             }
         }
-        if list.is_empty() { ui.text_disabled("No matching characters."); }
-    });
+    }
+    if list.is_empty() { ui.text_disabled("No matching characters."); }
     match act {
         Some((0, id, _)) => st.toggle_track(&id),
-        Some((1, id, _)) => { st.selected_quest = Some(id); crate::hotkeys::OPEN_TAB.store(crate::hotkeys::TAB_QUESTS, Ordering::Relaxed); }
+        Some((1, id, _)) => { st.selected_quest = Some(id); st.page = crate::hotkeys::TAB_QUESTS; }
         Some((_, _, Some(w))) => st.waypoint = Some(w),
         _ => {}
     }
@@ -1092,8 +1219,6 @@ fn npcs_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
 
 /// Endings with their requirements and progress.
 fn endings_tab(ui: &Ui, st: &mut UiState, _d: &UiData, list: &[&QuestView]) {
-    ui.text_colored(DIM, "Each ending's requirements. Several endings lock each other out - read the steps before committing.");
-    ui.separator();
     let tracked = st.tracked();
     let mut toggle = None;
     let mut go = None;
@@ -1101,24 +1226,27 @@ fn endings_tab(ui: &Ui, st: &mut UiState, _d: &UiData, list: &[&QuestView]) {
         for (i, q) in list.iter().enumerate() {
             let _id = ui.push_id_usize(i);
             let (stxt, scol) = status_of(q);
-            ui.text_colored(GOLD, &q.name);
-            ui.same_line();
-            ui.text_colored(scol, format!("  {stxt}  {}/{}", q.done, q.steps.len()));
-            ui.same_line();
+            let open = ui.collapsing_header(format!("{}###end{i}", q.name), imgui::TreeNodeFlags::ALLOW_ITEM_OVERLAP);
+            ui.same_line_with_pos(ui.window_content_region_max()[0] - 230.0);
+            ui.text_colored(scol, format!("{stxt} {}/{}", q.done, q.steps.len()));
+            ui.same_line_with_pos(ui.window_content_region_max()[0] - 80.0);
             let is_t = tracked.contains(&q.id);
-            if ui.small_button(if is_t { "Untrack" } else { "Track" }) { toggle = Some(q.id.clone()); }
+            if ui.small_button(if is_t { "Unfollow" } else { "Follow" }) { toggle = Some(q.id.clone()); }
+            if !open { continue; }
+            ui.indent();
             if !q.summary.is_empty() { ui.text_wrapped(&q.summary); }
             for (j, sv) in q.steps.iter().enumerate() {
                 let _sid = ui.push_id_usize(1000 + j);
-                ui.text_colored(if sv.done { DONE } else { DIM }, if sv.done { "  [x]" } else { "  [ ]" });
+                ui.text_colored(if sv.done { DONE } else { DIM }, if sv.done { "\u{2713}" } else { "\u{25c7}" });
                 ui.same_line();
-                ui.text_wrapped(&sv.text);
+                { let _c = sv.done.then(|| ui.push_style_color(imgui::StyleColor::Text, DIM)); ui.text_wrapped(&sv.text); }
                 if let (Some(at), Some(lbl)) = (sv.at.filter(|_| !sv.done), sv.at_label.as_ref()) {
                     ui.same_line();
                     if ui.small_button("Go") { go = Some(Waypoint { label: lbl.clone(), pos: at }); }
                 }
             }
-            ui.separator();
+            ui.unindent();
+            ui.dummy([0.0, 4.0]);
         }
         if list.is_empty() { ui.text_disabled("No matching endings."); }
     });
@@ -1134,38 +1262,40 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
     let rank = |k: &str| match k { "Main Story" => 0, "Ending" => 1, "NPC Quest" => 2, "Shadow of the Erdtree" => 3, _ => 4 };
     list.sort_by_key(|q| rank(&q.kind)); // stable: keeps the data file's order inside each group
     let list = list.as_slice();
-    ui.child_window("qlist").size([ui.content_region_avail()[0] * 0.42, hh]).build(|| {
-        // What to do next: the guide's own plan, with a button to put each place on the map.
+    ui.child_window("qlist").size([ui.content_region_avail()[0] * 0.40, hh]).build(|| {
+        // What to do next: the guide's own plan (top 3), each with a waypoint button.
         let plan = guide::plan(st, d);
         if !plan.is_empty() {
-            ui.text_colored(GOLD, if plan[0].suggested { "Next (main story - follow a quest to change this)" } else { "Next" });
+            heading(ui, "Up next");
             let mut go: Option<Waypoint> = None;
-            for (i, g) in plan.iter().enumerate() {
+            for (i, g) in plan.iter().take(3).enumerate() {
                 let _id = ui.push_id_usize(1000 + i);
-                let why = g.for_quest.map(|f| format!("  (for {})", f.name)).unwrap_or_default();
-                ui.text_wrapped(format!("{}: {}{}", g.quest.name, g.step, why));
                 if let Some((l, p)) = &g.place {
                     if ui.small_button("Go") { go = Some(Waypoint { label: format!("{}: {}", g.quest.name, l), pos: *p }); }
+                    if ui.is_item_hovered() { ui.tooltip_text(format!("Waypoint: {l}")); }
                     ui.same_line();
-                    ui.text_colored(DIM, l);
                 }
+                ui.text_colored(GOLD, &g.quest.name);
+                if let Some(f) = g.for_quest { ui.same_line(); ui.text_disabled(format!("for {}", f.name)); }
+                ui.indent_by(4.0);
+                { let _c = ui.push_style_color(imgui::StyleColor::Text, DIM); ui.text_wrapped(&g.step); }
                 if let Some(w) = &g.warn { ui.text_colored(WARN, format!("\u{26a0} {w}")); }
+                ui.unindent_by(4.0);
             }
             if let Some(w) = go { st.waypoint = Some(w); }
-            ui.separator();
+            ui.dummy([0.0, 6.0]);
         }
         if !tracked.is_empty() {
-            ui.text_colored(GOLD, "Following (top one sets the waypoint)");
+            heading(ui, "Following");
+            help(ui, "The top one sets the waypoint. Reorder with the arrows.");
             let mut act: Option<(String, i32)> = None;
             for (i, id) in tracked.iter().enumerate() {
                 let Some(q) = d.quests.iter().find(|q| &q.id == id) else { continue };
                 let _id = ui.push_id_usize(5000 + i);
                 if ui.small_button("\u{25b2}") { act = Some((id.clone(), -1)); }
-                if ui.is_item_hovered() { ui.tooltip_text("Move up (the top one sets the waypoint)"); }
-                ui.same_line();
+                ui.same_line_with_spacing(0.0, 2.0);
                 if ui.small_button("\u{25bc}") { act = Some((id.clone(), 1)); }
-                if ui.is_item_hovered() { ui.tooltip_text("Move down"); }
-                ui.same_line();
+                ui.same_line_with_spacing(0.0, 2.0);
                 if ui.small_button("\u{2715}") { act = Some((id.clone(), 0)); }
                 if ui.is_item_hovered() { ui.tooltip_text("Stop following"); }
                 ui.same_line();
@@ -1174,18 +1304,17 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
                 }
             }
             match act { Some((id, 0)) => st.toggle_track(&id), Some((id, by)) => st.move_track(&id, by), None => {} }
-            ui.separator();
+            ui.dummy([0.0, 6.0]);
         }
-        for (i, name) in ["In progress", "Not started", "Done/ended", "All"].iter().enumerate() {
-            let n = if i == 3 { list.len() } else { list.iter().filter(|q| status(q) == i as u8).count() };
-            if i > 0 { ui.same_line(); }
-            if ui.radio_button_bool(format!("{name} ({n})"), st.quest_filter == i as u8) { st.quest_filter = i as u8; }
-        }
-        ui.separator();
+        let labels: Vec<String> = ["Active", "Not started", "Done", "All"].iter().enumerate()
+            .map(|(i, name)| format!("{name} {}", if i == 3 { list.len() } else { list.iter().filter(|q| status(q) == i as u8).count() })).collect();
+        let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+        if let Some(i) = seg(ui, "qf", &lr, st.quest_filter as usize) { st.quest_filter = i as u8; }
+        ui.dummy([0.0, 2.0]);
         let mut last_kind = "";
         let shown: Vec<&&QuestView> = list.iter().filter(|q| st.quest_filter == 3 || status(q) == st.quest_filter).collect();
         for q in &shown {
-            if q.kind != last_kind { ui.text_colored(GOLD, &q.kind); last_kind = &q.kind; }
+            if q.kind != last_kind { ui.dummy([0.0, 2.0]); ui.text_disabled(q.kind.to_uppercase()); last_kind = &q.kind; }
             let mark = if q.complete() { "\u{2713} " } else if q.ended.is_some() { "\u{2715} " } else if tracked.contains(&q.id) { "\u{25c6} " } else if q.started { "\u{25c7} " } else { "    " };
             let sel = st.selected_quest.as_deref() == Some(&q.id);
             if ui.selectable_config(format!("{mark}{}  {}/{}###{}", q.name, q.done, q.steps.len(), q.id)).selected(sel).build() {
@@ -1202,21 +1331,25 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
             ui.text_disabled("Select a quest.");
             return;
         };
-        ui.text_colored(GOLD, &q.name);
+        let is_tracked = tracked.contains(&q.id);
+        { let _f = SANS.get()[2].map(|f| ui.push_font(f)); ui.text(&q.name); }
+        align_right(ui, 100.0);
+        if ui.button_with_size(if is_tracked { "Following" } else { "Follow" }, [100.0, 0.0]) { st.toggle_track(&q.id); }
+        if is_tracked && ui.is_item_hovered() { ui.tooltip_text("Click to stop following"); }
         let (stxt, scol) = status_of(q);
-        ui.text_colored(DIM, format!("{} - {}", q.kind, q.region));
+        ui.text_colored(scol, format!("{stxt} {}/{}", q.done, q.steps.len()));
         ui.same_line();
-        ui.text_colored(scol, format!("  [{stxt}  {}/{}]", q.done, q.steps.len()));
-        if !q.summary.is_empty() { ui.text_wrapped(&q.summary); }
+        ui.text_colored(DIM, format!("\u{b7}  {}  \u{b7}  {}", q.kind, q.region));
+        if !q.summary.is_empty() { let _c = ui.push_style_color(imgui::StyleColor::Text, DIM); ui.text_wrapped(&q.summary); }
         if let Some((npc, at, _)) = &q.back { ui.text_colored([0.6, 0.78, 1.0, 1.0], format!("Go back to {npc} at {at} for more.")); }
         if let Some(e) = &q.ended { ui.text_colored(WARN, e); }
         if !q.note.is_empty() { ui.text_colored(DIM, &q.note); }
         for (c, i, made) in guide::threats(st, d, q) {
             ui.text_colored(WARN, format!("{} \"{}\" ({}) ends this questline.", if made { "You chose" } else { "Your plan" }, c.option[i].label, c.question));
         }
-        let is_tracked = tracked.contains(&q.id);
-        if ui.button(if is_tracked { "Untrack" } else { "Track" }) { st.toggle_track(&q.id); }
+        ui.dummy([0.0, 4.0]);
         ui.separator();
+        ui.dummy([0.0, 2.0]);
         let mut toggle = None;
         let mut go = None;
         for (i, sv) in q.steps.iter().enumerate() {
@@ -1247,8 +1380,6 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
                 if ui.small_button("Go") { go = Some(Waypoint { label: lbl.clone(), pos: at }); }
             }
         }
-        ui.separator();
-        ui.text_disabled("Read live from your save (bosses, graces, items and NPC gifts received); tick the rest yourself.");
         if d.ng > 0 { ui.text_disabled(format!("NG+{}: items kept from earlier cycles don't count; only this cycle's progress does.", d.ng)); }
         if let Some(k) = toggle { crate::quests::toggle_tick(&d.char_name, &k); }
         if let Some(wp) = go { st.waypoint = Some(wp); }
@@ -1257,80 +1388,90 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
 
 fn places_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&crate::world::Place], done_word: &str) {
     ui.checkbox(format!("Hide {}", done_word.to_lowercase()), &mut st.hide_done);
-    ui.same_line();
-    ui.text_colored(DIM, "Nearest first. Go sets the waypoint (minimap, arrow and full map).");
     if st.waypoint.is_some() {
-        ui.same_line();
-        if ui.button("Clear waypoint") { st.waypoint = None; }
+        align_right(ui, 130.0);
+        if ui.button_with_size("Clear waypoint", [130.0, 0.0]) { st.waypoint = None; }
     }
     let mut sorted: Vec<_> = list.iter().copied().filter(|p| !(st.hide_done && p.done)).collect();
-    if let Some(p) = d.player {
-        sorted.sort_by(|a, b| {
-            let da = a.pos.filter(|q| q.world == p.world).map(|q| q.dist2d(&p)).unwrap_or(f32::MAX);
-            let db = b.pos.filter(|q| q.world == p.world).map(|q| q.dist2d(&p)).unwrap_or(f32::MAX);
-            da.total_cmp(&db)
-        });
-    }
-    ui.child_window("places").build(|| {
-        for (i, pl) in sorted.iter().enumerate() {
-            let _id = ui.push_id_usize(i);
-            if pl.pos.is_some() && ui.small_button("Go") {
-                st.waypoint = Some(Waypoint { label: pl.name.to_string(), pos: pl.pos.unwrap() });
-            }
-            ui.same_line();
-            ui.text_colored(if pl.done { DONE } else { [0.92, 0.92, 0.92, 1.0] }, &pl.name);
-            ui.same_line();
-            let dist = match (d.player, pl.pos) {
-                (Some(p), Some(q)) if p.world == q.world => dist_label(p.dist2d(&q)),
-                (_, Some(q)) => if q.world == 61 { "Realm of Shadow".into() } else { "Lands Between".into() },
-                _ => String::new(),
-            };
-            let tag = if pl.done { format!("  {done_word}") } else { String::new() };
-            ui.text_colored(DIM, format!("{}{}  {}", if pl.region.is_empty() { String::new() } else { format!("  {}", pl.region) }, tag, dist));
+    let dist_of = |q: Option<GPos>| match (d.player, q) { (Some(p), Some(q)) if p.world == q.world => q.dist2d(&p), _ => f32::MAX };
+    sorted.sort_by(|a, b| dist_of(a.pos).total_cmp(&dist_of(b.pos)));
+    let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP | imgui::TableFlags::PAD_OUTER_X;
+    let Some(_t) = ui.begin_table_with_flags("places", 3, flags) else { return };
+    ui.table_setup_scroll_freeze(0, 1);
+    ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.55, ..imgui::TableColumnSetup::new("Name") });
+    ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.3, ..imgui::TableColumnSetup::new("Region") });
+    ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.15, ..imgui::TableColumnSetup::new("Distance") });
+    ui.table_headers_row();
+    let wp = st.waypoint.as_ref().map(|w| w.label.clone());
+    for (i, pl) in sorted.iter().enumerate() {
+        let _id = ui.push_id_usize(i);
+        ui.table_next_row();
+        ui.table_next_column();
+        let _c = pl.done.then(|| ui.push_style_color(imgui::StyleColor::Text, DIM));
+        let here = wp.as_deref() == Some(&*pl.name);
+        if ui.selectable_config(format!("{}{}", pl.name, if pl.done { "  \u{2713}" } else { "" })).selected(here).span_all_columns(true).build() {
+            if let Some(pos) = pl.pos { st.waypoint = Some(Waypoint { label: pl.name.to_string(), pos }); }
         }
-        if sorted.is_empty() { ui.text_disabled("Nothing matches."); }
-    });
+        if ui.is_item_hovered() { ui.tooltip_text(if pl.pos.is_some() { "Set waypoint" } else { "No known position" }); }
+        ui.table_next_column();
+        ui.text_colored(DIM, &pl.region);
+        ui.table_next_column();
+        let dist = match (d.player, pl.pos) {
+            (Some(p), Some(q)) if p.world == q.world => dist_label(p.dist2d(&q)),
+            (_, Some(q)) => if q.world == 61 { "Shadow realm".into() } else { "Lands Between".into() },
+            _ => String::new(),
+        };
+        ui.text_colored(DIM, dist);
+    }
+    if sorted.is_empty() { ui.table_next_row(); ui.table_next_column(); ui.text_disabled("Nothing matches."); }
 }
 
 fn pins_tab(ui: &Ui, st: &mut UiState, d: &UiData, pins: &[Pin]) {
-    ui.set_next_item_width(260.0);
-    ui.input_text("##pin", &mut st.pin_name).hint("Pin name").build();
+    ui.set_next_item_width(240.0);
+    let enter = ui.input_text("##pin", &mut st.pin_name).hint("Name (optional)").enter_returns_true(true).build();
     ui.same_line();
-    if ui.button("Pin my location") {
-        if let Some(p) = d.player {
-            let name = if st.pin_name.trim().is_empty() { format!("Pin {}", pins.len() + 1) } else { st.pin_name.trim().to_string() };
-            let layer = d.map_layer;
-            st.me().pins.push(Pin { name, world: p.world, x: p.x, y: p.y, z: p.z, layer });
-            st.pin_name.clear();
-            st.save();
-        }
+    if (ui.button("Pin where I stand") || enter) && d.player.is_some() {
+        let p = d.player.unwrap();
+        let name = if st.pin_name.trim().is_empty() { format!("Pin {}", pins.len() + 1) } else { st.pin_name.trim().to_string() };
+        let layer = d.map_layer;
+        st.me().pins.push(Pin { name, world: p.world, x: p.x, y: p.y, z: p.z, layer });
+        st.pin_name.clear();
+        st.save();
     }
-    ui.separator();
+    ui.dummy([0.0, 4.0]);
     let mut remove = None;
     let mut rename = None;
-    for (i, pin) in pins.iter().enumerate() {
-        if !matches(&st.query, &[&pin.name]) { continue; }
-        let _id = ui.push_id_usize(i);
-        let gp = GPos { world: pin.world, x: pin.x, y: pin.y, z: pin.z };
-        if ui.small_button("Go") { st.waypoint = Some(Waypoint { label: pin.name.clone(), pos: gp }); }
-        ui.same_line();
-        if ui.small_button("Delete") { remove = Some(i); }
-        ui.same_line();
-        if st.rename.as_ref().is_some_and(|r| r.0 == i) {
-            ui.set_next_item_width(240.0);
-            let mut done = false;
-            if let Some((_, t)) = st.rename.as_mut() { done = ui.input_text("##rn", t).enter_returns_true(true).build(); }
+    let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP;
+    if let Some(_t) = ui.begin_table_with_flags("pins", 3, flags) {
+        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.6, ..imgui::TableColumnSetup::new("Pin") });
+        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.15, ..imgui::TableColumnSetup::new("Distance") });
+        ui.table_setup_column_with(imgui::TableColumnSetup { flags: imgui::TableColumnFlags::WIDTH_FIXED, init_width_or_weight: 130.0, ..imgui::TableColumnSetup::new("") });
+        for (i, pin) in pins.iter().enumerate() {
+            if !matches(&st.query, &[&pin.name]) { continue; }
+            let _id = ui.push_id_usize(i);
+            let gp = GPos { world: pin.world, x: pin.x, y: pin.y, z: pin.z };
+            ui.table_next_row();
+            ui.table_next_column();
+            if st.rename.as_ref().is_some_and(|r| r.0 == i) {
+                ui.set_next_item_width(-1.0);
+                let mut done = false;
+                if let Some((_, t)) = st.rename.as_mut() { done = ui.input_text("##rn", t).enter_returns_true(true).build(); }
+                if done { rename = st.rename.take(); }
+            } else if ui.selectable_config(&pin.name).span_all_columns(false).build() {
+                st.waypoint = Some(Waypoint { label: pin.name.clone(), pos: gp });
+            }
+            if ui.is_item_hovered() && st.rename.is_none() { ui.tooltip_text("Set waypoint"); }
+            ui.table_next_column();
+            ui.text_colored(DIM, d.player.filter(|p| p.world == gp.world).map(|p| dist_label(p.dist2d(&gp))).unwrap_or_default());
+            ui.table_next_column();
+            if st.rename.as_ref().is_some_and(|r| r.0 == i) {
+                if ui.small_button("Save") { rename = st.rename.take(); }
+            } else if ui.small_button("Rename") { st.rename = Some((i, pin.name.clone())); }
             ui.same_line();
-            if done || ui.small_button("OK") { rename = st.rename.take(); }
-            continue;
+            if ui.small_button("Delete") { remove = Some(i); }
         }
-        if ui.small_button("Rename") { st.rename = Some((i, pin.name.clone())); }
-        ui.same_line();
-        let dist = d.player.filter(|p| p.world == gp.world).map(|p| dist_label(p.dist2d(&gp))).unwrap_or_default();
-        ui.text(format!("{}  ", pin.name));
-        ui.same_line();
-        ui.text_colored(DIM, dist);
     }
+    if pins.is_empty() { ui.text_disabled("No pins yet."); }
     if let Some(i) = remove { st.me().pins.remove(i); st.save(); }
     if let Some((i, t)) = rename.filter(|r| !r.1.trim().is_empty()) {
         if let Some(p) = st.me().pins.get_mut(i) { p.name = t.trim().to_string(); }
@@ -1341,35 +1482,37 @@ fn pins_tab(ui: &Ui, st: &mut UiState, d: &UiData, pins: &[Pin]) {
 fn tools_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     let cfg = crate::cfg();
     let close = |a: Action| { menu::request(a); crate::hotkeys::set_journal(false); };
-    ui.text_colored(GOLD, "Anywhere, any time:");
-    if ui.button("Rebirth (respec attributes)") { close(Action::Respec); }
+    heading(ui, "Open from anywhere");
+    let bw = [200.0, 34.0];
+    if ui.button_with_size("Rebirth (respec)", bw) { close(Action::Respec); }
+    if ui.is_item_hovered() { ui.tooltip_text("Reallocate attributes. No Larval Tear needed."); }
     ui.same_line();
-    ui.text_disabled("No Larval Tear needed");
-    if ui.button("Open storage chest") { close(Action::Storage); }
-    if ui.button("Level up") { close(Action::LevelUp); }
+    if ui.button_with_size("Storage chest", bw) { close(Action::Storage); }
+    ui.same_line();
+    if ui.button_with_size("Level up", bw) { close(Action::LevelUp); }
     if d.level > 0 {
-        ui.same_line();
         let need = level_cost(d.level);
-        ui.text_colored(if d.runes >= need { GOLD } else { DIM }, format!("Level {} costs {} runes (you have {})", d.level + 1, group(need), group(d.runes)));
+        ui.text_colored(if d.runes >= need { GOLD } else { DIM }, format!("Level {}: {} runes  \u{b7}  you have {}", d.level + 1, group(need), group(d.runes)));
     }
-    ui.separator();
+    ui.dummy([0.0, 8.0]);
+    heading(ui, "Game");
     let mut paused = menu::PAUSED.load(Ordering::Relaxed);
-    if ui.checkbox("Pause game", &mut paused) { menu::PAUSED.store(paused, Ordering::Relaxed); }
-    ui.separator();
-    ui.text_colored(GOLD, "Minimap");
+    if ui.checkbox(format!("Paused  ({})", cfg.pause_key), &mut paused) { menu::PAUSED.store(paused, Ordering::Relaxed); }
+    if st.waypoint.is_some() {
+        ui.same_line_with_spacing(0.0, 24.0);
+        if ui.button("Clear waypoint") { st.waypoint = None; }
+    }
+    ui.dummy([0.0, 8.0]);
+    heading(ui, "Minimap");
     minimap_sliders(ui, st, &cfg);
-    ui.separator();
-    if st.waypoint.is_some() && ui.button("Clear waypoint") { st.waypoint = None; }
-    ui.separator();
-    ui.text_colored(GOLD, "This character");
+    ui.dummy([0.0, 8.0]);
+    heading(ui, "This character");
     let t = d.play_time_ms / 1000;
-    ui.text(format!("Play time {}h {:02}m   Deaths {}   Runes held {}", t / 3600, t / 60 % 60, d.deaths, group(d.runes)));
-    let open: Vec<&QuestView> = d.quests.iter().filter(|q| q.started && !q.complete() && q.ended.is_none()).collect();
-    ui.text(format!("Quests in progress {}   finished {}   ended {}", open.len(), d.quests.iter().filter(|q| q.complete()).count(), d.quests.iter().filter(|q| q.ended.is_some()).count()));
-    ui.text_disabled(format!(
-        "Keys: {} mod manager, {} journal, {} full map, {} minimap, {} enemy bars, {} pause, {} auto-run, {} Magic Storage. Change them in Keys.",
-        cfg.manager_key, cfg.journal_key, cfg.map_key, cfg.minimap_key, cfg.overlay_toggle_key, cfg.pause_key, cfg.autorun_key, cfg.storage_key
-    ));
+    let open = d.quests.iter().filter(|q| q.started && !q.complete() && q.ended.is_none()).count();
+    let stat = |ui: &Ui, k: &str, v: String| { ui.text_colored(DIM, k); ui.same_line_with_pos(160.0); ui.text(v); };
+    stat(ui, "Play time", format!("{}h {:02}m", t / 3600, t / 60 % 60));
+    stat(ui, "Deaths", d.deaths.to_string());
+    stat(ui, "Quests", format!("{open} in progress  \u{b7}  {} done", d.quests.iter().filter(|q| q.complete()).count()));
 }
 
 /// Minimap size and zoom (also on '-' / '=' and Shift + '-' / '=').
@@ -1377,9 +1520,9 @@ fn minimap_sliders(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config) {
     let mut size = st.view.minimap_size;
     let mut range = cfg.minimap_range / st.view.minimap_zoom;
     ui.set_next_item_width(260.0);
-    let mut changed = ui.slider_config("Minimap size", SIZE_MIN, SIZE_MAX).display_format("%.0f").build(&mut size);
+    let mut changed = ui.slider_config("Size", SIZE_MIN, SIZE_MAX).display_format("%.0f").build(&mut size);
     ui.set_next_item_width(260.0);
-    changed |= ui.slider_config("Minimap shows (radius)", RANGE_MIN, RANGE_MAX).display_format("%.0f m").flags(imgui::SliderFlags::LOGARITHMIC).build(&mut range);
+    changed |= ui.slider_config("Shows (radius)", RANGE_MIN, RANGE_MAX).display_format("%.0f m").flags(imgui::SliderFlags::LOGARITHMIC).build(&mut range);
     if changed {
         st.view.minimap_size = size;
         st.view.minimap_zoom = cfg.minimap_range.max(1.0) / range.clamp(RANGE_MIN, RANGE_MAX);

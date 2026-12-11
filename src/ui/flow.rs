@@ -38,12 +38,7 @@ fn status(q: &QuestView) -> (&'static str, [u8; 3]) {
 
 pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     // Mode switch (segmented).
-    for (k, n) in ["All questlines", "One questline"].iter().enumerate() {
-        if k > 0 { ui.same_line_with_spacing(0.0, 2.0); }
-        let on = st.flow.detail == (k == 1);
-        let _c = on.then(|| (ui.push_style_color(super::imgui::StyleColor::Button, [0.46, 0.38, 0.23, 1.0]), ui.push_style_color(super::imgui::StyleColor::Text, [1.0, 0.95, 0.85, 1.0])));
-        if ui.button_with_size(n, [150.0, 0.0]) { st.flow.detail = k == 1; }
-    }
+    if let Some(k) = super::seg(ui, "flowmode", &["All questlines", "One questline"], st.flow.detail as usize) { st.flow.detail = k == 1; }
     if !st.flow.detail {
         ui.same_line_with_spacing(0.0, 24.0);
         let names = ["Everything", "Main story & endings", "NPC questlines", "Shadow of the Erdtree"];
@@ -56,7 +51,8 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
         ui.same_line();
         ui.checkbox("Only started", &mut st.flow.only_started);
         ui.same_line();
-        ui.checkbox("Show choices I haven't reached", &mut st.flow.spoilers);
+        ui.checkbox("Spoilers", &mut st.flow.spoilers);
+        if ui.is_item_hovered() { ui.tooltip_text("Show choices you haven't reached yet"); }
         overview(ui, st, d);
         return;
     }
@@ -369,10 +365,11 @@ fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
 
     // Legend and zoom.
     let legend = [("\u{2713} done", [130u8, 186, 116]), ("\u{25c6} next", hud::GOLD), ("\u{2715} lost", hud::EMBER), ("dashed = missable", hud::DIM), ("gold ribbon = boss", hud::GOLD), ("\u{25c7} choice", hud::GOLD), ("\u{2192} needs first", hud::SKY)];
-    for (k, (t, c)) in legend.iter().enumerate() { if k > 0 { ui.same_line_with_spacing(0.0, 16.0); } ui.text_colored(rgba(*c), t); }
-    ui.same_line_with_spacing(0.0, 22.0);
+    ui.text_disabled("Legend");
+    if ui.is_item_hovered() { ui.tooltip(|| for (t, c) in &legend { ui.text_colored(rgba(*c), t); }); }
+    ui.same_line_with_spacing(0.0, 16.0);
     ui.text_disabled(format!("Zoom {:.0}%  (?)", z * 100.0));
-    if ui.is_item_hovered() { ui.tooltip_text("Mouse wheel: zoom in and out around the cursor\nDrag: pan\nClick a step: set its waypoint\nClick a questline's name: open it on its own\nHover a column: its arrows light up"); }
+    if ui.is_item_hovered() { ui.tooltip_text("Scroll: zoom around the cursor\nDrag: pan\nClick a step: set its waypoint\nClick a questline's name: open it on its own\nHover a column: its arrows light up"); }
     if (z - 1.0).abs() > 0.01 {
         ui.same_line();
         if ui.small_button("100%") { st.flow.zoom = 1.0; st.flow.rescroll = Some(([0.0, 0.0], 3)); }

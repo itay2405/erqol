@@ -67,6 +67,8 @@ pub fn project(cam: &Cam, p: [f32; 3], w: f32, h: f32) -> Option<[f32; 2]> {
 /// The game's text is a Garamond-style serif: use Garamond (installed with Office), else the closest
 /// serif Windows ships, else Segoe UI.
 const SERIF: [&str; 4] = ["GARA.TTF", "pala.ttf", "georgia.ttf", "segoeui.ttf"];
+pub(crate) const SANS: [&str; 2] = ["segoeui.ttf", "arial.ttf"];
+pub(crate) const SANS_SEMI: [&str; 3] = ["seguisb.ttf", "segoeuib.ttf", "arialbd.ttf"];
 const SERIF_BOLD: [&str; 4] = ["GARABD.TTF", "palab.ttf", "georgiab.ttf", "segoeuib.ttf"];
 
 /// Arrows, geometric shapes and check marks (from Segoe UI Symbol), merged into every font.
@@ -76,7 +78,7 @@ fn read_font(f: &str) -> Option<&'static [u8]> {
     std::fs::read(format!("C:\\Windows\\Fonts\\{f}")).ok().map(|b| &*Box::leak(b.into_boxed_slice()))
 }
 
-fn load_font(ctx: &mut Context, files: &[&str], size: f32) -> Option<FontId> {
+pub(crate) fn load_font(ctx: &mut Context, files: &[&str], size: f32) -> Option<FontId> {
     let data = files.iter().find_map(|f| read_font(f))?;
     let config = imgui::FontConfig { oversample_h: 3, oversample_v: 2, rasterizer_multiply: 1.15, ..Default::default() };
     let mut src = vec![FontSource::TtfData { data, size_pixels: size, config: Some(config) }];
@@ -96,68 +98,76 @@ fn tag_to_screen(t: [f32; 2], w: f32, h: f32, mode: usize) -> [f32; 2] {
     }
 }
 
-/// Dark parchment + gold, close to the game's own menus.
-fn theme(ctx: &mut Context) {
+/// Mod manager look: neutral graphite surfaces, one warm gold accent, soft corners, quiet borders.
+pub(crate) fn theme(ctx: &mut Context) {
     use hudhook::imgui::StyleColor as C;
     let st = ctx.style_mut();
-    st.window_rounding = 4.0;
-    st.frame_rounding = 3.0;
-    st.tab_rounding = 3.0;
-    st.grab_rounding = 3.0;
-    st.child_rounding = 3.0;
-    st.popup_rounding = 3.0;
-    st.frame_padding = [8.0, 5.0];
-    st.cell_padding = [6.0, 4.0];
-    st.window_border_size = 1.0;
+    st.window_rounding = 8.0;
+    st.child_rounding = 6.0;
+    st.frame_rounding = 5.0;
+    st.popup_rounding = 6.0;
+    st.grab_rounding = 4.0;
+    st.tab_rounding = 5.0;
+    st.scrollbar_rounding = 6.0;
+    st.frame_padding = [10.0, 4.0];
+    st.cell_padding = [8.0, 5.0];
     st.window_padding = [14.0, 12.0];
     st.item_spacing = [8.0, 6.0];
-    st.scrollbar_size = 12.0;
-    let gold = [0.82, 0.70, 0.45, 1.0];
+    st.item_inner_spacing = [6.0, 4.0];
+    st.scrollbar_size = 10.0;
+    st.window_border_size = 1.0;
+    st.child_border_size = 0.0;
+    st.popup_border_size = 1.0;
+    st.frame_border_size = 0.0;
+    st.window_title_align = [0.0, 0.5];
+    st.selectable_text_align = [0.0, 0.5];
+    let gold = [0.86, 0.72, 0.45, 1.0];
+    let tint = |a: f32| [0.86, 0.72, 0.45, a];
     let set = |st: &mut hudhook::imgui::Style, c: C, v: [f32; 4]| st[c] = v;
-    set(st, C::Text, [0.93, 0.90, 0.84, 1.0]);
-    set(st, C::TextDisabled, [0.58, 0.55, 0.50, 1.0]);
-    set(st, C::WindowBg, [0.06, 0.055, 0.05, 0.94]);
+    set(st, C::Text, [0.92, 0.91, 0.89, 1.0]);
+    set(st, C::TextDisabled, [0.55, 0.55, 0.58, 1.0]);
+    set(st, C::WindowBg, [0.067, 0.067, 0.075, 0.97]);
     set(st, C::ChildBg, [0.0, 0.0, 0.0, 0.0]);
-    set(st, C::PopupBg, [0.07, 0.065, 0.06, 0.97]);
-    set(st, C::Border, [0.55, 0.46, 0.30, 0.55]);
-    set(st, C::FrameBg, [0.14, 0.13, 0.11, 1.0]);
-    set(st, C::FrameBgHovered, [0.22, 0.19, 0.14, 1.0]);
-    set(st, C::FrameBgActive, [0.28, 0.24, 0.17, 1.0]);
-    set(st, C::TitleBg, [0.09, 0.08, 0.07, 1.0]);
-    set(st, C::TitleBgActive, [0.14, 0.12, 0.09, 1.0]);
-    set(st, C::TitleBgCollapsed, [0.09, 0.08, 0.07, 1.0]);
-    set(st, C::ScrollbarBg, [0.05, 0.05, 0.04, 0.6]);
-    set(st, C::ScrollbarGrab, [0.35, 0.30, 0.22, 1.0]);
-    set(st, C::ScrollbarGrabHovered, [0.48, 0.41, 0.28, 1.0]);
-    set(st, C::ScrollbarGrabActive, gold);
+    set(st, C::PopupBg, [0.09, 0.09, 0.10, 0.98]);
+    set(st, C::Border, [1.0, 1.0, 1.0, 0.08]);
+    set(st, C::FrameBg, [0.13, 0.13, 0.145, 1.0]);
+    set(st, C::FrameBgHovered, [0.17, 0.17, 0.19, 1.0]);
+    set(st, C::FrameBgActive, [0.20, 0.19, 0.18, 1.0]);
+    set(st, C::TitleBg, [0.067, 0.067, 0.075, 1.0]);
+    set(st, C::TitleBgActive, [0.067, 0.067, 0.075, 1.0]);
+    set(st, C::TitleBgCollapsed, [0.067, 0.067, 0.075, 1.0]);
+    set(st, C::MenuBarBg, [0.09, 0.09, 0.10, 1.0]);
+    set(st, C::ScrollbarBg, [0.0, 0.0, 0.0, 0.0]);
+    set(st, C::ScrollbarGrab, [1.0, 1.0, 1.0, 0.12]);
+    set(st, C::ScrollbarGrabHovered, [1.0, 1.0, 1.0, 0.2]);
+    set(st, C::ScrollbarGrabActive, tint(0.6));
     set(st, C::CheckMark, gold);
-    set(st, C::Button, [0.20, 0.17, 0.12, 1.0]);
-    set(st, C::ButtonHovered, [0.34, 0.28, 0.18, 1.0]);
-    set(st, C::ButtonActive, [0.46, 0.38, 0.23, 1.0]);
-    set(st, C::Header, [0.30, 0.25, 0.16, 0.85]);
-    set(st, C::HeaderHovered, [0.38, 0.31, 0.19, 0.9]);
-    set(st, C::HeaderActive, [0.46, 0.38, 0.23, 1.0]);
-    set(st, C::Separator, [0.45, 0.38, 0.25, 0.5]);
-    set(st, C::Tab, [0.13, 0.115, 0.09, 1.0]);
-    set(st, C::TabHovered, [0.34, 0.28, 0.18, 1.0]);
-    set(st, C::TabActive, [0.30, 0.25, 0.16, 1.0]);
-    set(st, C::TextSelectedBg, [0.46, 0.38, 0.23, 0.6]);
-    // Everything else imgui would draw in its default blue.
-    set(st, C::SliderGrab, [0.62, 0.52, 0.32, 1.0]);
-    set(st, C::SliderGrabActive, gold);
-    set(st, C::ResizeGrip, [0.35, 0.30, 0.22, 0.4]);
-    set(st, C::ResizeGripHovered, [0.48, 0.41, 0.28, 0.8]);
-    set(st, C::ResizeGripActive, gold);
-    set(st, C::SeparatorHovered, [0.62, 0.52, 0.32, 0.8]);
+    set(st, C::Button, [0.15, 0.15, 0.165, 1.0]);
+    set(st, C::ButtonHovered, [0.21, 0.21, 0.23, 1.0]);
+    set(st, C::ButtonActive, tint(0.35));
+    set(st, C::Header, tint(0.14));
+    set(st, C::HeaderHovered, [1.0, 1.0, 1.0, 0.06]);
+    set(st, C::HeaderActive, tint(0.22));
+    set(st, C::Separator, [1.0, 1.0, 1.0, 0.08]);
+    set(st, C::SeparatorHovered, tint(0.5));
     set(st, C::SeparatorActive, gold);
-    set(st, C::TableHeaderBg, [0.12, 0.105, 0.085, 1.0]);
-    set(st, C::TableBorderStrong, [0.35, 0.30, 0.20, 0.7]);
-    set(st, C::TableBorderLight, [0.25, 0.21, 0.15, 0.5]);
-    set(st, C::TableRowBgAlt, [1.0, 0.95, 0.85, 0.025]);
+    set(st, C::Tab, [0.13, 0.13, 0.145, 1.0]);
+    set(st, C::TabHovered, [0.21, 0.21, 0.23, 1.0]);
+    set(st, C::TabActive, tint(0.22));
+    set(st, C::TabUnfocusedActive, tint(0.22));
+    set(st, C::TextSelectedBg, tint(0.35));
+    set(st, C::SliderGrab, tint(0.8));
+    set(st, C::SliderGrabActive, gold);
+    set(st, C::ResizeGrip, [1.0, 1.0, 1.0, 0.06]);
+    set(st, C::ResizeGripHovered, tint(0.5));
+    set(st, C::ResizeGripActive, gold);
+    set(st, C::TableHeaderBg, [0.10, 0.10, 0.11, 1.0]);
+    set(st, C::TableBorderStrong, [1.0, 1.0, 1.0, 0.08]);
+    set(st, C::TableBorderLight, [1.0, 1.0, 1.0, 0.05]);
+    set(st, C::TableRowBgAlt, [1.0, 1.0, 1.0, 0.02]);
     set(st, C::NavHighlight, gold);
     set(st, C::PlotHistogram, gold);
     set(st, C::DragDropTarget, gold);
-    set(st, C::TabUnfocusedActive, [0.30, 0.25, 0.16, 1.0]);
 }
 
 impl ImguiRenderLoop for Overlay {
@@ -168,6 +178,8 @@ impl ImguiRenderLoop for Overlay {
         let h = 1080.0f32; // fonts are sized for 1080p and scaled per frame
         let _ui_font = load_font(ctx, &SERIF, 21.0); // first font = imgui default (journal, tracker, minimap)
         self.small = load_font(ctx, &SERIF, (h / 62.0).round());
+        // Clean sans-serif for the mod manager window (the HUD keeps the game's serif).
+        crate::ui::SANS.set([load_font(ctx, &SANS, 17.0), load_font(ctx, &SANS_SEMI, 17.0), load_font(ctx, &SANS_SEMI, 22.0)]);
         theme(ctx);
         self.big = load_font(ctx, &SERIF_BOLD, (h / 34.0).round());
     }

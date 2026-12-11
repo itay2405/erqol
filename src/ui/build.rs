@@ -181,12 +181,10 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     let b = pick.as_deref().and_then(|id| db.build.iter().find(|b| b.id == id));
     match b {
         Some(b) if !st.build.picking => {
-            if ui.small_button("\u{25c0} All builds") {
+            if ui.button("\u{25c0}  Change build") {
                 st.build.picking = true;
                 st.build.spec = SPECS.iter().position(|s| *s == b.spec).unwrap_or(0);
             }
-            ui.same_line();
-            ui.text_disabled(format!("{} meta builds to choose from", db.build.len()));
             let t = targets(b);
             let cur = current(d, b, &t);
             ui.dummy([0.0, 4.0]);
@@ -202,26 +200,17 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
 
 fn picker(ui: &Ui, st: &mut UiState, d: &UiData, cur: Option<&str>) {
     let db = db();
-    ui.text_colored(GOLD, "Pick a build");
-    ui.same_line();
-    ui.text_disabled("(meta builds from the community's lists, by main attribute)");
-    ui.text_wrapped("It plans your character through the game: which attribute to level next, what to pick up and where (with a waypoint), what to upgrade, and which weapons to use until the build's own gear is in your hands.");
-    ui.dummy([0.0, 4.0]);
-    for (k, s) in SPECS.iter().enumerate() {
-        if k > 0 { ui.same_line_with_spacing(0.0, 2.0); }
-        let n = db.build.iter().filter(|b| b.spec == *s).count();
-        let on = st.build.spec == k;
-        let _c = on.then(|| (ui.push_style_color(super::imgui::StyleColor::Button, [0.46, 0.38, 0.23, 1.0]), ui.push_style_color(super::imgui::StyleColor::Text, [1.0, 0.95, 0.85, 1.0])));
-        if ui.button(format!("{s} ({n})##spec{k}")) { st.build.spec = k; }
-    }
+    let labels: Vec<String> = SPECS.iter().map(|s| format!("{s} {}", db.build.iter().filter(|b| b.spec == *s).count())).collect();
+    let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+    if let Some(k) = super::seg(ui, "spec", &lr, st.build.spec) { st.build.spec = k; }
     if cur.is_some() {
-        ui.same_line_with_spacing(0.0, 16.0);
-        if ui.button("Back to my build") { st.build.picking = false; }
+        super::align_right(ui, 150.0);
+        if ui.button_with_size("Back to my build", [150.0, 0.0]) { st.build.picking = false; }
     }
-    ui.dummy([0.0, 6.0]);
+    ui.dummy([0.0, 4.0]);
     ui.child_window("build_cards").build(|| {
         let gap = 10.0;
-        let ch = 112.0;
+        let ch = 104.0;
         let cw = ((ui.content_region_avail()[0] - 2.0 * gap) / 3.0).floor();
         let list: Vec<&Build> = db.build.iter().filter(|b| b.spec == SPECS[st.build.spec.min(4)]).collect();
         for (k, b) in list.iter().enumerate() {
@@ -235,18 +224,22 @@ fn picker(ui: &Ui, st: &mut UiState, d: &UiData, cur: Option<&str>) {
             let hov = ui.is_item_hovered();
             let mine = cur == Some(b.id.as_str());
             let dl = ui.get_window_draw_list();
-            dl.add_rect(p, [p[0] + cw, p[1] + ch], hud::c([40, 34, 24], 0.95)).filled(true).rounding(6.0).build();
-            dl.add_rect(p, [p[0] + cw, p[1] + ch], hud::c(if hov || mine { hud::GOLD } else { hud::RULE }, if hov || mine { 1.0 } else { 0.5 })).rounding(6.0).thickness(if mine { 2.0 } else { 1.2 }).build();
+            dl.add_rect(p, [p[0] + cw, p[1] + ch], hud::c(if hov { [34, 34, 38] } else { [26, 26, 30] }, 1.0)).filled(true).rounding(8.0).build();
+            dl.add_rect(p, [p[0] + cw, p[1] + ch], if mine { hud::c(hud::GOLD, 0.9) } else if hov { hud::c([255, 255, 255], 0.16) } else { hud::c([255, 255, 255], 0.06) }).rounding(8.0).thickness(if mine { 1.5 } else { 1.0 }).build();
             let lh = ui.text_line_height();
             let main = b.items.first().map(|s| s.split('@').next().unwrap_or(s)).unwrap_or("");
             let dlc = b.items.first().and_then(|r| infos().get(r.as_str())).is_some_and(|i| i.stage == 5);
-            hud::text(&dl, [p[0] + 12.0, p[1] + 8.0], hud::GOLD, 1.0, &b.name);
-            if mine { let w = ui.calc_text_size("current")[0]; hud::text(&dl, [p[0] + cw - w - 10.0, p[1] + 8.0], hud::DIM, 1.0, "current"); }
-            hud::text(&dl, [p[0] + 12.0, p[1] + 8.0 + lh], hud::DIM, 1.0, &format!("{main}{}", if dlc { "  \u{b7}  Shadow of the Erdtree" } else { "" }));
-            let lines = hud::wrap_px(ui, &b.style, cw - 24.0);
-            for (j, l) in lines.iter().take(3).enumerate() {
-                let l = if j == 2 && lines.len() > 3 { format!("{}...", l.trim_end()) } else { l.to_string() };
-                hud::text(&dl, [p[0] + 12.0, p[1] + 14.0 + lh * (2 + j) as f32], hud::TEXT, 1.0, &l);
+            let txt = |x: f32, y: f32, c: [u8; 3], t: &str| dl.add_text([p[0] + x, p[1] + y], hud::c(c, 1.0), t);
+            {
+                let _f = super::SANS.get()[1].map(|f| ui.push_font(f));
+                txt(14.0, 10.0, hud::GOLD, &b.name);
+            }
+            if mine { let w = ui.calc_text_size("Current")[0]; txt(cw - w - 14.0, 10.0, [140, 196, 120], "Current"); }
+            txt(14.0, 10.0 + lh, [150, 150, 158], &format!("{main}{}", if dlc { "  \u{b7}  DLC" } else { "" }));
+            let lines = hud::wrap_px(ui, &b.style, cw - 28.0);
+            for (j, l) in lines.iter().take(2).enumerate() {
+                let l = if j == 1 && lines.len() > 2 { format!("{}...", l.trim_end()) } else { l.to_string() };
+                txt(14.0, 18.0 + lh * (2 + j) as f32, [200, 198, 192], &l);
             }
             if hov {
                 ui.tooltip(|| {
@@ -262,8 +255,9 @@ fn picker(ui: &Ui, st: &mut UiState, d: &UiData, cur: Option<&str>) {
 }
 
 fn side(ui: &Ui, d: &UiData, b: &'static Build, t: &[[u32; 8]], cur: usize) {
-    ui.text_colored(GOLD, format!("{}  \u{b7}  {}", b.name, b.spec));
-    ui.text_wrapped(&b.style);
+    { let _f = super::SANS.get()[1].map(|f| ui.push_font(f)); ui.text_colored(GOLD, &b.name); }
+    ui.text_disabled(&b.spec);
+    { let _c = ui.push_style_color(super::imgui::StyleColor::Text, DIM); ui.text_wrapped(&b.style); }
     ui.dummy([0.0, 6.0]);
     let tgt = t[cur];
     let fin = b.fin;
@@ -299,12 +293,8 @@ fn side(ui: &Ui, d: &UiData, b: &'static Build, t: &[[u32; 8]], cur: usize) {
     let lvl: u32 = d.base.iter().sum::<u32>().saturating_sub(79);
     let need: u32 = tgt.iter().zip(d.base.iter()).map(|(t, h)| t.saturating_sub(*h)).sum();
     ui.dummy([0.0, 4.0]);
-    ui.text_disabled(format!("Level {lvl}  \u{b7}  this stage wants {} more point{}", need, if need == 1 { "" } else { "s" }));
-    ui.text_disabled(format!("Final build: level {}", fin.iter().sum::<u32>().saturating_sub(79)));
-    ui.dummy([0.0, 8.0]);
-    let _c = ui.push_style_color(super::imgui::StyleColor::Text, DIM);
-    ui.text_wrapped("Stage targets rise toward the final spread and never sit below what the gear of that stage needs (Strength may count two-handed, x1.5). Vigor first if you keep dying in one or two hits: 40 by mid-game, 60 by the end.");
-    ui.text_wrapped("Wrong stats? Respec with a Larval Tear: Rennala (Raya Lucaria Academy, after her fight) or Tools > Rebirth in this mod.");
+    ui.text_disabled(format!("Level {lvl} of {}  \u{b7}  {} point{} left this stage", fin.iter().sum::<u32>().saturating_sub(79), need, if need == 1 { "" } else { "s" }));
+    super::help(ui, "Stage targets rise toward the final stats and never sit below what that stage's gear needs (Strength can count two-handed, x1.5). Vigor first if you die in one or two hits: 40 by mid-game, 60 by the end. Wrong stats? Tools > Rebirth respecs for free.");
 }
 
 fn path(ui: &Ui, st: &mut UiState, d: &UiData, b: &'static Build, cur: usize) {

@@ -48,7 +48,7 @@ pub struct Config {
     pub stack_multiplier: u32,
     /// Toggle auto-run (keyboard: holds forward until you press it again, W or S).
     pub autorun_key: String,
-    /// Opens Magic Storage (everything you own, sortable, with details and calculators).
+    /// Opens Magic Storage (everything you own, sortable, with details).
     pub storage_key: String,
     /// Journal: quests, bosses, graces, item search, pins, respec/storage/level up.
     pub journal_key: String,

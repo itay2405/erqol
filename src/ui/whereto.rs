@@ -1,7 +1,7 @@
 //! "Where to go": the regions of the Lands Between with the level they're usually played at, how much of
 //! each you've found, and which fit your level now (the most common complaint: lost after Limgrave).
 //! Levels follow the community's usual ranges (Fextralife, Twinfinite, Gamertweak), rounded.
-use super::imgui::Ui;
+use super::imgui::{self, Ui};
 use super::{dist_label, UiState, Waypoint, DIM, DONE, GOLD};
 use crate::world::{Kind, Place, UiData};
 
@@ -35,6 +35,7 @@ const REGIONS: &[(&str, &[&str], u32, u32)] = &[
 ];
 
 const RED: [f32; 4] = [0.95, 0.45, 0.35, 1.0];
+const GREEN: [f32; 4] = [0.6, 0.85, 0.55, 1.0];
 
 #[derive(PartialEq, Clone, Copy)]
 enum Fit { Done, Early, Now, Past }
@@ -62,16 +63,16 @@ fn here(d: &UiData) -> Option<usize> {
 pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     let lvl: u32 = d.base.iter().sum::<u32>().saturating_sub(79);
     let dlc_ready = d.places.iter().any(|p| p.kind == Kind::Boss && p.done && p.id == 12050800);
-    ui.text_colored(GOLD, format!("Level {lvl}"));
-    ui.same_line();
-    ui.text_disabled("Where people usually play at each level. Go = waypoint to the nearest grace you haven't found there.");
+    // Summary: your level, where you are and how well it fits, and the best next areas.
+    super::heading(ui, &format!("Level {lvl}"));
     if let Some(k) = here(d) {
         let (name, _, lo, hi) = REGIONS[k];
         let range = if hi == 0 { format!("{lo}+") } else { format!("{lo}-{hi}") };
-        let (txt, col) = if lvl + 10 < lo { ("you're under-levelled here: enemies will hit very hard. The green regions below suit you better.", RED) }
-            else if hi != 0 && lvl > hi + 15 { ("you out-level this region: it will be easy, the runes small.", DIM) }
-            else { ("a good fit for your level.", [0.6, 0.85, 0.55, 1.0]) };
-        ui.text(format!("You're in {name} (levels {range}):"));
+        let (txt, col) = if lvl + 10 < lo { ("under-levelled: enemies will hit very hard", RED) }
+            else if hi != 0 && lvl > hi + 15 { ("you out-level it", DIM) }
+            else { ("a good fit", GREEN) };
+        ui.same_line_with_spacing(0.0, 16.0);
+        ui.text_disabled(format!("In {name} ({range}):"));
         ui.same_line();
         ui.text_colored(col, txt);
     }
@@ -79,61 +80,60 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
         let g = graces(d, r.1);
         fit(lvl, r.2, r.3, g.iter().filter(|p| p.done).count(), g.len()) == Fit::Now && (r.3 != 0 || dlc_ready)
     }).map(|r| r.0).take(4).collect();
-    if !now.is_empty() { ui.text_wrapped(format!("Good next areas: {}.", now.join(", "))); }
-    ui.dummy([0.0, 6.0]);
-    ui.child_window("where_list").build(|| {
-        let mut last_dlc = false;
-        // Columns sized to their content (the font is proportional).
-        let c1 = REGIONS.iter().map(|r| ui.calc_text_size(r.0)[0]).fold(0.0, f32::max) + 18.0;
-        let c2 = c1 + ui.calc_text_size("125-150")[0] + 16.0;
-        let c3 = c2 + ui.calc_text_size("00/00 graces")[0] + 16.0;
-        let c4 = c3 + ui.calc_text_size("below your level")[0] + 16.0;
-        for (k, (name, regs, lo, hi)) in REGIONS.iter().enumerate() {
-            let dlc = *hi == 0;
-            if dlc && !last_dlc {
-                ui.dummy([0.0, 6.0]);
-                ui.text_colored(GOLD, "Shadow of the Erdtree");
-                ui.same_line();
-                ui.text_disabled(if dlc_ready { "(Scadutree Fragments count for more than levels here)" } else { "(enter from Mohg's arena after beating Mohg and Radahn)" });
-                last_dlc = true;
-            }
-            let _id = ui.push_id_usize(k);
-            let g = graces(d, regs);
-            let found = g.iter().filter(|p| p.done).count();
-            let f = fit(lvl, *lo, *hi, found, g.len());
-            let (tag, col) = match f {
-                Fit::Done => ("all graces found", DONE),
-                Fit::Early => ("too early", RED),
-                Fit::Past => ("below your level", DIM),
-                Fit::Now => ("right for you", [0.6, 0.85, 0.55, 1.0]),
-            };
-            let x = ui.cursor_pos()[0];
-            ui.text_colored(if f == Fit::Now { GOLD } else { [0.85, 0.82, 0.74, 1.0] }, name);
-            ui.same_line_with_pos(x + c1);
-            ui.text_disabled(if dlc { format!("{lo}+") } else { format!("{lo}-{hi}") });
-            ui.same_line_with_pos(x + c2);
-            ui.text_disabled(format!("{found}/{} graces", g.len()));
-            ui.same_line_with_pos(x + c3);
-            ui.text_colored(col, tag);
-            // Waypoint: the nearest grace you haven't found yet (or the nearest one when all are found).
-            let me = d.player;
-            let pick = g.iter().filter(|p| p.pos.is_some()).min_by(|a, b| {
-                let key = |p: &&&Place| (p.done as u8, me.zip(p.pos).filter(|(m, q)| m.world == q.world).map_or(f32::MAX, |(m, q)| m.dist2d(&q)));
-                let (ka, kb) = (key(a), key(b));
-                ka.0.cmp(&kb.0).then(ka.1.total_cmp(&kb.1))
-            });
-            if let Some(p) = pick {
-                let pos = p.pos.unwrap();
-                ui.same_line_with_pos(x + c4);
-                let dist = me.filter(|m| m.world == pos.world).map(|m| format!(" {}", dist_label(m.dist2d(&pos)))).unwrap_or_default();
-                if ui.small_button(format!("Go{dist}")) { st.waypoint = Some(Waypoint { label: format!("{name}: {}", p.name), pos }); }
-                if ui.is_item_hovered() { ui.tooltip_text(format!("Waypoint to {}{}", p.name, if p.done { "" } else { " (not found yet)" })); }
-            }
+    if !now.is_empty() { ui.text_disabled("Next:"); ui.same_line(); ui.text_colored(GREEN, now.join("  \u{b7}  ")); }
+    ui.dummy([0.0, 4.0]);
+    let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP | imgui::TableFlags::PAD_OUTER_X;
+    let Some(_t) = ui.begin_table_with_flags("where", 5, flags) else { return };
+    ui.table_setup_scroll_freeze(0, 1);
+    for (c, wt) in [("Region", 0.34), ("Levels", 0.12), ("Graces", 0.12), ("", 0.2), ("", 0.22)] {
+        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: wt, ..imgui::TableColumnSetup::new(c) });
+    }
+    ui.table_headers_row();
+    let mut last_dlc = false;
+    for (k, (name, regs, lo, hi)) in REGIONS.iter().enumerate() {
+        let dlc = *hi == 0;
+        if dlc && !last_dlc {
+            ui.table_next_row();
+            ui.table_next_column();
+            ui.dummy([0.0, 4.0]);
+            ui.text_disabled("SHADOW OF THE ERDTREE");
+            super::help(ui, if dlc_ready { "Scadutree Fragments count for more than levels here." } else { "Enter from Mohg's arena after beating Mohg and Radahn." });
+            last_dlc = true;
         }
-        ui.dummy([0.0, 8.0]);
-        let _c = ui.push_style_color(super::imgui::StyleColor::Text, DIM);
-        ui.text_wrapped("Stuck on a boss? It's fine to leave and come back stronger: explore a green region, collect Golden Seeds and Sacred Tears (Collectibles), upgrade your weapon, and summon spirit ashes. Margit and the Tree Sentinel are early walls that most players return to later.");
-    });
+        let _id = ui.push_id_usize(k);
+        let g = graces(d, regs);
+        let found = g.iter().filter(|p| p.done).count();
+        let f = fit(lvl, *lo, *hi, found, g.len());
+        let (tag, col) = match f {
+            Fit::Done => ("explored", DONE),
+            Fit::Early => ("too early", RED),
+            Fit::Past => ("below your level", DIM),
+            Fit::Now => ("right for you", GREEN),
+        };
+        ui.table_next_row();
+        ui.table_next_column();
+        ui.text_colored(if f == Fit::Now { GOLD } else { super::TEXT }, name);
+        ui.table_next_column();
+        ui.text_disabled(if dlc { format!("{lo}+") } else { format!("{lo}-{hi}") });
+        ui.table_next_column();
+        ui.text_disabled(format!("{found}/{}", g.len()));
+        ui.table_next_column();
+        ui.text_colored(col, tag);
+        ui.table_next_column();
+        // Waypoint: the nearest grace you haven't found yet (or the nearest one when all are found).
+        let me = d.player;
+        let pick = g.iter().filter(|p| p.pos.is_some()).min_by(|a, b| {
+            let key = |p: &&&Place| (p.done as u8, me.zip(p.pos).filter(|(m, q)| m.world == q.world).map_or(f32::MAX, |(m, q)| m.dist2d(&q)));
+            let (ka, kb) = (key(a), key(b));
+            ka.0.cmp(&kb.0).then(ka.1.total_cmp(&kb.1))
+        });
+        if let Some(p) = pick {
+            let pos = p.pos.unwrap();
+            let dist = me.filter(|m| m.world == pos.world).map(|m| format!("  {}", dist_label(m.dist2d(&pos)))).unwrap_or_default();
+            if ui.small_button(format!("Go{dist}")) { st.waypoint = Some(Waypoint { label: format!("{name}: {}", p.name), pos }); }
+            if ui.is_item_hovered() { ui.tooltip_text(format!("Waypoint to {}{}", p.name, if p.done { "" } else { " (not found yet)" })); }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -81,12 +81,11 @@ fn card(ui: &Ui, d: &UiData, g: &mut GearState, s: Slot, tag: &str, w: f32) {
     let hov = ui.is_item_hovered();
     let dl = ui.get_window_draw_list();
     let b = [p[0] + size[0], p[1] + size[1]];
-    dl.add_rect(p, b, hud::c(if now.is_some() { [44, 38, 28] } else { [28, 26, 23] }, 0.95)).filled(true).rounding(4.0).build();
-    dl.add_rect(p, b, hud::c(if hov { hud::GOLD } else { [90, 78, 58] }, if hov { 0.95 } else { 0.6 })).rounding(4.0).build();
-    if now.is_some() { dl.add_rect(p, [p[0] + 3.0, b[1]], hud::c(hud::GOLD, 0.8)).filled(true).rounding(2.0).build(); }
-    hud::text(&dl, [p[0] + 10.0, p[1] + 6.0], hud::DIM, 0.9, tag);
+    dl.add_rect(p, b, hud::c(if hov { [36, 36, 40] } else if now.is_some() { [28, 28, 32] } else { [20, 20, 23] }, 1.0)).filled(true).rounding(6.0).build();
+    dl.add_rect(p, b, if hov { hud::c(hud::GOLD, 0.7) } else { hud::c([255, 255, 255], 0.06) }).rounding(6.0).build();
+    dl.add_text([p[0] + 10.0, p[1] + 6.0], hud::c([140, 140, 148], 1.0), tag);
     let name = now.map_or("Empty".to_string(), |i| { let mut n = i.name.to_string(); while n.len() > 1 && ui.calc_text_size(&n)[0] > w - 20.0 { n.pop(); } if n.len() < i.name.len() { n.pop(); n += "..."; } n });
-    hud::text(&dl, [p[0] + 10.0, p[1] + 6.0 + lh], if now.is_some() { hud::TEXT } else { [110, 104, 94] }, 1.0, &name);
+    dl.add_text([p[0] + 10.0, p[1] + 6.0 + lh], hud::c(if now.is_some() { [232, 230, 226] } else { [100, 100, 106] }, 1.0), &name);
     if hov {
         ui.tooltip(|| {
             ui.text_colored(GOLD, equip::label(s));
@@ -94,7 +93,6 @@ fn card(ui: &Ui, d: &UiData, g: &mut GearState, s: Slot, tag: &str, w: f32) {
                 Some((i, x)) => { ui.text(&*i.name); ui.text_colored(DIM, format!("{}  \u{b7}  weight {:.1}", x.kind, x.weight)); }
                 None => { ui.text_disabled("Empty"); }
             }
-            ui.text_disabled("Click to choose what goes here");
         });
     }
 }
@@ -199,7 +197,7 @@ pub fn equipment(ui: &Ui, st: &mut UiState, d: &UiData) {
 pub fn loadouts(ui: &Ui, st: &mut UiState, d: &UiData) {
     let g = &mut st.storage.gear;
     let all = g.loadouts.get_or_insert_with(load_all);
-    ui.text_disabled("Save what you're wearing now and put it all back on later with one click (weapons, armor, talismans, ammo, quick items, pouch).");
+    ui.text_disabled("Save what you're wearing, put it all back on with one click.");
     ui.set_next_item_width(320.0);
     ui.input_text("##ln", &mut g.new_name).hint("Name, e.g. Boss bleed build").build();
     ui.same_line();
@@ -257,7 +255,7 @@ pub fn loadouts(ui: &Ui, st: &mut UiState, d: &UiData) {
 
 pub fn optimizer(ui: &Ui, st: &mut UiState, d: &UiData) {
     let g = &mut st.storage.gear;
-    ui.text_disabled("Finds the best helm, chest, gauntlets and legs you carry for what you care about, within the roll you want. Your weapons and talismans stay as they are.");
+    ui.text_disabled("The best armor you carry for what you care about, within the roll you want.");
     ui.set_next_item_width(240.0);
     if let Some(_c) = ui.begin_combo("Maximize", items::GOALS[g.goal]) {
         for (k, n) in items::GOALS.iter().enumerate() {
@@ -274,7 +272,8 @@ pub fn optimizer(ui: &Ui, st: &mut UiState, d: &UiData) {
     let other = super::storage::equip_load(d) - worn_armor;
     let ratio = [0.3, 0.7, 1.0][((g.roll_k + 1) % 3) as usize];
     let budget = d.max_load * ratio - other;
-    ui.text_colored(DIM, format!("Room for armor: {:.1} (max load {:.1} x {:.0}%, minus {:.1} of weapons and talismans)", budget.max(0.0), d.max_load, ratio * 100.0, other));
+    ui.text_colored(DIM, format!("Room for armor: {:.1}", budget.max(0.0)));
+    super::help(ui, &format!("Max load {:.1} x {:.0}%, minus {:.1} for weapons and talismans. Weapons and talismans stay as they are.", d.max_load, ratio * 100.0, other));
     let cats = [Cat::Head, Cat::Chest, Cat::Arms, Cat::Legs];
     let pieces: [Vec<items::Piece>; 4] = cats.map(|c| d.items.iter().filter(|i| !i.storage)
         .filter_map(|i| i.info.as_ref().filter(|x| x.cat == c).and_then(|x| x.armor.as_ref().map(|a| items::Piece { handle: i.handle, weight: x.weight, absorb: a.absorb, poise: a.poise })))

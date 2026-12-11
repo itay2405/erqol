@@ -55,6 +55,18 @@ pub struct InvItem {
     /// Equipment slot it's in, if equipped.
     pub equipped: Option<&'static str>,
     pub info: Option<std::sync::Arc<crate::items::Info>>,
+    /// Ash of War fitted to this weapon copy (when it isn't the weapon's own skill).
+    pub ash: Option<std::sync::Arc<str>>,
+}
+
+/// Gem (Ash of War) id fitted to a weapon copy, read from the game's item instances.
+fn gem_id(handle: &eldenring::cs::GaitemHandle) -> Option<u32> {
+    use fromsoftware_shared::Superclass;
+    let g = unsafe { eldenring::cs::CSGaitemImp::instance() }.ok()?;
+    let wep = g.gaitem_ins_by_handle(handle)?.as_subclass::<eldenring::cs::CSWepGaitemIns>()?;
+    let gem = wep.gem_slot_table.gem_slots[0].gaitem_handle;
+    if !gem.is_indexed() || gem.index() as usize >= g.gaitems.len() { return None; }
+    g.gaitem_ins_by_handle(&gem)?.item_id.param_id()
 }
 
 #[derive(Clone, Default)]
@@ -307,7 +319,8 @@ fn refresh_inner() {
     for (id, _) in &equipped { sum = (sum ^ *id as u64).wrapping_mul(0x100_0000_01b3); }
     for (items, tag) in [(Some(inv), 1u64), (storage, 2)] {
         for e in items.into_iter().flat_map(|i| i.items()) {
-            sum = (sum ^ (e.item_id.into_inner() as u64) << 32 ^ e.quantity as u64 ^ tag).wrapping_mul(0x100_0000_01b3);
+            let gem = if e.item_id.category() == eldenring::cs::ItemCategory::Weapon { gem_id(&e.gaitem_handle).unwrap_or(0) as u64 } else { 0 };
+            sum = (sum ^ (e.item_id.into_inner() as u64) << 32 ^ e.quantity as u64 ^ tag ^ gem << 8).wrapping_mul(0x100_0000_01b3);
         }
     }
     static INV: Mutex<Option<(u64, Vec<InvItem>, HashSet<std::sync::Arc<str>>)>> = Mutex::new(None);
@@ -332,7 +345,11 @@ fn refresh_inner() {
             // Tutorials ("About ...") and the invisible Unarmed / bare-body items aren't shown in the game's inventory either.
             if info.as_ref().is_some_and(|i| i.hidden) || matches!(raw, 110000 | 0x1000_2710 | 0x1000_2774 | 0x1000_27d8 | 0x1000_283c) { continue; }
             let slot = if in_storage { None } else { equipped.iter().find(|(h, _)| *h == handle).map(|(_, s)| *s) };
-            ui.items.push(InvItem { name, qty: e.quantity, cat: cat_name(e.item_id.category()), storage: in_storage, raw, sort_id: e.sort_id, handle, equipped: slot, info });
+            let ash = if e.item_id.category() == eldenring::cs::ItemCategory::Weapon {
+                gem_id(&e.gaitem_handle).and_then(|id| fmg::item_name(eldenring::cs::ItemCategory::Gem, id))
+                    .map(|n| n.trim_start_matches("Ash of War: ").into())
+            } else { None };
+            ui.items.push(InvItem { name, qty: e.quantity, cat: cat_name(e.item_id.category()), storage: in_storage, raw, sort_id: e.sort_id, handle, equipped: slot, info, ash });
         }
     }
     ui.items.sort_by(|a, b| a.name.cmp(&b.name));

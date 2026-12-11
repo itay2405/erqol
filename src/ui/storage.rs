@@ -1,9 +1,9 @@
 //! Magic Storage: everything you carry and everything in the storage chest in one place, with
-//! search, category and location filters, sorting, full details read from the game's params, an
-//! attack-rating calculator (upgrade level, stats, one or two hands) and an equip-load calculator.
+//! search, category and location filters, sorting and full details read from the game's params.
+//! Copies of the same item are one row unless they differ (upgrade level, infusion, Ash of War).
 use super::imgui::{TableFlags, Ui};
 
-use super::{hud, matches, UiState, DIM, GOLD};
+use super::{heading, hud, matches, seg, UiState, DIM, GOLD};
 use crate::{equip::{self, Slot}, items::{self, Cat}, world::{InvItem, UiData}};
 use super::imgui;
 
@@ -14,11 +14,8 @@ pub struct StorageState {
     cat: Option<Cat>,
     sort: u8,
     equipped_only: bool,
-    sel: Option<(u32, bool)>,
-    /// Calculator inputs (None = follow the selected item / your stats).
-    calc_level: Option<usize>,
-    calc_stats: Option<[i32; 5]>,
-    two_handed: bool,
+    /// Selected row: raw id and Ash of War.
+    sel: Option<(u32, Option<std::sync::Arc<str>>)>,
     /// 0 items, 1 equipment, 2 loadouts, 3 armor optimizer.
     view: u8,
     pub gear: super::gear::GearState,
@@ -39,29 +36,46 @@ fn cat_of(it: &InvItem) -> Option<Cat> { it.info.as_ref().map(|i| i.cat) }
 /// Equip load from what's equipped (weapons, armor, talismans, ammo).
 pub fn equip_load(d: &UiData) -> f32 {
     d.items.iter().filter(|i| i.equipped.is_some_and(|s| !s.starts_with("Quick") && !s.starts_with("Pouch")))
-        .filter_map(|i| i.info.as_ref()).filter(|i| i.cat != Cat::Ammo).map(|i| i.weight).sum()
+        .filter_map(|i| i.info.as_ref()).filter(|i| i.cat != Cat::Ammo).map(|i| i.weight).sum::<f32>() + 0.0 // +0: an empty f32 sum is -0.0
 }
 fn roll(load: f32, max: f32) -> (&'static str, [u8; 3]) {
     let r = if max > 0.0 { load / max } else { 0.0 };
     if r <= 0.3 { ("Light roll", [130, 186, 116]) } else if r <= 0.7 { ("Medium roll", hud::GOLD) } else if r <= 1.0 { ("Heavy roll", hud::EMBER) } else { ("Overloaded", [230, 90, 70]) }
 }
 
-pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
-    // View switcher (segmented) and the storage chest, on one line.
-    for (k, n) in ["Items", "Equipment", "Loadouts", "Armor optimizer"].iter().enumerate() {
-        if k > 0 { ui.same_line_with_spacing(0.0, 2.0); }
-        let on = st.storage.view == k as u8;
-        let _c = on.then(|| (ui.push_style_color(imgui::StyleColor::Button, [0.46, 0.38, 0.23, 1.0]), ui.push_style_color(imgui::StyleColor::Text, [1.0, 0.95, 0.85, 1.0])));
-        if ui.button_with_size(n, [140.0, 0.0]) { st.storage.view = k as u8; }
+/// One row of the list: every copy of an item that looks the same (same id, so same upgrade and
+/// infusion, and the same Ash of War).
+pub struct Group<'a> { pub rep: &'a InvItem, pub copies: Vec<&'a InvItem>, pub carried: u32, pub chest: u32 }
+
+fn key(i: &InvItem) -> (u32, Option<std::sync::Arc<str>>) { (i.raw, i.ash.clone()) }
+
+/// Combine copies; the representative is the equipped copy, else a carried one, else the chest's.
+pub fn groups<'a>(items: &[&'a InvItem]) -> Vec<Group<'a>> {
+    let mut out: Vec<Group> = vec![];
+    let mut at: std::collections::HashMap<(u32, Option<std::sync::Arc<str>>), usize> = Default::default();
+    for &it in items {
+        let k = key(it);
+        let g = match at.get(&k) {
+            Some(&n) => &mut out[n],
+            None => { at.insert(k, out.len()); out.push(Group { rep: it, copies: vec![], carried: 0, chest: 0 }); out.last_mut().unwrap() }
+        };
+        g.copies.push(it);
+        if it.storage { g.chest += it.qty } else { g.carried += it.qty }
+        let rank = |x: &InvItem| (x.equipped.is_some(), !x.storage);
+        if rank(it) > rank(g.rep) { g.rep = it; }
     }
-    ui.same_line();
-    let bw = 190.0;
-    ui.set_cursor_pos([ui.window_content_region_max()[0] - bw, ui.cursor_pos()[1]]);
+    out
+}
+
+pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
+    if let Some(k) = seg(ui, "msview", &["Items", "Equipment", "Loadouts", "Armor optimizer"], st.storage.view as usize) { st.storage.view = k as u8; }
+    let bw = 160.0;
+    super::align_right(ui, bw);
     if ui.button_with_size("Open storage chest", [bw, 0.0]) {
         crate::menu::request(crate::menu::Action::Storage);
         crate::hotkeys::set_journal(false);
     }
-    if ui.is_item_hovered() { ui.tooltip_text("The game's own storage chest, from anywhere: move items between your inventory and the chest."); }
+    if ui.is_item_hovered() { ui.tooltip_text("The game's own chest, from anywhere: move items between your inventory and the chest."); }
     ui.dummy([0.0, 2.0]);
     match st.storage.view {
         1 => super::gear::equipment(ui, st, d),
@@ -72,15 +86,10 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
 }
 
 fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {
-    // Filters.
-    for (i, n) in ["Everywhere", "Carried", "Storage chest"].iter().enumerate() {
-        if i > 0 { ui.same_line(); }
-        if ui.radio_button_bool(n, st.storage.place == i as u8) { st.storage.place = i as u8; }
-    }
-    ui.same_line();
-    ui.checkbox("Equipped only", &mut st.storage.equipped_only);
-    ui.same_line();
-    ui.set_next_item_width(200.0);
+    // Filters, one compact row.
+    if let Some(i) = seg(ui, "place", &["All", "Carried", "Chest"], st.storage.place as usize) { st.storage.place = i as u8; }
+    ui.same_line_with_spacing(0.0, 16.0);
+    ui.set_next_item_width(190.0);
     let cat_label = st.storage.cat.map_or("All categories", |c| c.label());
     if let Some(_c) = ui.begin_combo("##cat", cat_label) {
         if ui.selectable_config("All categories").selected(st.storage.cat.is_none()).build() { st.storage.cat = None; }
@@ -91,102 +100,114 @@ fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {
         }
     }
     ui.same_line();
-    ui.set_next_item_width(200.0);
+    ui.set_next_item_width(210.0);
     if let Some(_c) = ui.begin_combo("##sort", format!("Sort: {}", SORTS[st.storage.sort as usize])) {
         for (i, n) in SORTS.iter().enumerate() {
             if ui.selectable_config(n).selected(st.storage.sort == i as u8).build() { st.storage.sort = i as u8; }
         }
     }
+    ui.same_line();
+    ui.checkbox("Equipped", &mut st.storage.equipped_only);
 
     let q = st.query.trim().to_string();
     let ss = &st.storage;
-    let mut list: Vec<&InvItem> = d.items.iter()
+    let items: Vec<&InvItem> = d.items.iter()
         .filter(|i| match ss.place { 1 => !i.storage, 2 => i.storage, _ => true })
         .filter(|i| ss.cat.is_none_or(|c| cat_of(i) == Some(c)))
         .filter(|i| !ss.equipped_only || i.equipped.is_some())
-        .filter(|i| q.is_empty() || matches(&q, &[&i.name, i.info.as_ref().map_or("", |x| x.kind), i.info.as_ref().map_or("", |x| x.infusion), i.equipped.unwrap_or("")]))
+        .filter(|i| q.is_empty() || matches(&q, &[&i.name, i.info.as_ref().map_or("", |x| x.kind), i.info.as_ref().map_or("", |x| x.infusion), i.equipped.unwrap_or(""), i.ash.as_deref().unwrap_or("")]))
         .collect();
+    let mut list = groups(&items);
     let stats = d.stats;
+    let qty = |g: &Group| g.carried + g.chest;
     match ss.sort {
-        1 => list.sort_by(|a, b| b.sort_id.cmp(&a.sort_id)),
-        2 => list.sort_by(|a, b| cat_of(a).cmp(&cat_of(b)).then(a.name.cmp(&b.name))),
-        3 => list.sort_by(|a, b| b.info.as_ref().map_or(0.0, |i| i.weight).total_cmp(&a.info.as_ref().map_or(0.0, |i| i.weight))),
-        4 => list.sort_by(|a, b| ar_total(b, stats).total_cmp(&ar_total(a, stats))),
-        5 => list.sort_by(|a, b| absorb_avg(b).total_cmp(&absorb_avg(a))),
-        6 => list.sort_by(|a, b| b.qty.cmp(&a.qty)),
-        _ => list.sort_by(|a, b| a.name.cmp(&b.name)),
+        1 => list.sort_by(|a, b| b.rep.sort_id.cmp(&a.rep.sort_id)),
+        2 => list.sort_by(|a, b| cat_of(a.rep).cmp(&cat_of(b.rep)).then(a.rep.name.cmp(&b.rep.name))),
+        3 => list.sort_by(|a, b| b.rep.info.as_ref().map_or(0.0, |i| i.weight).total_cmp(&a.rep.info.as_ref().map_or(0.0, |i| i.weight))),
+        4 => list.sort_by(|a, b| ar_total(b.rep, stats).total_cmp(&ar_total(a.rep, stats))),
+        5 => list.sort_by(|a, b| absorb_avg(b.rep).total_cmp(&absorb_avg(a.rep))),
+        6 => list.sort_by_key(|g| std::cmp::Reverse(qty(g))),
+        _ => list.sort_by(|a, b| a.rep.name.cmp(&b.rep.name)),
     }
 
-    let h = ui.content_region_avail()[1] - ui.text_line_height_with_spacing() - 6.0;
+    let h = ui.content_region_avail()[1] - ui.text_line_height_with_spacing() - 4.0;
     let w = ui.content_region_avail()[0];
-    ui.child_window("ms_list").size([w * 0.52, h]).build(|| {
-        let flags = TableFlags::ROW_BG | TableFlags::BORDERS_INNER_H | TableFlags::SCROLL_Y | TableFlags::RESIZABLE | TableFlags::SIZING_STRETCH_PROP;
-        if let Some(_t) = ui.begin_table_with_flags("ms_table", 5, flags) {
+    ui.child_window("ms_list").size([w * 0.5, h]).build(|| {
+        let flags = TableFlags::ROW_BG | TableFlags::SCROLL_Y | TableFlags::RESIZABLE | TableFlags::SIZING_STRETCH_PROP | TableFlags::PAD_OUTER_X;
+        if let Some(_t) = ui.begin_table_with_flags("ms_table", 4, flags) {
             ui.table_setup_scroll_freeze(0, 1);
-            for c in ["Item", "Type", "Qty", "Weight", "Key stat"] { ui.table_setup_column(c); }
+            for (c, wt) in [("Item", 0.56), ("Type", 0.24), ("Qty", 0.08), ("Key stat", 0.12)] {
+                ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: wt, ..imgui::TableColumnSetup::new(c) });
+            }
             ui.table_headers_row();
-            for it in &list {
+            for g in &list {
+                let it = g.rep;
                 ui.table_next_row();
                 ui.table_next_column();
                 let info = it.info.as_deref();
                 let lvl = info.filter(|i| i.level > 0).map(|i| format!(" +{}", i.level)).unwrap_or_default();
                 let inf = info.map(|i| i.infusion).filter(|s| !s.is_empty()).map(|s| format!("{s} ")).unwrap_or_default();
-                let mark = if it.equipped.is_some() { "\u{25c6} " } else if it.storage { "\u{25a1} " } else { "" };
-                let sel = st.storage.sel == Some((it.raw, it.storage));
-                if ui.selectable_config(format!("{mark}{inf}{}{lvl}##{}{}", it.name, it.raw, it.storage)).selected(sel).span_all_columns(true).build() {
-                    st.storage.sel = Some((it.raw, it.storage));
-                    st.storage.calc_level = None;
+                let mark = if g.copies.iter().any(|c| c.equipped.is_some()) { "\u{25c6} " } else if g.carried == 0 { "\u{25a1} " } else { "" };
+                let sel = st.storage.sel.as_ref() == Some(&key(it));
+                if ui.selectable_config(format!("{mark}{inf}{}{lvl}##{}{:?}", it.name, it.raw, it.ash)).selected(sel).span_all_columns(true).build() {
+                    st.storage.sel = Some(key(it));
                 }
+                if let Some(a) = &it.ash { if ui.is_item_hovered() { ui.tooltip_text(format!("Ash of War: {a}")); } }
                 ui.table_next_column();
                 ui.text_colored(DIM, info.map_or(it.cat, |i| i.kind));
                 ui.table_next_column();
-                ui.text(format!("{}", it.qty));
-                ui.table_next_column();
-                ui.text_colored(DIM, info.filter(|i| i.weight > 0.0 && i.cat != Cat::Ammo).map(|i| format!("{:.1}", i.weight)).unwrap_or_default());
+                ui.text(qty(g).to_string());
+                if g.carried > 0 && g.chest > 0 && ui.is_item_hovered() { ui.tooltip_text(format!("{} carried, {} in the chest", g.carried, g.chest)); }
                 ui.table_next_column();
                 let key = match info {
                     Some(i) if i.weapon.is_some() => format!("{:.0} AR", ar_total(it, stats)),
-                    Some(i) if i.armor.is_some() => format!("{:.1}% avg", absorb_avg(it)),
+                    Some(i) if i.armor.is_some() => format!("{:.1}%", absorb_avg(it)),
                     Some(i) => i.spell.as_ref().map(|s| format!("{} FP", s.fp)).unwrap_or_default(),
                     None => String::new(),
                 };
                 ui.text_colored(rgba(hud::GOLD), key);
             }
         }
-        if list.is_empty() { ui.text_disabled("Nothing matches. Clear the search or pick another category."); }
+        if list.is_empty() { ui.text_disabled("Nothing matches."); }
     });
-    ui.same_line();
+    ui.same_line_with_spacing(0.0, 16.0);
     ui.child_window("ms_detail").size([0.0, h]).build(|| {
-        let it = st.storage.sel.and_then(|(raw, s)| d.items.iter().find(|i| i.raw == raw && i.storage == s)).or(list.first().copied());
-        match it { Some(it) => detail(ui, st, d, it), None => { ui.text_disabled("Select an item to see everything about it."); } }
+        let g = st.storage.sel.as_ref().and_then(|k| list.iter().find(|g| &key(g.rep) == k)).or(list.first());
+        match g { Some(g) => detail(ui, d, g), None => { ui.text_disabled("Select an item."); } }
     });
     let carried = d.items.iter().filter(|i| !i.storage).count();
     let load = equip_load(d);
     let (rl, rc) = roll(load, d.max_load);
-    ui.text_colored(DIM, format!("{} carried \u{b7} {} in the chest \u{b7} Equip load", carried, d.items.len() - carried));
+    ui.text_colored(DIM, format!("{} carried \u{b7} {} in the chest \u{b7} equip load", carried, d.items.len() - carried));
     ui.same_line();
-    ui.text_colored(rgba(rc), format!("{load:.1} / {:.1}  ({rl})", d.max_load));
+    ui.text_colored(rgba(rc), format!("{load:.1} / {:.1} {rl}", d.max_load));
     ui.same_line();
-    ui.text_disabled("   \u{25c6} equipped   \u{25a1} in the storage chest");
+    ui.text_disabled("   \u{25c6} equipped  \u{25a1} chest only");
 }
 
-fn detail(ui: &Ui, st: &mut UiState, d: &UiData, it: &InvItem) {
+fn detail(ui: &Ui, d: &UiData, g: &Group) {
+    let it = g.rep;
     let Some(info) = it.info.as_deref() else {
-        ui.text_colored(GOLD, &*it.name);
+        heading(ui, &it.name);
         ui.text_disabled("No details for this item.");
         return;
     };
     let title = format!("{}{}{}", if info.infusion.is_empty() { String::new() } else { format!("{} ", info.infusion) }, it.name, if info.level > 0 { format!(" +{}", info.level) } else { String::new() });
-    ui.text_colored(GOLD, title);
+    { let _f = super::SANS.get()[2].map(|f| ui.push_font(f)); ui.text_colored(GOLD, title); }
     let mut sub = vec![info.kind.to_string()];
-    if let Some(s) = it.equipped { sub.push(format!("Equipped: {s}")); }
-    sub.push(if it.storage { "In the storage chest".into() } else { "Carried".into() });
-    if it.qty > 1 { sub.push(format!("x{}", it.qty)); }
+    if let Some(a) = &it.ash { sub.push(format!("Ash of War: {a}")); }
+    let eq: Vec<&str> = g.copies.iter().filter_map(|c| c.equipped).collect();
+    if !eq.is_empty() { sub.push(format!("Equipped: {}", eq.join(", "))); }
+    match (g.carried, g.chest) {
+        (c, 0) => sub.push(if c > 1 { format!("{c} carried") } else { "Carried".into() }),
+        (0, s) => sub.push(if s > 1 { format!("{s} in the chest") } else { "In the chest".into() }),
+        (c, s) => sub.push(format!("{c} carried, {s} in the chest")),
+    }
     ui.text_colored(DIM, sub.join("  \u{b7}  "));
-    ui.separator();
-    equip_panel(ui, d, it, info);
+    ui.dummy([0.0, 4.0]);
+    equip_panel(ui, d, g, info);
 
-    if let Some(w) = &info.weapon { weapon(ui, st, d, it, w); }
+    if let Some(w) = &info.weapon { weapon(ui, d, it, w); }
     if let Some(a) = &info.armor { armor(ui, d, it, info, a); }
     if let Some(s) = &info.spell {
         let stat = [d.stats[2], d.stats[3], d.stats[4]];
@@ -196,41 +217,47 @@ fn detail(ui: &Ui, st: &mut UiState, d: &UiData, it: &InvItem) {
             let ok = stat[k] >= s.req[k] as u32;
             ui.text_colored(if ok { [0.7, 0.8, 0.65, 1.0] } else { [0.95, 0.45, 0.35, 1.0] }, format!("Needs {n} {} (you have {})", s.req[k], stat[k]));
         }
-        ui.separator();
+        ui.dummy([0.0, 4.0]);
     }
     let mut facts = vec![];
     if info.weight > 0.0 { facts.push(format!("Weight {:.1}", info.weight)); }
-    if info.max_held > 0 { facts.push(format!("Hold up to {}", info.max_held)); }
-    if info.max_stored > 0 { facts.push(format!("Store up to {}", info.max_stored)); }
-    if info.sell > 0 { facts.push(format!("Sells for {} runes", info.sell)); }
-    if !facts.is_empty() { ui.text_colored(DIM, facts.join("   ")); }
+    if info.max_held > 0 { facts.push(format!("Hold {}", info.max_held)); }
+    if info.max_stored > 0 { facts.push(format!("Store {}", info.max_stored)); }
+    if info.sell > 0 { facts.push(format!("Sells for {}", info.sell)); }
+    if !facts.is_empty() { ui.text_colored(DIM, facts.join("  \u{b7}  ")); }
     if !info.desc.is_empty() {
-        ui.spacing();
+        ui.dummy([0.0, 4.0]);
+        let _c = ui.push_style_color(imgui::StyleColor::Text, [0.75, 0.74, 0.72, 1.0]);
         ui.text_wrapped(&info.desc);
     }
 }
 
 /// One row of slot buttons; each shows what's in it now and equips this item there.
-fn slot_row(ui: &Ui, d: &UiData, it: &InvItem, title: &str, slots: &[Slot], short: &str) {
+fn slot_row(ui: &Ui, d: &UiData, g: &Group, title: &str, slots: &[Slot], short: &str) {
     ui.text_colored(DIM, title);
-    let w = ((ui.content_region_avail()[0] - 8.0 * (slots.len().min(5) as f32 - 1.0)) / slots.len().min(5) as f32).max(60.0);
+    let n = slots.len().min(5) as f32;
+    let w = ((ui.content_region_avail()[0] - 6.0 * (n - 1.0)) / n).max(60.0);
+    // A spare carried copy goes in first, so duplicates can fill both hands.
+    let spare = g.copies.iter().find(|c| !c.storage && c.equipped.is_none()).or(g.copies.iter().find(|c| !c.storage)).copied();
     for (i, s) in slots.iter().enumerate() {
-        if i % 5 != 0 { ui.same_line_with_spacing(0.0, 8.0); }
+        if i % 5 != 0 { ui.same_line_with_spacing(0.0, 6.0); }
         let label = equip::label(*s);
         let now = d.items.iter().find(|x| x.equipped == Some(label) && !x.storage);
-        let here = now.is_some_and(|x| x.handle == it.handle);
+        let here = now.is_some_and(|x| g.copies.iter().any(|c| c.handle == x.handle));
         let name = now.map_or("empty".to_string(), |x| { let n: String = x.name.chars().take(16).collect(); if x.name.chars().count() > 16 { format!("{n}...") } else { n } });
-        let _c = here.then(|| ui.push_style_color(imgui::StyleColor::Button, [0.45, 0.36, 0.16, 1.0]));
-        if ui.button_with_size(format!("{short} {}\n{name}##{label}", i + 1), [w, ui.text_line_height() * 2.0 + 14.0]) && !here {
-            // Moving it: empty its old slot first so the same copy is never in two slots.
-            if let Some(old) = it.equipped.and_then(equip::slot_of) { equip::request(old, None); }
-            equip::request(*s, Some(it.handle));
+        let _c = here.then(|| (ui.push_style_color(imgui::StyleColor::Button, [0.86, 0.72, 0.45, 0.25]), ui.push_style_color(imgui::StyleColor::Text, GOLD)));
+        if ui.button_with_size(format!("{short} {}\n{name}##{label}", i + 1), [w, ui.text_line_height() * 2.0 + 12.0]) && !here {
+            if let Some(it) = spare {
+                // Moving it: empty its old slot first so the same copy is never in two slots.
+                if let Some(old) = it.equipped.and_then(equip::slot_of) { equip::request(old, None); }
+                equip::request(*s, Some(it.handle));
+            }
         }
-        if ui.is_item_hovered() { ui.tooltip_text(if here { format!("Already in {label}") } else { format!("Put it in {label}{}", now.map_or(String::new(), |x| format!(" (replaces {})", x.name))) }); }
+        if ui.is_item_hovered() { ui.tooltip_text(if here { format!("In {label}") } else { format!("Put it in {label}{}", now.map_or(String::new(), |x| format!(" (replaces {})", x.name))) }); }
     }
 }
 
-fn equip_panel(ui: &Ui, d: &UiData, it: &InvItem, info: &items::Info) {
+fn equip_panel(ui: &Ui, d: &UiData, g: &Group, info: &items::Info) {
     if let Some((msg, ok, _)) = equip::LAST.lock().unwrap().clone().filter(|m| m.2.elapsed().as_secs() < 4) {
         ui.text_colored(if ok { [0.6, 0.85, 0.55, 1.0] } else { [0.95, 0.5, 0.4, 1.0] }, msg);
     }
@@ -249,125 +276,83 @@ fn equip_panel(ui: &Ui, d: &UiData, it: &InvItem, info: &items::Info) {
         _ if info.quick => vec![("Quick items", goods_slot(&equip::QUICK), "Quick"), ("Pouch", goods_slot(&equip::POUCH), "Pouch")],
         _ => return,
     };
-    if it.storage {
-        ui.text_colored(DIM, "In the storage chest: take it out (Tools > Storage chest) to equip it.");
-        ui.separator();
+    if g.carried == 0 {
+        ui.text_colored(DIM, "In the storage chest: take it out to equip it.");
+        ui.dummy([0.0, 4.0]);
         return;
     }
     if equip::available() == Some(false) {
-        ui.text_colored(DIM, "Equipping isn't available on this game version; use the game's Equipment menu.");
-        ui.separator();
+        ui.text_colored(DIM, "Equipping isn't available on this game version.");
+        ui.dummy([0.0, 4.0]);
         return;
     }
-    ui.text_colored(GOLD, "Equip");
-    if info.kind == "Great Rune" {
-        if ui.button_with_size("Equip as Great Rune", [220.0, 32.0]) { equip::request(Slot::Goods(equip::GREAT_RUNE), Some(it.handle)); }
-    }
+    let it = g.rep;
+    if info.kind == "Great Rune" && ui.button_with_size("Equip as Great Rune", [200.0, 30.0]) { equip::request(Slot::Goods(equip::GREAT_RUNE), Some(it.handle)); }
     // A talisman can only be worn once.
     let worn_talisman = info.cat == Cat::Talisman && it.equipped.is_some();
     if !worn_talisman {
-        for (title, slots, short) in &rows { slot_row(ui, d, it, title, slots, short); }
+        for (title, slots, short) in &rows { slot_row(ui, d, g, title, slots, short); }
     }
-    if let Some(cur) = it.equipped {
+    for c in g.copies.iter().filter(|c| c.equipped.is_some()) {
+        let cur = c.equipped.unwrap();
         if let Some(s) = equip::slot_of(cur) {
-            if ui.button_with_size(format!("Unequip from {cur}"), [220.0, 30.0]) { equip::request(s, None); }
+            if ui.button(format!("Unequip from {cur}")) { equip::request(s, None); }
+            ui.same_line();
         }
     }
-    ui.separator();
+    ui.new_line();
 }
 
-fn weapon(ui: &Ui, st: &mut UiState, d: &UiData, it: &InvItem, w: &items::Weapon) {
+/// Attack per element and how it scales, read-only (with your current stats).
+fn weapon(ui: &Ui, d: &UiData, it: &InvItem, w: &items::Weapon) {
     let max = w.rates.len().saturating_sub(1);
-    let ss = &mut st.storage;
-    let mut level = ss.calc_level.unwrap_or(w.level).min(max) as i32;
-    let mut stats = ss.calc_stats.unwrap_or(d.stats.map(|s| s as i32));
-    let mine = d.stats.map(|s| s as i32);
-    let s5 = stats.map(|s| s.clamp(1, 99) as u32);
-    let ar = items::attack(w, level as usize, s5, ss.two_handed);
-    let now = items::attack(w, w.level, d.stats, false);
-    let corr = w.rates.get(level as usize).map(|r| r.1).unwrap_or([1.0; 5]);
+    let ar = items::attack(w, w.level, d.stats, false);
+    let corr = w.rates.get(w.level).map(|r| r.1).unwrap_or([1.0; 5]);
     let red = [0.95, 0.45, 0.35, 1.0];
-    // Left: attack per element. Right: each stat's scaling, requirement and a what-if value.
-    if let Some(_t) = ui.begin_table_with_flags("ms_atk", 2, TableFlags::SIZING_STRETCH_PROP) {
-        ui.table_setup_column_with(imgui::TableColumnSetup { name: "a", flags: imgui::TableColumnFlags::WIDTH_STRETCH, init_width_or_weight: 0.38, user_id: imgui::Id::default() });
-        ui.table_setup_column_with(imgui::TableColumnSetup { name: "s", flags: imgui::TableColumnFlags::WIDTH_STRETCH, init_width_or_weight: 0.62, user_id: imgui::Id::default() });
+    let total: f32 = ar.iter().sum();
+    heading(ui, &format!("Attack {:.0}", total));
+    if it.equipped != Some("Right hand 1") {
+        if let Some(r1) = d.items.iter().find(|i| i.equipped == Some("Right hand 1")).and_then(|i| i.info.as_ref().and_then(|x| x.weapon.as_ref()).map(|x| (i, x))) {
+            let theirs: f32 = items::attack(r1.1, r1.1.level, d.stats, false).iter().sum();
+            let diff = total - theirs;
+            ui.same_line();
+            ui.text_colored(if diff >= 0.0 { [0.6, 0.85, 0.55, 1.0] } else { red }, format!("{:+.0} vs {}", diff, r1.0.name));
+        }
+    }
+    let flags = TableFlags::SIZING_STRETCH_SAME | TableFlags::BORDERS_INNER_V;
+    if let Some(_t) = ui.begin_table_with_flags("ms_atk", 2, flags) {
         ui.table_next_row();
         ui.table_next_column();
-        ui.text_colored(GOLD, "Attack");
-        for k in (0..5).filter(|k| ar[*k] > 0.0 || now[*k] > 0.0) {
-            ui.text(items::ELEMENTS[k]);
-            ui.same_line_with_pos(110.0);
+        for k in (0..5).filter(|k| ar[*k] > 0.0) {
+            ui.text_colored(DIM, items::ELEMENTS[k]);
+            ui.same_line_with_pos(ui.cursor_pos()[0] + 100.0);
             ui.text(format!("{:.0}", ar[k]));
         }
         ui.table_next_column();
-        ui.text_colored(GOLD, "Stat");
-        for (x, h) in [(60.0, "Scaling"), (140.0, "Needs"), (210.0, "Yours")] { ui.same_line_with_pos(x); ui.text_colored(GOLD, h); }
-        let mut changed = false;
         for k in 0..5 {
             let sc = w.scale[k] * corr[k];
-            ui.align_text_to_frame_padding();
-            ui.text(items::STATS[k]);
-            ui.same_line_with_pos(60.0);
-            if sc > 0.0 { ui.text(format!("{}  {:.0}", items::grade(sc), sc)); } else { ui.text_disabled("-"); }
-            ui.same_line_with_pos(140.0);
+            if sc <= 0.0 && w.req[k] == 0 { continue; }
+            let x = ui.cursor_pos()[0];
+            ui.text_colored(DIM, items::STATS[k]);
+            ui.same_line_with_pos(x + 44.0);
+            if sc > 0.0 { ui.text(items::grade(sc)); } else { ui.text_disabled("-"); }
             if w.req[k] > 0 {
-                let ok = s5[k] >= w.req[k] as u32 || (k == 0 && ss.two_handed && (s5[0] as f32 * 1.5) as u32 >= w.req[0] as u32);
-                ui.text_colored(if ok { [0.7, 0.8, 0.65, 1.0] } else { red }, format!("{}", w.req[k]));
-            } else { ui.text_disabled("-"); }
-            ui.same_line_with_pos(210.0);
-            ui.set_next_item_width(56.0);
-            if imgui::Drag::new(format!("##st{k}")).range(1, 99).speed(0.15).build(ui, &mut stats[k]) { changed = true; }
-            if ui.is_item_hovered() { ui.tooltip_text("Drag or double-click to type a what-if value"); }
-        }
-        if changed { ss.calc_stats = Some(stats.map(|s| s.clamp(1, 99))); }
-    }
-    let total: f32 = ar.iter().sum();
-    ui.text_colored(GOLD, format!("Attack rating {:.0}", total));
-    // Compare with what's in your right hand.
-    if it.equipped != Some("Right hand 1") {
-        if let Some(r1) = d.items.iter().find(|i| i.equipped == Some("Right hand 1")).and_then(|i| i.info.as_ref().and_then(|x| x.weapon.as_ref()).map(|x| (i, x))) {
-            let theirs: f32 = items::attack(r1.1, r1.1.level, s5, ss.two_handed).iter().sum();
-            let diff = total - theirs;
-            ui.same_line();
-            ui.text_colored(if diff >= 0.0 { [0.6, 0.85, 0.55, 1.0] } else { [0.95, 0.5, 0.4, 1.0] }, format!("   {:+.0} vs your right hand ({})", diff, r1.0.name));
-        }
-    }
-    // Upgrade planner: stones for the next level and for max, against what you own (carried + chest).
-    if max > 0 && w.level < max {
-        let have = |n: &str| d.items.iter().filter(|i| &*i.name == n).map(|i| i.qty).sum::<u32>();
-        ui.separator();
-        ui.text_colored(GOLD, "Upgrade planner");
-        for (label, to) in [(format!("Next (+{})", w.level + 1), w.level + 1), (format!("To max (+{max})"), max)] {
-            if to == w.level + 1 && label.starts_with("To max") { continue; }
-            let cost = items::upgrade_cost(max, w.level, to);
-            let ok = cost.iter().all(|(n, k)| have(n) >= *k);
-            ui.text_colored(if ok { [0.6, 0.85, 0.55, 1.0] } else { DIM }, format!("{label}{}", if ok { "  - you have everything" } else { "" }));
-            for (n, k) in &cost {
-                let h = have(n);
-                ui.text(format!("    {k} x {n}"));
-                ui.same_line_with_pos(330.0);
-                ui.text_colored(if h >= *k { [0.6, 0.85, 0.55, 1.0] } else { red }, format!("have {h}"));
+                ui.same_line_with_pos(x + 84.0);
+                let ok = d.stats[k] >= w.req[k] as u32;
+                ui.text_colored(if ok { DIM } else { red }, format!("needs {}", w.req[k]));
             }
         }
     }
-    ui.separator();
-    ui.text_colored(GOLD, "What if");
-    ui.set_next_item_width(220.0);
-    if max > 0 && ui.slider(format!("Upgrade level (max +{max})"), 0, max as i32, &mut level) { ss.calc_level = Some(level as usize); }
-    ui.checkbox("Two-handed (Strength x1.5)", &mut ss.two_handed);
-    if ss.calc_stats.is_some() || ss.calc_level.is_some() {
-        ui.same_line();
-        if ui.small_button("Reset to my stats") { ss.calc_stats = None; ss.calc_level = None; }
+    // Upgrade: stones for the next level, against what you own (carried + chest).
+    if max > 0 && w.level < max {
+        let have = |n: &str| d.items.iter().filter(|i| &*i.name == n).map(|i| i.qty).sum::<u32>();
+        let cost = items::upgrade_cost(max, w.level, w.level + 1);
+        let ok = cost.iter().all(|(n, k)| have(n) >= *k);
+        let need: Vec<String> = cost.iter().map(|(n, k)| format!("{k} {n} (have {})", have(n))).collect();
+        ui.dummy([0.0, 2.0]);
+        ui.text_colored(if ok { [0.6, 0.85, 0.55, 1.0] } else { DIM }, format!("To +{}: {}", w.level + 1, need.join(", ")));
     }
-    if stats != mine {
-        let base: f32 = items::attack(w, level as usize, d.stats, ss.two_handed).iter().sum();
-        ui.text_colored(DIM, format!("With these stats: {:.0} ({:+.0} vs your current stats)", total, total - base));
-    }
-    if (level as usize) != w.level {
-        let cur: f32 = items::attack(w, w.level, s5, ss.two_handed).iter().sum();
-        ui.text_colored(DIM, format!("At +{level}: {:.0} ({:+.0} vs +{} now)", total, total - cur, w.level));
-    }
-    ui.separator();
+    ui.dummy([0.0, 4.0]);
 }
 
 fn armor(ui: &Ui, d: &UiData, it: &InvItem, info: &items::Info, a: &items::Armor) {
@@ -396,7 +381,7 @@ fn armor(ui: &Ui, d: &UiData, it: &InvItem, info: &items::Info, a: &items::Armor
             ui.text_colored(DIM, format!("Negation {:+.1}% on average vs {}", mine - avg, w.name));
         }
     }
-    ui.separator();
+    ui.dummy([0.0, 4.0]);
 }
 
 #[cfg(test)]
@@ -409,5 +394,19 @@ mod tests {
         }
         assert_eq!(equip::label(Slot::Gear(1)), "Right hand 1");
         assert_eq!(equip::label(Slot::Gear(19)), "Talisman 3");
+    }
+
+    #[test]
+    fn copies_combine_unless_they_differ() {
+        let it = |raw: u32, storage: bool, ash: Option<&str>, equipped: Option<&'static str>| InvItem {
+            name: "Longsword".into(), qty: 1, cat: "Weapon", storage, raw, sort_id: 0, handle: raw ^ storage as u32, equipped, info: None, ash: ash.map(Into::into),
+        };
+        let v = [it(2000000, false, None, None), it(2000000, true, None, None), it(2000000, false, None, Some("Right hand 1")),
+            it(2000003, false, None, None), it(2000000, false, Some("Lion's Claw"), None)];
+        let refs: Vec<&InvItem> = v.iter().collect();
+        let g = groups(&refs);
+        assert_eq!(g.len(), 3, "same id and ash combine; +3 and a different ash stay apart");
+        assert_eq!((g[0].carried, g[0].chest, g[0].copies.len()), (2, 1, 3));
+        assert_eq!(g[0].rep.equipped, Some("Right hand 1"), "the equipped copy represents the row");
     }
 }
