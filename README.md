@@ -1,19 +1,277 @@
-# erqol: Elden Ring QoL (offline, 1.17.2 / exe 2.7.2.0, DLC)
+<div align="center">
 
-Loaded by Mod Engine 2 (`config_eldenring.toml` → `external_dlls = ["erqol\\erqol.dll"]`). Settings: `Game\erqol\erqol.toml`.
+# ⚔️ erqol
 
-| Feature | How |
+**Quality-of-life mod for Elden Ring, offline play**
+
+Quest tracker · world map & minimap · choice warnings before you miss things · enemy posture bars ·
+straight from launch into your save · automatic save backups · and many small fixes
+
+![Game](https://img.shields.io/badge/Elden%20Ring-exe%202.7.2.0-c8aa6e)
+![DLC](https://img.shields.io/badge/Shadow%20of%20the%20Erdtree-supported-8a6d3b)
+![Loader](https://img.shields.io/badge/loader-Mod%20Engine%202-555)
+![Rust](https://img.shields.io/badge/Rust-2024%20edition-b7410e)
+![Mode](https://img.shields.io/badge/offline%20only-red)
+
+<img src="docs/hud.jpg" width="900" alt="In-game HUD: compass with directions, minimap, quest tracker and a choice warning">
+
+</div>
+
+> [!WARNING]
+> **Offline only.** erqol changes game code and params. Never play online with it, or Easy Anti-Cheat may flag your account.
+> Mod Engine 2 starts the game without EAC, so you are offline automatically.
+
+---
+
+## Contents
+
+- [Features](#-features)
+- [Install](#-install)
+- [Keys](#-keys)
+- [Settings](#-settings)
+- [Save backups](#-save-backups)
+- [Game updates](#-game-updates)
+- [Building from source](#-building-from-source)
+- [Optional: map art pack](#-optional-map-art-pack)
+- [How it works](#-how-it-works)
+- [Troubleshooting](#-troubleshooting)
+
+---
+
+## ✨ Features
+
+### Straight into the game
+| | |
 |---|---|
-| No rune loss, fast respawn, ultrawide, FPS cap (144), fullscreen refresh, skip logos, no camera auto-rotate | code patches at load (`src/features.rs`) |
-| No fall damage (pits still kill) | HitMtrlParam `disable_fall_damage` |
-| Posture + status buildup bars under the game's enemy HP bars, boss panel, proc/stance-break popups, damage numbers | `status.rs` + `overlay.rs` (F8) |
-| Journal: quests (main, endings, NPC, DLC) with auto progress, boss/grace checklists, inventory+storage search, map pins | `F5`, `world.rs`, `quests.rs`, `data/quests.toml` |
-| Rebirth (respec), storage chest, level up from anywhere | Journal → Tools (ESD talk commands, `menu.rs`) |
-| Quest tracker, waypoint diamond + direction arrow, nearest-grace hint, minimap with graces/bosses/pins/route | `ui.rs`; F7 minimap, `-`/`=` zoom |
-| Pause anywhere | F9 (the game's own world-update branch) |
-| Mod manager: frees the mouse; full world map (game art, pan/zoom, graces/bosses/pins/quest targets, click = waypoint, right-click = pin), quests, NPCs, endings, bosses, graces, items, pins, tools, every setting (applied live, saved to `erqol.toml`) and key rebinding | F6 (F10 opens it on the map), `ui/mapview.rs`, `ui/settings.rs` |
-| Runes needed for the next level under the minimap | `ui.rs` |
+| **Skip intro logos** | The publisher and studio logos are skipped. |
+| **Auto-continue** | Confirms *Press any button*, the *previous session did not end properly* and *unable to start in online mode* notices, then picks **Continue**. Press any key or pad button during start-up to stay on the title screen instead. It only runs when you already have a save. |
+| **Save backups** | Each launch copies your save into `erqol\save_backups\` and keeps the newest 10. |
 
-Quest steps tick themselves from boss/grace flags and the save's "item received" flags (items carried into NG+ or added from outside the game don't count); steps without a reliable signal are ticked by hand (saved per character in `erqol_journal.toml` / `erqol_progress.toml`).
+### Journal & mod manager (`F6`)
+| | |
+|---|---|
+| **World map** | The game's own map art: Lands Between, underground and the Realm of Shadow. Pan and zoom, graces, bosses, item spots and pins. Click to set a waypoint, right-click to pin a spot. |
+| **Quests** | Main story, every ending and **46 NPC questlines**, plus the DLC. Steps tick themselves from game flags, items received and the conversations you had. Steps the game doesn't record can be ticked by hand. |
+| **Flowchart** | Every questline as a graph: done / next / later / lost, choice points, and the cross-quest links ("needs that first"). |
+| **Choices** | The 16 decisions that lock content: what each option costs, which quests it ends, and what you already chose. |
+| **Warnings** | A banner warns *before* a point of no return, and only while it matters: when you are near it, or the affected questline is under way. |
+| **Items** | Search 2,600+ world pickups by name. Results are sorted nearest first, already-picked ones can be hidden, and **Go** sets the waypoint. The search also shows your inventory and storage. |
+| **Bosses / graces** | Checklists of 212 bosses and 419 graces, with what you have found. |
+| **Tools** | Rebirth (respec), storage chest and level up from anywhere. |
 
-Build: `cargo build --release`, copy `target\release\erqol.dll` to `Game\erqol\`. Dev harness (`tools/`, `src/dev.rs`, `src/vpad.rs`) is active only when a file named `erqol_dev` sits next to the DLL.
+<div align="center">
+<img src="docs/map.jpg" width="49%" alt="World map tab"> <img src="docs/flowchart.jpg" width="49%" alt="Quest flowchart tab">
+<img src="docs/items.jpg" width="49%" alt="Item finder tab">
+</div>
+
+### Navigation
+- **Compass bar** with turn-by-turn direction ("Turn right 40° · 320 m · 12 m up") to the followed quest, a waypoint, item or boss.
+- **Minimap** (`F7`) with graces, bosses, pins, the quest target and your route. Zoom with `-` / `=`.
+- **Quest tracker** under the minimap that follows the quest you are working on.
+- Runes still needed for your next level.
+
+### Combat & HUD (`F8`)
+- **Stance (posture) and status buildup bars** under the game's enemy HP bars, and a boss panel.
+- Popups when a status procs or a stance breaks, and damage numbers.
+
+### Gameplay tweaks
+| Tweak | Default |
+|---|---|
+| No rune loss on death | on |
+| No fall damage (bottomless pits still kill) | on |
+| Fast respawn | on |
+| Ultrawide, no black bars | on |
+| FPS limit | 144 |
+| Full refresh rate in exclusive fullscreen | on |
+| No camera auto-rotate while moving | on |
+| Pause anywhere (`F9`) | |
+
+---
+
+## 📦 Install
+
+**You need:**
+- Elden Ring on Steam, current patch (`eldenring.exe` file version **2.7.2.0**; right-click the exe → Properties → Details).
+- [**Mod Engine 2**](https://github.com/soulsmods/ModEngine2/releases).
+- `erqol.dll`, from [Releases](../../releases) or [built yourself](#-building-from-source).
+
+**Steps:**
+1. **Install Mod Engine 2.** Extract it into the game folder so `modengine2_launcher.exe` sits next to `eldenring.exe`:
+   ```
+   …\steamapps\common\ELDEN RING\Game\
+   ```
+2. **Add erqol.** Create the folder `Game\erqol\` and put `erqol.dll` in it (and `erqol_map.pak`, if you have it).
+3. **Register the DLL.** Open `Game\config_eldenring.toml` and set:
+   ```toml
+   [modengine]
+   external_dlls = [
+     "erqol\\erqol.dll",
+   ]
+   ```
+4. **Play.** Start the game with `launchmod_eldenring.bat`. After about 20 seconds you are in your last save.
+
+Settings are saved to `Game\erqol\erqol.toml` the first time you change something. The log is `Game\erqol\erqol.log`.
+
+**Uninstall:** remove the line from `external_dlls`, or delete the `erqol` folder. Your saves are never modified.
+
+---
+
+## 🎮 Keys
+
+| Key | Action |
+|---|---|
+| `F6` | Mod manager: map, quests, NPCs, endings, bosses, graces, items, flowchart, choices, pins, tools, settings and keys |
+| `F10` | Mod manager on the map tab |
+| `F5` | Journal |
+| `F7` | Minimap on/off |
+| `-` / `=` | Minimap zoom |
+| `F8` | Enemy bars on/off |
+| `F9` | Pause |
+
+Change any of them in **F6 → Keys**.
+
+---
+
+## ⚙️ Settings
+
+Every option is in **F6 → Mods**. Changes apply live and are saved to `erqol.toml`; you can also edit that file directly.
+
+<details>
+<summary><b>All settings in <code>erqol.toml</code></b></summary>
+
+| Key | Default | |
+|---|---|---|
+| `no_rune_loss` | `true` | |
+| `no_fall_damage` | `true` | |
+| `fall_pit_depth` | `120.0` | a drop deeper than this (in metres) still kills |
+| `fast_respawn` | `true` | |
+| `ultrawide` | `true` | |
+| `fps_limit` | `144` | 60 is the game's own limit |
+| `unlock_fullscreen_refresh` | `true` | |
+| `skip_intro_logos` | `true` | takes effect at the next launch |
+| `auto_continue` | `true` | |
+| `save_backups` | `10` | `0` turns backups off |
+| `disable_camera_auto_rotate` | `true` | |
+| `disable_camera_reset` | `false` | lock-on with no target doesn't reset the camera |
+| `status_overlay`, `show_posture`, `damage_numbers` | `true` | |
+| `overlay_range` | `40.0` | metres |
+| `boss_panel_y` | `0.80` | fraction of the screen height |
+| `minimap`, `quest_tracker`, `nav_compass`, `auto_follow`, `show_level_cost` | `true` | |
+| `minimap_range` / `minimap_size` | `200.0` / `170.0` | |
+| `journal_key`, `manager_key`, `map_key`, `minimap_key`, `overlay_toggle_key`, `pause_key` | `F5` `F6` `F10` `F7` `F8` `F9` | |
+
+</details>
+
+Your progress is stored per character next to the DLL:
+- `erqol_journal.toml`: ticked steps and pins
+- `erqol_talk.toml`: conversations had
+- `erqol_view.toml`: map view
+
+---
+
+## 💾 Save backups
+
+On every launch, erqol copies `%APPDATA%\EldenRing\<steam id>\ER0000.sl2` (and `.co2`) to:
+
+```
+Game\erqol\save_backups\<steam id>\<YYYY-MM-DD_HH-MM-SS>\
+```
+
+It keeps the newest `save_backups` copies (10 by default).
+
+**To restore a backup:**
+1. Close the game.
+2. Copy the files from a backup folder back into `%APPDATA%\EldenRing\<steam id>\`.
+
+---
+
+## 🛡️ Game updates
+
+erqol is built so a game patch can't crash your game:
+
+- **Byte patches** (rune loss, respawn, logos, FPS, ultrawide, camera) find their code by pattern and check the original bytes before writing. If a patch no longer matches, it is skipped and logged.
+- **Everything else** (overlay, map, tracker, menus) reads game structures through [fromsoftware-rs](https://github.com/vswarte/fromsoftware-rs) at known offsets. These change with every game update. erqol checks the exe version first. On a version it doesn't know, it runs only the self-checking byte patches and shows a one-time notice. The game itself starts and plays normally.
+- Every per-frame task runs behind a panic guard, so a bug skips that frame's work instead of crashing the game.
+
+**To support a new game version:**
+1. Bump the `fromsoftware-rs` revision in `Cargo.toml` once it supports the new exe.
+2. Add the version to `src/version.rs`.
+3. Rebuild.
+
+---
+
+## 🔨 Building from source
+
+**Requirements:**
+- Windows 10/11 (x64).
+- [Rust](https://rustup.rs) stable, 1.85 or newer (edition 2024), with the `x86_64-pc-windows-msvc` toolchain.
+- Visual Studio Build Tools with the **Desktop development with C++** workload (MSVC linker and Windows SDK).
+- Git. Cargo fetches `fromsoftware-rs` and `hudhook` from GitHub at pinned commits.
+
+**Build:**
+```powershell
+git clone https://github.com/itay2405/erqol.git
+cd erqol
+cargo test --release      # unit tests
+cargo build --release     # -> target\release\erqol.dll
+copy target\release\erqol.dll "C:\Program Files (x86)\Steam\steamapps\common\ELDEN RING\Game\erqol\"
+```
+
+**Check the quest data** (all references to bosses, graces, items, flags and conversations; reads your game files, and `python talkesd.py` first enables the conversation check):
+```powershell
+cd tools\mapx
+python validate_quests.py ..\..\data\quests.toml ..\..\data\npcs.toml
+```
+
+---
+
+## 🗺️ Optional: map art pack
+
+The world map and minimap use the game's own map art. The art can't be redistributed, so you build the pack yourself from your game files. The build only reads the game archives.
+
+```powershell
+pip install cryptography Pillow numpy        # Python 3.14+
+cd tools\mapx
+python build_pack.py "C:\Program Files (x86)\Steam\steamapps\common\ELDEN RING\Game\erqol\erqol_map.pak"
+```
+
+Set `ER_GAME` if your game is installed somewhere else. Without the pack, the map shows markers on a plain background.
+
+---
+
+## 🧭 How it works
+
+| File | What it does |
+|---|---|
+| `src/lib.rs` | DLL entry: config, backups, patches, version gate, hooks, per-frame tasks |
+| `src/features.rs`, `src/patch.rs` | AOB-located, byte-verified code patches |
+| `src/autoload.rs` | Auto-continue: presses confirm through the game's own DirectInput keyboard reads |
+| `src/backup.rs` | Save backups and pruning |
+| `src/version.rs` | Exe version gate |
+| `src/world.rs` | World model, twice a second: player position, graces, bosses, pickups, inventory, quest state |
+| `src/quests.rs` + `data/*.toml` | Quest, step and choice definitions and their conditions (`flag:`, `boss:`, `grace:`, `item:`, `talk:`) |
+| `src/talk.rs` | Remembers which dialogue scripts you have heard, per character |
+| `src/ui.rs`, `src/ui/*` | Overlay, compass, minimap and the mod manager (hudhook + Dear ImGui on DX12) |
+| `src/status.rs`, `src/overlay.rs` | Enemy bars, damage numbers |
+| `tools/mapx/` | Python extractors for map art, item locations and talk scripts, and the quest validator |
+
+The dev test harness (`src/dev.rs`, `src/vpad.rs`, `tools/*.py`) is inactive unless a file named `erqol_dev` sits next to the DLL.
+
+**Performance:**
+- The world refresh averages under 1 ms, twice a second, on the game thread.
+- Names are shared, place flags are re-read in rotation, and the inventory is rebuilt only when it changes.
+- Drawing is plain ImGui.
+
+---
+
+## ❓ Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Nothing happens, no `erqol.log` | Start the game with `launchmod_eldenring.bat`, not Steam. Check `external_dlls` in `config_eldenring.toml`. |
+| *erqol: Unsupported game version* | The game was updated. Only the byte patches are active until erqol is updated; see [Game updates](#-game-updates). |
+| Auto-continue doesn't start | It needs an existing save, and the game window must have focus. Any key press during start-up cancels it. |
+| Map is plain | Build the [map art pack](#-optional-map-art-pack). |
+| A quest step is wrong | Tick it by hand in **F6 → Quests**. Steps the game doesn't record are marked *manual*. |
+
+<div align="center"><sub>Not affiliated with FromSoftware or Bandai Namco. For single-player, offline use.</sub></div>

@@ -32,7 +32,8 @@ def main(*paths):
     items, graces, bosses = refdata()
     esd = [l.split('\t')[0] for l in open(Path(__file__).with_name('esd.txt'))] if Path(__file__).with_name('esd.txt').exists() else []
     def talk_ok(v):
-        return v.isdigit() and 4 <= len(v) <= 9 and any(e.startswith(v) for e in esd)
+        # Without esd.txt (python talkesd.py) only the format can be checked.
+        return v.isdigit() and 4 <= len(v) <= 9 and (not esd or any(e.startswith(v) for e in esd))
     from itemflags import item_flags
     lotflags = set().union(*item_flags().values())
     db = {'quest': [], 'choice': []}
