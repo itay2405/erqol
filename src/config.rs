@@ -46,6 +46,8 @@ pub struct Config {
     pub minimap_key: String,
     /// Minimap radius in metres at default zoom.
     pub minimap_range: f32,
+    /// Minimap radius in pixels at 1080p (Shift + '=' / '-' or the journal's Tools tab change it).
+    pub minimap_size: f32,
     /// Dev/testing: show bars for every living character in range.
     pub overlay_show_all: bool,
 }
@@ -74,6 +76,7 @@ impl Default for Config {
             minimap: true,
             minimap_key: "F7".into(),
             minimap_range: 200.0,
+            minimap_size: 170.0,
             overlay_show_all: false,
         }
     }

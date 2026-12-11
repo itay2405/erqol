@@ -41,8 +41,20 @@ pub struct UiState {
     pin_name: String,
     focus_search: bool,
     was_open: bool,
-    pub minimap_zoom: f32,
+    view: View,
 }
+
+/// Minimap size/zoom the player picked; kept across sessions in erqol_view.toml.
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq)]
+struct View { minimap_size: f32, minimap_zoom: f32 }
+
+fn view_path() -> std::path::PathBuf { crate::DIR.get().cloned().unwrap_or_default().join("erqol_view.toml") }
+
+/// Minimap radius limits: pixels at 1080p and metres shown.
+const SIZE_MIN: f32 = 90.0;
+const SIZE_MAX: f32 = 420.0;
+const RANGE_MIN: f32 = 40.0;
+const RANGE_MAX: f32 = 1200.0;
 
 fn journal_path() -> std::path::PathBuf { crate::DIR.get().cloned().unwrap_or_default().join("erqol_journal.toml") }
 
@@ -51,6 +63,25 @@ impl UiState {
         if self.loaded { return; }
         self.loaded = true;
         self.journal = std::fs::read_to_string(journal_path()).ok().and_then(|s| toml::from_str(&s).ok()).unwrap_or_default();
+        self.view = std::fs::read_to_string(view_path()).ok().and_then(|s| toml::from_str(&s).ok()).unwrap_or_default();
+    }
+    fn save_view(&self) {
+        if let Ok(s) = toml::to_string(&self.view) { let _ = std::fs::write(view_path(), s); }
+    }
+    /// Apply hotkey steps and keep size/zoom in range.
+    fn update_view(&mut self, cfg: &crate::config::Config) {
+        let before = self.view;
+        let v = &mut self.view;
+        if v.minimap_size <= 0.0 { v.minimap_size = cfg.minimap_size; }
+        if v.minimap_zoom <= 0.0 { v.minimap_zoom = 1.0; }
+        let z = crate::hotkeys::ZOOM.swap(0, Ordering::Relaxed);
+        let r = crate::hotkeys::RESIZE.swap(0, Ordering::Relaxed);
+        v.minimap_zoom *= 1.4f32.powi(z);
+        v.minimap_size += 30.0 * r as f32;
+        v.minimap_size = v.minimap_size.clamp(SIZE_MIN, SIZE_MAX);
+        let base = cfg.minimap_range.max(1.0);
+        v.minimap_zoom = v.minimap_zoom.clamp(base / RANGE_MAX, base / RANGE_MIN);
+        if before != self.view && before.minimap_size > 0.0 { self.save_view(); }
     }
     fn save(&self) {
         if let Ok(s) = toml::to_string(&self.journal) { let _ = std::fs::write(journal_path(), s); }
@@ -99,17 +130,21 @@ fn target(st: &UiState, d: &UiData) -> Option<Waypoint> {
     None
 }
 
-pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Option<&Cam>, journal_open: bool) {
+pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Option<&Cam>, journal_open: bool, tiles: Option<&mut crate::maptiles::Tiles>) {
     let data = crate::world::UI.lock().unwrap().clone();
     let Some(d) = data.filter(|d| d.ready) else { return };
     st.load();
     st.char_name = d.char_name.clone();
+    st.update_view(cfg);
     let [w, h] = ui.io().display_size;
     let s = h / 1080.0;
     let tgt = target(st, &d);
 
-    if cfg.quest_tracker { tracker(ui, st, &d, w, s, cam, tgt.as_ref()); }
-    if cfg.minimap && crate::hotkeys::minimap_visible() { if let Some(cam) = cam { minimap(ui, st, &d, cfg, w, s, cam, tgt.as_ref()); } }
+    let map_on = cfg.minimap && crate::hotkeys::minimap_visible() && cam.is_some();
+    // Tracker sits under the minimap (whose size the player can change).
+    let top = if map_on { (2.0 * st.view.minimap_size + 30.0 + 50.0).max(300.0) } else { 300.0 } * s;
+    if cfg.quest_tracker { tracker(ui, st, &d, w, s, top, cam, tgt.as_ref()); }
+    if map_on { if let Some(cam) = cam { minimap(ui, st, &d, cfg, w, s, cam, tgt.as_ref(), tiles); } }
     if let (Some(cam), Some(t)) = (cam, tgt.as_ref()) { world_marker(ui, &d, cam, t, w, h, s); }
     if menu::PAUSED.load(Ordering::Relaxed) && !journal_open {
         let dl = ui.get_background_draw_list();
@@ -122,17 +157,18 @@ pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Optio
 
     if journal_open {
         if !st.was_open { st.focus_search = true; }
-        journal(ui, st, &d, w, h);
+        journal(ui, st, &d, w, h, cfg);
     }
     st.was_open = journal_open;
 }
 
-fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, cam: Option<&Cam>, tgt: Option<&Waypoint>) {
+#[allow(clippy::too_many_arguments)]
+fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Option<&Cam>, tgt: Option<&Waypoint>) {
     let tracked = st.tracked();
     if tracked.is_empty() && tgt.is_none() { return; }
     let dl = ui.get_background_draw_list();
     let x = w - 380.0 * s;
-    let mut y = 300.0 * s;
+    let mut y = top;
     let line = ui.text_line_height() + 3.0 * s;
     let shadow = |p: [f32; 2], c: ImColor32, t: &str| {
         dl.add_text([p[0] + 1.5, p[1] + 1.5], c32([0, 0, 0], 0.85), t);
@@ -191,26 +227,85 @@ fn arrow(dl: &imgui::DrawListMut, c: [f32; 2], ang: f32, r: f32, col: ImColor32)
     dl.add_triangle(p(0.0, r * 1.4), p(2.5, r), p(-2.5, r), col).filled(true).build();
 }
 
+type Vtx = ([f32; 2], [f32; 2]); // screen pos, uv
+
+/// Clip a convex polygon to the n-gon inscribed in circle (c, r) (Sutherland-Hodgman).
+fn clip_to_circle(mut poly: Vec<Vtx>, c: [f32; 2], r: f32, n: usize) -> Vec<Vtx> {
+    let apothem = r * (std::f32::consts::PI / n as f32).cos();
+    for i in 0..n {
+        if poly.len() < 3 { break; }
+        let a = (i as f32 + 0.5) * std::f32::consts::TAU / n as f32;
+        let u = [a.cos(), a.sin()];
+        let side = |v: &Vtx| (v.0[0] - c[0]) * u[0] + (v.0[1] - c[1]) * u[1] - apothem; // <= 0 inside
+        let mut out = Vec::with_capacity(poly.len() + 2);
+        for j in 0..poly.len() {
+            let (p, q) = (poly[j], poly[(j + 1) % poly.len()]);
+            let (dp, dq) = (side(&p), side(&q));
+            if dp <= 0.0 { out.push(p); }
+            if (dp <= 0.0) != (dq <= 0.0) {
+                let t = dp / (dp - dq);
+                let l = |x: f32, y: f32| x + (y - x) * t;
+                out.push(([l(p.0[0], q.0[0]), l(p.0[1], q.0[1])], [l(p.1[0], q.1[0]), l(p.1[1], q.1[1])]));
+            }
+        }
+        poly = out;
+    }
+    poly
+}
+
 #[allow(clippy::too_many_arguments)]
-fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w: f32, s: f32, cam: &Cam, tgt: Option<&Waypoint>) {
+fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w: f32, s: f32, cam: &Cam, tgt: Option<&Waypoint>, tiles: Option<&mut crate::maptiles::Tiles>) {
     let Some(p) = d.player else { return };
-    if st.minimap_zoom <= 0.0 { st.minimap_zoom = 1.0; }
     let dl = ui.get_background_draw_list();
-    let r = 110.0 * s;
+    let r = st.view.minimap_size * s;
     let c = [w - r - 30.0 * s, r + 30.0 * s];
-    let range = cfg.minimap_range / st.minimap_zoom;
+    let range = cfg.minimap_range / st.view.minimap_zoom;
     let k = r / range;
     let (rv, fv) = ground_basis(cam);
-    let to_map = |q: &GPos| -> ([f32; 2], f32) {
-        let dv = [q.x - p.x, q.z - p.z];
-        let sx = dv[0] * rv[0] + dv[1] * rv[1];
-        let sy = dv[0] * fv[0] + dv[1] * fv[1];
-        let len = (sx * sx + sy * sy).sqrt() * k;
-        ([c[0] + sx * k, c[1] - sy * k], len)
+    let to_screen = |x: f32, z: f32| -> [f32; 2] {
+        let dv = [x - p.x, z - p.z];
+        [c[0] + (dv[0] * rv[0] + dv[1] * rv[1]) * k, c[1] - (dv[0] * fv[0] + dv[1] * fv[1]) * k]
     };
-    dl.add_circle(c, r + 3.0 * s, c32([90, 76, 50], 0.9)).filled(true).num_segments(64).build();
-    dl.add_circle(c, r, c32([16, 15, 13], 0.78)).filled(true).num_segments(64).build();
-    for ring in [0.33f32, 0.66] { dl.add_circle(c, r * ring, c32([120, 110, 90], 0.18)).num_segments(48).build(); }
+    let to_map = |q: &GPos| -> ([f32; 2], f32) {
+        let m = to_screen(q.x, q.z);
+        (m, ((m[0] - c[0]).powi(2) + (m[1] - c[1]).powi(2)).sqrt())
+    };
+    dl.add_circle(c, r + 4.0 * s, c32([90, 76, 50], 0.95)).filled(true).num_segments(96).build();
+    dl.add_circle(c, r, c32([16, 15, 13], 0.85)).filled(true).num_segments(96).build();
+
+    // The game's own map art (rotated with the camera, clipped to the circle).
+    if let Some(tiles) = tiles {
+        use crate::maptiles::{ORIGIN_X, ORIGIN_Z, TILE};
+        let t = TILE as f32;
+        let span = |v: f32, o: f32| (((v - range - o) / t).floor().max(0.0) as i32, ((v + range - o) / t).floor().min(40.0) as i32);
+        let (x0, x1) = span(p.x, ORIGIN_X);
+        let (y0, y1) = span(p.z, ORIGIN_Z);
+        for tx in x0..=x1 {
+            for ty in y0..=y1 {
+                let key = (d.map_layer, tx as u8, ty as u8);
+                let Some(tex) = tiles.get(key) else { continue };
+                let (wx, wz) = (ORIGIN_X + tx as f32 * t, ORIGIN_Z + ty as f32 * t);
+                let quad = vec![
+                    (to_screen(wx, wz + t), [0.0, 0.0]),
+                    (to_screen(wx + t, wz + t), [1.0, 0.0]),
+                    (to_screen(wx + t, wz), [1.0, 1.0]),
+                    (to_screen(wx, wz), [0.0, 1.0]),
+                ];
+                let poly = clip_to_circle(quad, c, r, 96);
+                for i in 1..poly.len().saturating_sub(1) {
+                    let (a, b, e) = (poly[0], poly[i], poly[i + 1]);
+                    dl.add_image_quad(tex, a.0, b.0, e.0, e.0).uv(a.1, b.1, e.1, e.1).col(c32([255, 255, 255], 0.96)).build();
+                }
+            }
+        }
+    }
+    dl.add_circle(c, r + 1.5 * s, c32([200, 170, 110], 0.9)).num_segments(96).thickness(2.5 * s).build();
+    // North marker on the rim.
+    let nd = { let v = [rv[1], -fv[1]]; let l = (v[0] * v[0] + v[1] * v[1]).sqrt().max(1e-4); [v[0] / l, v[1] / l] };
+    let np = [c[0] + nd[0] * r, c[1] + nd[1] * r];
+    dl.add_circle(np, 9.0 * s, c32([30, 26, 20], 0.95)).filled(true).build();
+    let ts = ui.calc_text_size("N");
+    dl.add_text([np[0] - ts[0] * 0.5, np[1] - ts[1] * 0.5], c32([236, 214, 160], 1.0), "N");
 
     let tracked = st.tracked();
     // Route: player -> remaining located steps of tracked quests, in order.
@@ -281,7 +376,7 @@ fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, w: f32, h: f32, s:
     dl.add_text([x - ts[0] * 0.5, y + q + 2.0], col, &lbl);
 }
 
-fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32) {
+fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cfg: &crate::config::Config) {
     let mut open = true;
     ui.window("Journal")
         .size([980.0 * h / 1080.0, 720.0 * h / 1080.0], Condition::FirstUseEver)
@@ -318,7 +413,7 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32) {
                 });
             }
             if let Some(_t) = ui.tab_item(format!("Pins ({})###p", pins.len())) { pins_tab(ui, st, d, &pins); }
-            if let Some(_t) = ui.tab_item("Tools###t") { tools_tab(ui, st); }
+            if let Some(_t) = ui.tab_item("Tools###t") { tools_tab(ui, st, cfg); }
         });
     if !open { crate::hotkeys::set_journal(false); }
 }
@@ -443,7 +538,7 @@ fn pins_tab(ui: &Ui, st: &mut UiState, d: &UiData, pins: &[Pin]) {
     if let Some(i) = remove { st.me().pins.remove(i); st.save(); }
 }
 
-fn tools_tab(ui: &Ui, st: &mut UiState) {
+fn tools_tab(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config) {
     let close = |a: Action| { menu::request(a); crate::hotkeys::set_journal(false); };
     ui.text_colored(GOLD, "Anywhere, any time:");
     if ui.button("Rebirth (respec attributes)") { close(Action::Respec); }
@@ -455,6 +550,36 @@ fn tools_tab(ui: &Ui, st: &mut UiState) {
     let mut paused = menu::PAUSED.load(Ordering::Relaxed);
     if ui.checkbox("Pause game", &mut paused) { menu::PAUSED.store(paused, Ordering::Relaxed); }
     ui.separator();
+    ui.text_colored(GOLD, "Minimap");
+    let mut size = st.view.minimap_size;
+    let mut range = cfg.minimap_range / st.view.minimap_zoom;
+    let mut changed = ui.slider_config("Size", SIZE_MIN, SIZE_MAX).display_format("%.0f").build(&mut size);
+    changed |= ui.slider_config("Shows (metres)", RANGE_MIN, RANGE_MAX).display_format("%.0f m").flags(imgui::SliderFlags::LOGARITHMIC).build(&mut range);
+    if changed {
+        st.view.minimap_size = size;
+        st.view.minimap_zoom = cfg.minimap_range.max(1.0) / range.clamp(RANGE_MIN, RANGE_MAX);
+        st.save_view();
+    }
+    ui.separator();
     if st.waypoint.is_some() && ui.button("Clear waypoint") { st.waypoint = None; }
-    ui.text_disabled("Hotkeys: F5 journal, F6 pause, F7 minimap (+/- zoom), F8 combat overlay.");
+    ui.text_disabled("Hotkeys: F5 journal, F6 pause, F7 minimap ('-'/'=' zoom, Shift+'-'/'=' size), F8 combat overlay.");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clip_to_circle;
+
+    #[test]
+    fn clip_keeps_inner_and_bounds_outer() {
+        let sq = |h: f32| vec![([-h, -h], [0.0, 0.0]), ([h, -h], [1.0, 0.0]), ([h, h], [1.0, 1.0]), ([-h, h], [0.0, 1.0])];
+        assert_eq!(clip_to_circle(sq(10.0), [0.0, 0.0], 100.0, 96).len(), 4);
+        let big = clip_to_circle(sq(500.0), [0.0, 0.0], 100.0, 96);
+        assert!(big.len() >= 90);
+        for (p, uv) in &big {
+            assert!((p[0] * p[0] + p[1] * p[1]).sqrt() <= 100.01);
+            // uv stays the affine image of position
+            assert!((uv[0] - (p[0] + 500.0) / 1000.0).abs() < 1e-4 && (uv[1] - (p[1] + 500.0) / 1000.0).abs() < 1e-4);
+        }
+        assert!(clip_to_circle(vec![([200.0, 200.0], [0.0; 2]), ([300.0, 200.0], [0.0; 2]), ([300.0, 300.0], [0.0; 2])], [0.0, 0.0], 100.0, 96).len() < 3);
+    }
 }

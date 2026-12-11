@@ -49,6 +49,8 @@ pub struct UiData {
     pub player: Option<GPos>,
     pub local_offset: [f32; 3],
     pub player_yaw: f32,
+    /// Map art layer for the minimap: 0 Lands Between, 1 underground, 2 Realm of Shadow.
+    pub map_layer: u8,
     pub unresolved: Vec<String>,
 }
 
@@ -137,6 +139,7 @@ pub fn refresh() {
     let bp = &player.block_position;
     ui.player = to_global(&st.conv, bid.area() as u8, bid.block() as u8, bid.region() as u8, [bp.x, bp.y, bp.z]);
     let ph = &player.chr_ins.modules.physics.position;
+    ui.map_layer = match (bid.area(), ui.player.map(|g| g.world)) { (12, _) => 1, (_, Some(61)) => 2, _ => 0 };
     if let Some(g) = ui.player { ui.local_offset = [g.x - ph.0, g.y - ph.1, g.z - ph.2]; }
     ui.player_yaw = bp.yaw;
 

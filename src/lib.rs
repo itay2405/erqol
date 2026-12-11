@@ -5,6 +5,7 @@ mod dev;
 mod features;
 mod fmg;
 mod hotkeys;
+mod maptiles;
 mod menu;
 mod overlay;
 mod quests;

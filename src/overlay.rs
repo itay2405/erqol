@@ -26,6 +26,7 @@ pub struct Overlay {
     seed: u32,
     pub cfg: crate::config::Config,
     ui: crate::ui::UiState,
+    tiles: Option<crate::maptiles::Tiles>,
     /// Running error of the two candidate HP-tag coordinate spaces (see tag_to_screen).
     tag_err: [f32; 2],
 }
@@ -36,7 +37,7 @@ unsafe impl Sync for Overlay {}
 
 impl Overlay {
     pub fn new(cfg: crate::config::Config) -> Self {
-        Self { small: None, big: None, floats: vec![], seed: 1, cfg, ui: Default::default(), tag_err: [0.0; 2] }
+        Self { small: None, big: None, floats: vec![], seed: 1, cfg, ui: Default::default(), tiles: None, tag_err: [0.0; 2] }
     }
 }
 
@@ -142,7 +143,8 @@ impl ImguiRenderLoop for Overlay {
         self.big = load_font(ctx, (h / 34.0).round());
     }
 
-    fn before_render<'a>(&'a mut self, ctx: &mut Context, _rc: &'a mut dyn RenderContext) {
+    fn before_render<'a>(&'a mut self, ctx: &mut Context, rc: &'a mut dyn RenderContext) {
+        if self.cfg.minimap { self.tiles.get_or_insert_with(crate::maptiles::Tiles::new).upload(rc); }
         // The game hides the OS cursor; let imgui draw one while the journal is open.
         ctx.io_mut().mouse_draw_cursor = crate::hotkeys::journal_open();
     }
@@ -156,10 +158,8 @@ impl ImguiRenderLoop for Overlay {
         let snap = { SNAPSHOT.lock().unwrap().as_mut().map(|s| { let c = s.clone(); s.popups.clear(); c }) };
         let in_game = snap.as_ref().map(|s| s.in_game).unwrap_or(false);
         let journal = crate::hotkeys::journal_open() && in_game;
-        let z = crate::hotkeys::ZOOM.swap(0, std::sync::atomic::Ordering::Relaxed);
-        if z != 0 { self.ui.minimap_zoom = (self.ui.minimap_zoom.max(0.25) * 1.5f32.powi(z)).clamp(0.25, 8.0); }
         let Some(snap) = snap.filter(|s| s.in_game) else { self.floats.clear(); return };
-        crate::ui::render(ui, &mut self.ui, &self.cfg, Some(&snap.cam), journal);
+        crate::ui::render(ui, &mut self.ui, &self.cfg, Some(&snap.cam), journal, self.tiles.as_mut());
         if !self.cfg.status_overlay || !crate::hotkeys::overlay_visible() { self.floats.clear(); return; }
         let [w, h] = ui.io().display_size;
         let s = h / 1080.0;

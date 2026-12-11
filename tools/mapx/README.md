@@ -1,0 +1,10 @@
+# mapx - minimap art from the game's own world map
+
+Rebuilds `Game/erqol/erqol_map.pak` (read-only access to the game archives; needs Python 3.14+, `cryptography`, `Pillow`, `numpy`):
+
+    python build_pack.py "<game>/erqol/erqol_map.pak"
+
+- `archive.py` reads Data0..3/DLC `.bhd/.bdt` (public RSA keys in `keys.py`, from UXM-Selective-Unpack), DCX (Oodle via the game's `oo2core_6_win64.dll`, zstd), BXF4, TPF.
+- `tiles.py` picks each tile's fully revealed variant using `menu/71_maptile.mtmskbnd` (XML: tile id `level*10000+x*100+y` -> mask).
+- Calibration: tile (x, y) at L0 covers world x `7040 + 256x`, z `6016 + 256y` (same for the DLC and underground). Checked by `overlay.py`
+  (grace positions from `regulation.bin` via `regulation.py`/`graces.py`, names via `fmgx.py`).

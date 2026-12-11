@@ -8,6 +8,8 @@ static JOURNAL_ON: AtomicBool = AtomicBool::new(false);
 static MINIMAP_ON: AtomicBool = AtomicBool::new(true);
 /// Minimap zoom steps requested from the game thread, applied by the UI.
 pub static ZOOM: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+/// Minimap resize steps (Shift + '=' / '-').
+pub static RESIZE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 
 pub fn overlay_visible() -> bool { OVERLAY_ON.load(Ordering::Relaxed) }
 pub fn journal_open() -> bool { JOURNAL_ON.load(Ordering::Relaxed) }
@@ -56,7 +58,9 @@ pub fn tick(cfg: &crate::config::Config) {
     if pressed(vk(&cfg.pause_key)) { crate::menu::PAUSED.fetch_xor(true, Ordering::Relaxed); }
     if pressed(vk(&cfg.minimap_key)) { MINIMAP_ON.fetch_xor(true, Ordering::Relaxed); }
     if !journal_open() {
-        if pressed(0xBB) || pressed(0x6B) { ZOOM.fetch_add(1, Ordering::Relaxed); } // '=' / numpad +
-        if pressed(0xBD) || pressed(0x6D) { ZOOM.fetch_sub(1, Ordering::Relaxed); } // '-' / numpad -
+        let shift = unsafe { GetAsyncKeyState(0x10) } as u16 & 0x8000 != 0;
+        let step = if shift { &RESIZE } else { &ZOOM };
+        if pressed(0xBB) || pressed(0x6B) { step.fetch_add(1, Ordering::Relaxed); } // '=' / numpad +
+        if pressed(0xBD) || pressed(0x6D) { step.fetch_sub(1, Ordering::Relaxed); } // '-' / numpad -
     }
 }
