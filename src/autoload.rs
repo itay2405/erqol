@@ -5,7 +5,6 @@
 //! real pad button from you cancels it at once; gives up after a few minutes.
 use std::{sync::Mutex, time::{Duration, Instant}};
 
-use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 
 const DIK_E: u8 = 0x12;
 const PERIOD: Duration = Duration::from_millis(1400);
@@ -36,8 +35,8 @@ pub fn init() {
 }
 
 fn user_input() -> bool {
-    // Real pad buttons (seen by the XInput hook) or any keyboard key / mouse button held right now.
-    crate::vpad::user_pressed() || (1..=0xFE).any(|vk| unsafe { GetAsyncKeyState(vk) } as u16 & 0x8000 != 0)
+    // Real pad buttons (XInput hook) or keyboard keys / mouse buttons (the game's DirectInput reads).
+    crate::vpad::user_pressed() | crate::cursor::dinput::USER_INPUT.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
 fn in_world() -> bool {

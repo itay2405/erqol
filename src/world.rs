@@ -28,8 +28,9 @@ pub enum Kind { Grace, Boss, Item }
 pub struct Place {
     pub kind: Kind,
     pub id: u32,
-    pub name: String,
-    pub region: String,
+    /// Shared text: the world refresh copies thousands of places several times a second.
+    pub name: std::sync::Arc<str>,
+    pub region: std::sync::Arc<str>,
     pub flag: u32,
     pub pos: Option<GPos>,
     pub done: bool,
@@ -40,7 +41,7 @@ pub struct Place {
 fn layer_of(area: u8, pos: Option<GPos>) -> u8 { if area == 12 { 1 } else if pos.is_some_and(|p| p.world == 61) { 2 } else { 0 } }
 
 #[derive(Clone)]
-pub struct InvItem { pub name: String, pub qty: u32, pub cat: &'static str, pub storage: bool }
+pub struct InvItem { pub name: std::sync::Arc<str>, pub qty: u32, pub cat: &'static str, pub storage: bool }
 
 #[derive(Clone, Default)]
 pub struct UiData {
@@ -152,7 +153,7 @@ fn build_static() -> Option<Static> {
         if r.eventflag_id() == 0 { continue; }
         let Some(name) = fmg::text(fmg::PLACE, r.text_id1()) else { continue };
         let pos = to_global(&conv, r.area_no(), r.grid_x_no(), r.grid_z_no(), [r.pos_x(), r.pos_y(), r.pos_z()]);
-        places.push(Place { kind: Kind::Grace, id, name, region: String::new(), flag: r.eventflag_id(), pos, done: false, layer: layer_of(r.area_no(), pos) });
+        places.push(Place { kind: Kind::Grace, id, name: name.into(), region: "".into(), flag: r.eventflag_id(), pos, done: false, layer: layer_of(r.area_no(), pos) });
     }
     if places.is_empty() { return None; } // text not loaded yet
     let names = boss_names();
@@ -160,17 +161,17 @@ fn build_static() -> Option<Static> {
         if r.defeat_boss_flag_id() == 0 { continue; }
         let (name, region) = names.get(&id).cloned().unwrap_or_else(|| (format!("Boss {id}"), String::new()));
         let pos = to_global(&conv, r.boss_map_area_no(), r.boss_map_block_no(), r.boss_map_map_no(), [r.boss_pos_x(), r.boss_pos_y(), r.boss_pos_z()]);
-        places.push(Place { kind: Kind::Boss, id, name, region, flag: r.defeat_boss_flag_id(), pos, done: false, layer: layer_of(r.boss_map_area_no(), pos) });
+        places.push(Place { kind: Kind::Boss, id, name: name.into(), region: region.into(), flag: r.defeat_boss_flag_id(), pos, done: false, layer: layer_of(r.boss_map_area_no(), pos) });
     }
     // World pickups (tools/mapx/itemlocs.py): labelled with the nearest grace so lists read "near X".
-    let graces: Vec<(String, GPos)> = places.iter().filter(|p| p.kind == Kind::Grace).filter_map(|p| Some((p.name.clone(), p.pos?))).collect();
+    let graces: Vec<(std::sync::Arc<str>, GPos)> = places.iter().filter(|p| p.kind == Kind::Grace).filter_map(|p| Some((p.name.clone(), p.pos?))).collect();
     for (i, l) in include_str!("../data/item_locs.tsv").lines().enumerate() {
         let f: Vec<&str> = l.split('\t').collect();
         let [name, a, x, z, px, py, pz, flag] = f[..] else { continue };
         let (Ok(a), Ok(x), Ok(z), Ok(px), Ok(py), Ok(pz), Ok(flag)) = (a.parse::<u8>(), x.parse::<u8>(), z.parse::<u8>(), px.parse::<f32>(), py.parse::<f32>(), pz.parse::<f32>(), flag.parse::<u32>()) else { continue };
         let Some(pos) = to_global(&conv, a, x, z, [px, py, pz]) else { continue };
         let near = graces.iter().filter(|(_, g)| g.world == pos.world).min_by(|p, q| p.1.dist2d(&pos).total_cmp(&q.1.dist2d(&pos))).map(|(n, _)| format!("near {n}")).unwrap_or_default();
-        places.push(Place { kind: Kind::Item, id: i as u32, name: name.to_string(), region: near, flag, pos: Some(pos), done: false, layer: layer_of(a, Some(pos)) });
+        places.push(Place { kind: Kind::Item, id: i as u32, name: name.into(), region: near.into(), flag, pos: Some(pos), done: false, layer: layer_of(a, Some(pos)) });
     }
     // Graces: region = nearest boss/area label is unreliable; leave empty, UI shows world instead.
     crate::log!("[world] {} graces+bosses, {} legacy map conversions", places.len(), conv.len());
@@ -179,12 +180,12 @@ fn build_static() -> Option<Static> {
     Some(Static { places, conv, lot_flags })
 }
 
-static LAST_OWNED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static LAST_OWNED: Mutex<Option<HashSet<std::sync::Arc<str>>>> = Mutex::new(None);
 
 /// Dev: why an item counts as obtained (owned now, and which of its lot flags are set).
 pub fn explain_item(name: &str) -> String {
     let n = name.to_lowercase();
-    let owned = LAST_OWNED.lock().unwrap().as_ref().is_some_and(|o| o.contains(&n));
+    let owned = LAST_OWNED.lock().unwrap().as_ref().is_some_and(|o| o.contains(n.as_str()));
     let flags = STATIC.lock().unwrap().as_ref().and_then(|s| s.lot_flags.get(&n).cloned()).unwrap_or_default();
     format!("owned={owned} flags={:?}", flags.iter().map(|f| (*f, flag(*f))).collect::<Vec<_>>())
 }
@@ -198,13 +199,24 @@ fn cat_name(c: eldenring::cs::ItemCategory) -> &'static str {
     match c { C::Weapon => "Weapon", C::Protector => "Armor", C::Accessory => "Talisman", C::Goods => "Item", C::Gem => "Ash of War", #[allow(unreachable_patterns)] _ => "?" }
 }
 
-static NAME_CACHE: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
+/// Item id -> (display name, lowercase name).
+static NAME_CACHE: Mutex<Option<HashMap<u32, (std::sync::Arc<str>, std::sync::Arc<str>)>>> = Mutex::new(None);
 
 /// Refresh the published UI data. Call from a game task every ~0.5 s.
 pub fn refresh() {
+    let t0 = std::time::Instant::now();
+    refresh_inner();
+    // Runs on the game thread twice a second: report if it ever gets slow enough to cause a hitch.
+    let ms = t0.elapsed().as_secs_f32() * 1000.0;
+    static WORST: std::sync::Mutex<f32> = std::sync::Mutex::new(4.0);
+    let mut w = WORST.lock().unwrap();
+    if ms > *w { *w = ms; crate::log!("[world] refresh took {ms:.1} ms (new worst)"); }
+}
+
+fn refresh_inner() {
     let mut st = STATIC.lock().unwrap();
     if st.is_none() { *st = build_static(); }
-    let Some(st) = st.as_ref() else { return };
+    let Some(st) = st.as_mut() else { return };
     let Ok(wcm) = (unsafe { WorldChrMan::instance() }) else { return };
     let Some(player) = wcm.main_player.as_ref() else { return };
     let bid = player.current_block_id;
@@ -222,34 +234,59 @@ pub fn refresh() {
     ui.level = pgd.level;
     ui.runes = pgd.rune_count;
 
-    ui.places = st.places.iter().map(|p| Place { done: flag(p.flag), ..p.clone() }).collect();
+    // Re-read a rotating quarter of the ~7,500 place flags per refresh (each costs a flag lookup);
+    // everything at once on the first refresh and when another character is loaded.
+    static PASS: Mutex<(u32, String)> = Mutex::new((0, String::new()));
+    let mut pass = PASS.lock().unwrap();
+    let full = pass.1 != ui.char_name;
+    if full { pass.1 = ui.char_name.clone(); }
+    let part = pass.0 % 4;
+    pass.0 = pass.0.wrapping_add(1);
+    drop(pass);
+    for (i, p) in st.places.iter_mut().enumerate() {
+        if full || i as u32 % 4 == part { p.done = flag(p.flag); }
+    }
+    ui.places = st.places.clone();
 
     // Inventory + storage with names.
     let mut cache = NAME_CACHE.lock().unwrap();
     let cache = cache.get_or_insert_with(HashMap::new);
-    let mut owned: HashSet<String> = HashSet::new();
     let inv = &pgd.equipment.equip_inventory_data.items_data;
     let storage = pgd.storage.as_ref().map(|s| &s.items_data);
+    // Names, sorting and the owned set only when the inventory changed (checksum of ids and counts).
+    let mut sum: u64 = 0xcbf2_9ce4_8422_2325;
+    for (items, tag) in [(Some(inv), 1u64), (storage, 2)] {
+        for e in items.into_iter().flat_map(|i| i.items()) {
+            sum = (sum ^ (e.item_id.into_inner() as u64) << 32 ^ e.quantity as u64 ^ tag).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    static INV: Mutex<Option<(u64, Vec<InvItem>, HashSet<std::sync::Arc<str>>)>> = Mutex::new(None);
+    let mut inv_cache = INV.lock().unwrap();
+    if let Some((_, items, owned)) = inv_cache.as_ref().filter(|c| c.0 == sum) {
+        ui.items = items.clone();
+        *LAST_OWNED.lock().unwrap() = Some(owned.clone());
+    } else {
+    let mut owned: HashSet<std::sync::Arc<str>> = HashSet::new();
     for (items, in_storage) in [(Some(inv), false), (storage, true)] {
         let Some(items) = items else { continue };
         for e in items.items() {
             let raw = e.item_id.into_inner();
-            let name = match cache.get(&raw) {
-                Some(n) => n.clone(),
-                None => {
-                    let n = fmg::item_name(e.item_id.category(), e.item_id.param_id()).unwrap_or_default();
-                    cache.insert(raw, n.clone());
-                    n
-                }
-            };
+            let (name, lower) = cache.entry(raw).or_insert_with(|| {
+                let n = fmg::item_name(e.item_id.category(), e.item_id.param_id()).unwrap_or_default();
+                (n.as_str().into(), n.to_lowercase().into())
+            }).clone();
             if name.is_empty() { continue; }
-            owned.insert(name.to_lowercase());
+            owned.insert(lower);
             ui.items.push(InvItem { name, qty: e.quantity, cat: cat_name(e.item_id.category()), storage: in_storage });
         }
     }
     ui.items.sort_by(|a, b| a.name.cmp(&b.name));
-
     *LAST_OWNED.lock().unwrap() = Some(owned.clone());
+    *inv_cache = Some((sum, ui.items.clone(), owned));
+    }
+    drop(inv_cache);
+    let owned_guard = LAST_OWNED.lock().unwrap();
+    let owned = owned_guard.as_ref().unwrap();
     // Items the game hands out through item lots count only by their "received" flag: in NG+
     // (or with items added from outside the game) owning one says nothing about this world.
     // Items without such a flag count when owned (never in NG+, where everything carries over).
@@ -260,6 +297,7 @@ pub fn refresh() {
         _ => ng == 0 && owned.contains(name),
     };
     let (quests, made, alerts, unresolved) = quests::evaluate(&ui.places, &has_item, &ui.char_name);
+    drop(owned_guard);
     ui.alerts = alerts;
     ui.quests = quests;
     ui.choices_made = made;

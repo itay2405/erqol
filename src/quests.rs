@@ -248,7 +248,7 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
                 key, text: s.text.clone(),
                 done: auto == Some(true) || manual,
                 auto: auto == Some(true),
-                at_label: at.map(|p| if p.region.is_empty() { p.name.clone() } else { format!("{} - {}", p.region, p.name) }),
+                at_label: at.map(|p| if p.region.is_empty() { p.name.to_string() } else { format!("{} - {}", p.region, p.name) }),
                 at: at.and_then(|p| p.pos),
                 requires: (!s.requires.is_empty()).then(|| s.requires.clone()),
                 warn: (!s.warn.is_empty()).then(|| s.warn.clone()),
@@ -266,7 +266,7 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
             let p = find_place(places, spec)?;
             let next_at = steps.iter().find(|s| !s.done).and_then(|s| s.at);
             if let (Some(n), Some(pos)) = (next_at, p.pos) { if n.dist2d(&pos) < 150.0 { return None; } }
-            Some((q.npc.clone(), p.name.clone(), p.pos))
+            Some((q.npc.clone(), p.name.to_string(), p.pos))
         }).flatten();
         let mut ended = None;
         if done < steps.len() {

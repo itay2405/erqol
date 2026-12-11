@@ -133,23 +133,6 @@ fn theme(ctx: &mut Context) {
     set(st, C::TextSelectedBg, [0.46, 0.38, 0.23, 0.6]);
 }
 
-/// Shown instead of everything else when the game version is unsupported (20 s after the title).
-pub struct Notice { text: String, start: Option<Instant> }
-impl Notice { pub fn new(text: String) -> Self { Self { text, start: None } } }
-impl ImguiRenderLoop for Notice {
-    fn initialize<'a>(&'a mut self, ctx: &mut Context, _rc: &'a mut dyn RenderContext) { ctx.set_ini_filename(None); }
-    fn render(&mut self, ui: &mut Ui) {
-        let t = self.start.get_or_insert_with(Instant::now).elapsed().as_secs_f32();
-        if t > 30.0 { return; }
-        let [w, _] = ui.io().display_size;
-        let dl = ui.get_background_draw_list();
-        let sz = ui.calc_text_size(&self.text);
-        let (x, y) = (w * 0.5 - sz[0] * 0.5, 40.0);
-        dl.add_rect([x - 14.0, y - 10.0], [x + sz[0] + 14.0, y + sz[1] + 10.0], col([20, 10, 6], 0.85)).filled(true).rounding(5.0).build();
-        dl.add_text([x, y], col([255, 200, 120], 1.0), &self.text);
-    }
-}
-
 impl ImguiRenderLoop for Overlay {
     fn initialize<'a>(&'a mut self, ctx: &mut Context, _rc: &'a mut dyn RenderContext) {
         ctx.set_ini_filename(None);

@@ -69,6 +69,8 @@ pub mod dinput {
     static STATE: OnceLock<&'static GenericDetour<GetState>> = OnceLock::new();
     /// DIK scan code reported as held on the keyboard (auto-continue), 0 = none.
     pub static INJECT_KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    /// A real key or mouse button was down in a read (before our injection); auto-continue cancels on it.
+    pub static USER_INPUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     static DATA: OnceLock<&'static GenericDetour<GetData>> = OnceLock::new();
 
     const IID_DI8W: GUID = GUID::from_u128(0xBF798031_483A_4DA2_AA99_5D64ED369700);
@@ -77,6 +79,12 @@ pub mod dinput {
     extern "system" fn get_state(dev: *mut c_void, n: u32, buf: *mut c_void) -> i32 {
         let r = STATE.get().map(|d| d.call(dev, n, buf)).unwrap_or(-1);
         if r >= 0 && super::active() && !buf.is_null() { unsafe { std::ptr::write_bytes(buf as *mut u8, 0, n as usize) }; }
+        if r >= 0 && !buf.is_null() {
+            let b = unsafe { std::slice::from_raw_parts(buf as *const u8, n as usize) };
+            // Keyboard: 256 key bytes. Mouse (DIMOUSESTATE/2): buttons after the three i32 axes.
+            let real = match n { 256 => b.iter().any(|x| x & 0x80 != 0), 16 | 20 => b[12..].iter().any(|x| x & 0x80 != 0), _ => false };
+            if real { USER_INPUT.store(true, std::sync::atomic::Ordering::Relaxed); }
+        }
         let k = INJECT_KEY.load(std::sync::atomic::Ordering::Relaxed);
         if r >= 0 && k != 0 && n == 256 && !buf.is_null() { unsafe { *(buf as *mut u8).add(k as usize) = 0x80 }; }
         r

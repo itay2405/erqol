@@ -154,7 +154,7 @@ fn dist_label(m: f32) -> String { if m >= 1000.0 { format!("{:.1} km", m / 1000.
 fn nearest_grace<'a>(d: &'a UiData, p: &GPos) -> Option<(&'a str, f32)> {
     d.places.iter()
         .filter(|g| g.kind == Kind::Grace && g.done)
-        .filter_map(|g| g.pos.filter(|q| q.world == p.world).map(|q| (g.name.as_str(), q.dist2d(p))))
+        .filter_map(|g| g.pos.filter(|q| q.world == p.world).map(|q| (&*g.name, q.dist2d(p))))
         .min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
@@ -293,7 +293,8 @@ fn choice_banner(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, s: f32) 
     let dl = ui.get_background_draw_list();
     let lh = ui.text_line_height_with_spacing();
     let wd = lines.iter().map(|(t, _)| ui.calc_text_size(t)[0]).fold(0.0, f32::max) + 36.0 * s;
-    let (x, y) = (w * 0.5 - wd * 0.5, h * 0.62);
+    // Under the compass: lower down it covered dialogue subtitles and the "E: Talk" prompt.
+    let (x, y) = (w * 0.5 - wd * 0.5, h * 0.105);
     let ht = lines.len() as f32 * lh + 20.0 * s;
     dl.add_rect([x, y], [x + wd, y + ht], c32([20, 10, 6], 0.86)).filled(true).rounding(5.0 * s).build();
     dl.add_rect([x, y], [x + wd, y + ht], c32([255, 140, 70], 0.9)).rounding(5.0 * s).thickness(2.0 * s).build();
@@ -987,7 +988,7 @@ fn places_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&crate::world::Plac
         for (i, pl) in sorted.iter().enumerate() {
             let _id = ui.push_id_usize(i);
             if pl.pos.is_some() && ui.small_button("Go") {
-                st.waypoint = Some(Waypoint { label: pl.name.clone(), pos: pl.pos.unwrap() });
+                st.waypoint = Some(Waypoint { label: pl.name.to_string(), pos: pl.pos.unwrap() });
             }
             ui.same_line();
             ui.text_colored(if pl.done { DONE } else { [0.92, 0.92, 0.92, 1.0] }, &pl.name);

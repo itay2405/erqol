@@ -57,6 +57,20 @@ fn guarded(name: &str, f: impl FnOnce()) {
     }
 }
 
+/// Tell the player once per game version that erqol is running in reduced mode. A message box from
+/// our own thread: hooking the renderer outside the normal start-up path can deadlock the game.
+fn notice_unsupported(dir: &std::path::Path, why: &str) {
+    let marker = dir.join("erqol_unsupported_seen.txt");
+    if std::fs::read_to_string(&marker).is_ok_and(|s| s == why) { return; }
+    let _ = std::fs::write(&marker, why);
+    let text = format!("erqol: {why}.\n\nThe game will run normally. Logos, FPS, ultrawide, camera, rune and respawn tweaks still work; the mod manager, map, tracker and enemy bars are off until erqol is updated for this game version.\0");
+    std::thread::spawn(move || {
+        use windows::Win32::UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MessageBoxW};
+        let t: Vec<u16> = text.encode_utf16().collect();
+        unsafe { MessageBoxW(None, windows::core::PCWSTR(t.as_ptr()), windows::core::w!("erqol"), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND) };
+    });
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ()) -> bool {
     if reason != 1 {
@@ -76,14 +90,7 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
     features::sync(&cfg);
     if let Err(e) = version::check() {
         log!("[init] {e}: only the code patches are active until erqol is updated for this game version");
-        std::thread::spawn(move || {
-            let r = hudhook::Hudhook::builder()
-                .with::<hudhook::hooks::dx12::ImguiDx12Hooks>(overlay::Notice::new(format!("erqol: this game version isn't supported yet ({e}).\nLogos, FPS, ultrawide, camera, rune and respawn tweaks still work; the menus, map and trackers are off until erqol is updated.")))
-                .with_hmodule(hudhook::windows::Win32::Foundation::HINSTANCE(HMODULE_RAW.load(Ordering::Relaxed) as *mut _))
-                .build()
-                .apply();
-            log!("[overlay] notice hooks: {r:?}");
-        });
+        notice_unsupported(&dir, e);
         return true;
     }
     menu::init_pause();
