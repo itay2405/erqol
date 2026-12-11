@@ -52,6 +52,13 @@ while i < len(a):
         for k in range(1, 21): u.SetCursorPos(pt.x + x0 + (x1 - x0) * k // 20, pt.y + y0 + (y1 - y0) * k // 20); time.sleep(0.02)
         time.sleep(0.1); send(INP(type=0, u=U_(mi=MI(0, 0, 0, 4, 0, 0)))); time.sleep(0.06)
         i += 5
+    elif c in ('wheel', 'hover'):  # wheel x y notches (+ = up/zoom in) | hover x y: put the cursor on a client point
+        h = game(); pt = w.POINT(0, 0); u.ClientToScreen(h, ctypes.byref(pt))
+        u.SetCursorPos(pt.x + int(a[i+1]), pt.y + int(a[i+2])); time.sleep(0.15)
+        if c == 'hover': i += 3; continue
+        n = int(a[i+3])
+        for _ in range(abs(n)): send(INP(type=0, u=U_(mi=MI(0, 0, ctypes.c_ulong(120 if n > 0 else -120 & 0xFFFFFFFF).value, 0x0800, 0, 0)))); time.sleep(0.12)
+        i += 4
     elif c == 'mmove':  # relative mouse move in 20 steps (turns the camera)
         dx, dy = int(a[i+1]), int(a[i+2])
         for _ in range(20): send(INP(type=0, u=U_(mi=MI(dx // 20, dy // 20, 0, 1, 0, 0)))); time.sleep(0.01)

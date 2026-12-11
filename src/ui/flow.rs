@@ -17,6 +17,10 @@ pub struct FlowState {
     detail: bool,
     /// Where the left button went down (a click is a release that barely moved).
     press: [f32; 2],
+    /// Overview zoom (0 = not set yet = 100%) and a scroll to re-apply for a few frames after zooming
+    /// (imgui clamps a scroll against last frame's content size, so one frame isn't enough).
+    zoom: f32,
+    rescroll: Option<([f32; 2], u8)>,
 }
 
 const GROUPS: [(&str, &str); 4] = [("Main Story", "Main story"), ("Ending", "Endings"), ("NPC Quest", "NPC questlines"), ("Shadow of the Erdtree", "Shadow of the Erdtree")];
@@ -338,6 +342,19 @@ fn dashed(dl: &super::imgui::DrawListMut, a: [f32; 2], b: [f32; 2], col: super::
     seg(a, [b[0], a[1]]); seg([b[0], a[1]], b); seg(b, [a[0], b[1]]); seg([a[0], b[1]], a);
 }
 
+/// First line of `t` wrapped to `w`, with an ellipsis when the rest doesn't fit.
+fn one_line(ui: &Ui, t: &str, w: f32) -> String {
+    let l = hud::wrap_px(ui, t, w);
+    match l.len() { 0 => String::new(), 1 => l[0].clone(), _ => { let mut f = hud::wrap_px(ui, t, w - ui.calc_text_size("...")[0]).swap_remove(0); f.push_str("..."); f } }
+}
+
+/// Filled arrowhead with its tip at `tip`, pointing along `dir` (unit vector).
+fn arrow(dl: &super::imgui::DrawListMut, tip: [f32; 2], dir: [f32; 2], size: f32, col: super::imgui::ImColor32) {
+    let (bx, by) = (tip[0] - dir[0] * size, tip[1] - dir[1] * size);
+    let (nx, ny) = (-dir[1] * size * 0.55, dir[0] * size * 0.55);
+    dl.add_triangle(tip, [bx + nx, by + ny], [bx - nx, by - ny], col).filled(true).build();
+}
+
 fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
     let kinds: &[&str] = match st.flow.filter { 1 => &["Main Story", "Ending"], 2 => &["NPC Quest"], 3 => &["Shadow of the Erdtree"], _ => &["Main Story", "NPC Quest", "Ending", "Shadow of the Erdtree"] };
     let mut qs: Vec<&QuestView> = d.quests.iter()
@@ -347,8 +364,19 @@ fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
     qs.sort_by_key(|q| ["NPC Quest", "Main Story", "Ending", "Shadow of the Erdtree"].iter().position(|k| *k == q.kind).unwrap_or(9));
     if qs.is_empty() { ui.text_disabled("No questlines match."); return; }
     let spoil = st.flow.spoilers;
-    let lh = ui.text_line_height();
-    let (cw, pad, gap_x, gap_y) = (196.0f32, 7.0f32, 26.0f32, 22.0f32);
+    if st.flow.zoom <= 0.0 { st.flow.zoom = 1.0; }
+    let z = st.flow.zoom;
+
+    // Legend and zoom.
+    let legend = [("\u{2713} done", [130u8, 186, 116]), ("\u{25c6} next", hud::GOLD), ("\u{2715} lost", hud::EMBER), ("dashed = missable", hud::DIM), ("gold ribbon = boss", hud::GOLD), ("\u{25c7} choice", hud::GOLD), ("\u{2192} needs first", hud::SKY)];
+    for (k, (t, c)) in legend.iter().enumerate() { if k > 0 { ui.same_line_with_spacing(0.0, 16.0); } ui.text_colored(rgba(*c), t); }
+    ui.same_line_with_spacing(0.0, 22.0);
+    ui.text_disabled(format!("Zoom {:.0}%  (?)", z * 100.0));
+    if ui.is_item_hovered() { ui.tooltip_text("Mouse wheel: zoom in and out around the cursor\nDrag: pan\nClick a step: set its waypoint\nClick a questline's name: open it on its own\nHover a column: its arrows light up"); }
+    if (z - 1.0).abs() > 0.01 {
+        ui.same_line();
+        if ui.small_button("100%") { st.flow.zoom = 1.0; st.flow.rescroll = Some(([0.0, 0.0], 3)); }
+    }
 
     // Items per column: steps plus reached choices. Rows line up on milestone bosses (the guide's ribbons).
     enum It<'a> { Step(usize), Choice(&'a Choice) }
@@ -372,35 +400,35 @@ fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
         }
     }
     let nrows = rows.iter().filter_map(|r| r.last().map(|x| x + 1)).max().unwrap_or(0);
-    // Box text and heights; each row is as tall as its tallest box.
-    let texts: Vec<Vec<Vec<String>>> = cols.iter().enumerate().map(|(k, c)| c.iter().map(|it| match it {
-        It::Step(i) => hud::wrap_px(ui, &qs[k].steps[*i].text, cw - 2.0 * pad - 6.0),
-        It::Choice(c) => hud::wrap_px(ui, &format!("Choice: {}", c.question), cw - 2.0 * pad - 30.0),
-    }).collect()).collect();
-    let mut row_h = vec![0.0f32; nrows];
-    for (k, c) in texts.iter().enumerate() { for (i, t) in c.iter().enumerate() { row_h[rows[k][i]] = row_h[rows[k][i]].max(t.len() as f32 * lh + 2.0 * pad); } }
-    for h in &mut row_h { *h = h.max(lh + 2.0 * pad); }
-    let header_h = 2.0 * lh + 22.0;
-    let mut row_y = vec![0.0f32; nrows + 1];
-    for r in 0..nrows { row_y[r + 1] = row_y[r] + row_h[r] + gap_y; }
-    let end_y = row_y[nrows] + 10.0;
     let unlocks = |q: &QuestView| -> Vec<&str> {
         d.quests.iter().filter(|e| e.kind == "Ending" && e.id != q.id && e.steps.iter().any(|s| s.requires.as_deref() == Some(&q.id))).map(|e| e.name.as_str()).collect()
     };
-    let total_w = qs.len() as f32 * (cw + gap_x) + 40.0;
-    let total_h = header_h + end_y + 4.0 * lh + 60.0;
-
-    // Legend.
-    let legend = [("\u{2713} done", [130u8, 186, 116]), ("\u{25c6} next", hud::GOLD), ("\u{2715} lost", hud::EMBER), ("dashed = missable", hud::DIM), ("gold ribbon = boss / milestone", hud::GOLD), ("\u{25c7} choice", hud::GOLD)];
-    for (k, (t, c)) in legend.iter().enumerate() { if k > 0 { ui.same_line_with_spacing(0.0, 18.0); } ui.text_colored(rgba(*c), t); }
-    ui.same_line_with_spacing(0.0, 18.0);
-    ui.text_disabled("Drag to pan  \u{b7}  click a box for its waypoint  \u{b7}  click a name to open it");
 
     let mut tip: Option<String> = None;
     let mut set_wp: Option<Waypoint> = None;
     let mut open: Option<String> = None;
     let mut press = st.flow.press;
-    ui.child_window("flow_overview").horizontal_scrollbar(true).build(|| {
+    let mut new_zoom: Option<(f32, [f32; 2])> = None;
+    let rescroll = st.flow.rescroll;
+    ui.child_window("flow_overview").horizontal_scrollbar(true).scrollable(false).build(|| {
+        // Everything scales with the zoom: text through the window font scale, sizes by `z`.
+        ui.set_window_font_scale(z);
+        let lh = ui.text_line_height();
+        let (cw, pad, gap_x, gap_y) = (196.0 * z, 7.0 * z, 34.0 * z, 24.0 * z);
+        let texts: Vec<Vec<Vec<String>>> = cols.iter().enumerate().map(|(k, c)| c.iter().map(|it| match it {
+            It::Step(i) => hud::wrap_px(ui, &qs[k].steps[*i].text, cw - 2.0 * pad - 10.0 * z),
+            It::Choice(c) => hud::wrap_px(ui, &format!("Choice: {}", c.question), cw - 2.0 * pad - 30.0 * z),
+        }).collect()).collect();
+        let mut row_h = vec![0.0f32; nrows];
+        for (k, c) in texts.iter().enumerate() { for (i, t) in c.iter().enumerate() { row_h[rows[k][i]] = row_h[rows[k][i]].max(t.len() as f32 * lh + 2.0 * pad); } }
+        for h in &mut row_h { *h = h.max(lh + 2.0 * pad); }
+        let header_h = 2.0 * lh + 22.0 * z;
+        let mut row_y = vec![0.0f32; nrows + 1];
+        for r in 0..nrows { row_y[r + 1] = row_y[r] + row_h[r] + gap_y; }
+        let end_y = row_y[nrows] + 10.0 * z;
+        let total_w = qs.len() as f32 * (cw + gap_x) + 40.0 * z;
+        let total_h = header_h + end_y + 5.0 * lh + 60.0 * z;
+
         // The canvas is one invisible button: dragging it pans (and doesn't move the window).
         let o = ui.cursor_screen_pos();
         ui.invisible_button("##flowcanvas", [total_w, total_h]);
@@ -409,38 +437,101 @@ fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
             ui.set_scroll_x(ui.scroll_x() - dlt[0]);
             ui.set_scroll_y(ui.scroll_y() - dlt[1]);
         }
+        if let Some((sc, _)) = rescroll { ui.set_scroll_x(sc[0]); ui.set_scroll_y(sc[1]); }
         let dragging = ui.is_mouse_dragging(MouseButton::Left);
         let view = (ui.window_pos(), [ui.window_pos()[0] + ui.window_size()[0], ui.window_pos()[1] + ui.window_size()[1]]);
         let dl = ui.get_window_draw_list();
         let mouse = ui.io().mouse_pos;
         let hovered = ui.is_window_hovered();
+        // Wheel zooms around the point under the cursor.
+        let wheel = ui.io().mouse_wheel;
+        if hovered && wheel != 0.0 {
+            let nz = (z * if wheel > 0.0 { 1.15 } else { 1.0 / 1.15 }).clamp(0.35, 1.8);
+            if (nz - z).abs() > 1e-3 {
+                let (mx, my) = (mouse[0] - view.0[0], mouse[1] - view.0[1]);
+                let (cx, cy) = (mx + ui.scroll_x(), my + ui.scroll_y());
+                new_zoom = Some((nz, [(cx * nz / z - mx).max(0.0), (cy * nz / z - my).max(0.0)]));
+            }
+        }
         let inside = |a: [f32; 2], b: [f32; 2]| hovered && mouse[0] >= a[0] && mouse[0] <= b[0] && mouse[1] >= a[1] && mouse[1] <= b[1];
         if ui.is_mouse_clicked(MouseButton::Left) { press = mouse; }
         let clicked = ui.is_mouse_released(MouseButton::Left) && !dragging && (mouse[0] - press[0]).powi(2) + (mouse[1] - press[1]).powi(2) < 16.0;
-        let x_of = |k: usize| o[0] + 20.0 + k as f32 * (cw + gap_x);
+        let x_of = |k: usize| o[0] + 20.0 * z + k as f32 * (cw + gap_x);
         let y0 = o[1] + header_h;
+        let box_of = |k: usize, i: usize| { let r = rows[k][i]; ([x_of(k), y0 + row_y[r]], [x_of(k) + cw, y0 + row_y[r] + row_h[r]]) };
+        let end_box = |k: usize| ([x_of(k) + 14.0 * z, y0 + end_y], [x_of(k) + cw - 14.0 * z, y0 + end_y + 2.0 * lh + 12.0 * z]);
+        // Which column the mouse is over (its arrows light up, the rest step back).
+        let hot_col = (0..qs.len()).find(|&k| hovered && mouse[0] >= x_of(k) - gap_x * 0.5 && mouse[0] < x_of(k) + cw + gap_x * 0.5);
+
         // Milestone ribbons across every column that has the milestone.
         for m in 0..MILESTONES.len() {
             let hits: Vec<(usize, usize)> = cols.iter().enumerate().filter_map(|(k, c)| c.iter().position(|it| matches!(it, It::Step(i) if milestone(&qs[k].steps[*i].text) == Some(m))).map(|i| (k, rows[k][i]))).collect();
             if hits.len() < 2 { continue; }
             let r = hits[0].1;
-            let (xa, xb) = (x_of(hits.iter().map(|h| h.0).min().unwrap()) - 10.0, x_of(hits.iter().map(|h| h.0).max().unwrap()) + cw + 10.0);
+            let (xa, xb) = (x_of(hits.iter().map(|h| h.0).min().unwrap()) - 10.0 * z, x_of(hits.iter().map(|h| h.0).max().unwrap()) + cw + 10.0 * z);
             let ym = y0 + row_y[r] + row_h[r] * 0.5;
-            dl.add_rect([xa, ym - 4.0], [xb, ym + 4.0], hud::c(hud::GOLD, 0.18)).filled(true).build();
-            dl.add_line([xa, ym - 4.0], [xb, ym - 4.0], hud::c(hud::GOLD, 0.35)).build();
-            dl.add_line([xa, ym + 4.0], [xb, ym + 4.0], hud::c(hud::GOLD, 0.35)).build();
+            dl.add_rect([xa, ym - 4.0 * z], [xb, ym + 4.0 * z], hud::c(hud::GOLD, 0.18)).filled(true).build();
+            dl.add_line([xa, ym - 4.0 * z], [xb, ym - 4.0 * z], hud::c(hud::GOLD, 0.35)).build();
+            dl.add_line([xa, ym + 4.0 * z], [xb, ym + 4.0 * z], hud::c(hud::GOLD, 0.35)).build();
         }
+
+        // Column spines: one arrow from each box to the next, so every column reads downwards.
+        for (k, q) in qs.iter().enumerate() {
+            let x = x_of(k);
+            if x > view.1[0] + 40.0 || x + cw < view.0[0] - 40.0 { continue; }
+            let col = COLS[k % COLS.len()];
+            let cx = x + cw * 0.5;
+            let a_sp = if hot_col == Some(k) { 0.95 } else { 0.6 };
+            let mut prev = y0 - 12.0 * z;
+            let ends: Vec<f32> = (0..cols[k].len()).map(|i| box_of(k, i).0[1]).chain(std::iter::once(end_box(k).0[1])).collect();
+            for (i, &top) in ends.iter().enumerate() {
+                dl.add_line([cx, prev], [cx, top - 1.0], hud::c(col, a_sp)).thickness(2.0 * z.max(0.7)).build();
+                if i > 0 || q.steps.is_empty() { arrow(&dl, [cx, top - 1.0], [0.0, 1.0], 7.0 * z.max(0.7), hud::c(col, a_sp)); }
+                if i < cols[k].len() { prev = box_of(k, i).1[1] + 1.0; }
+            }
+        }
+
+        // "Needs first" arrows: from the end of the questline you need, through the gaps between columns
+        // and rows (never across a box), into the side of the step that needs it.
+        let mut lanes: std::collections::HashMap<usize, f32> = Default::default();
+        for (k, q) in qs.iter().enumerate() {
+            for (i, it) in cols[k].iter().enumerate() {
+                let It::Step(si) = it else { continue };
+                let Some(rk) = q.steps[*si].requires.as_deref().and_then(|r| qs.iter().position(|x| x.id == r)) else { continue };
+                if rk == k { continue; }
+                let (a, b) = box_of(k, i);
+                let (ea, eb) = end_box(rk);
+                let lane = lanes.entry(rk).or_insert(0.0);
+                let off = *lane;
+                *lane = (*lane + 5.0 * z) % (gap_x * 0.5);
+                let right = rk < k;
+                let gs = if right { x_of(rk) + cw + gap_x * 0.25 + off } else { x_of(rk) - gap_x * 0.25 - off };
+                let gt = if right { a[0] - gap_x * 0.5 } else { b[0] + gap_x * 0.5 };
+                let ty = (a[1] + b[1]) * 0.5;
+                let yr = a[1] - gap_y * 0.5 + off * 0.3;
+                let sy = (ea[1] + eb[1]) * 0.5;
+                let pts = [[if right { eb[0] } else { ea[0] }, sy], [gs, sy], [gs, yr], [gt, yr], [gt, ty], [if right { a[0] } else { b[0] }, ty]];
+                let lit = hot_col == Some(k) || hot_col == Some(rk) || inside(a, b);
+                let dim = hot_col.is_some() && !lit;
+                let alpha = if lit { 1.0 } else if dim { 0.12 } else { 0.65 };
+                let rc = COLS[rk % COLS.len()];
+                let th = if lit { 2.4 } else { 1.5 } * z.max(0.7);
+                if lit { dl.add_polyline(pts.to_vec(), hud::c([0, 0, 0], 0.6)).thickness(th + 2.5).build(); }
+                dl.add_polyline(pts.to_vec(), hud::c(rc, alpha)).thickness(th).build();
+                let dir = if right { [1.0, 0.0] } else { [-1.0, 0.0] };
+                arrow(&dl, pts[5], dir, 9.0 * z.max(0.7), hud::c(rc, alpha));
+                dl.add_circle(pts[0], 3.5 * z.max(0.7), hud::c(rc, alpha)).filled(true).build();
+            }
+        }
+
         for (k, q) in qs.iter().enumerate() {
             let x = x_of(k);
             if x > view.1[0] + 40.0 || x + cw < view.0[0] - 40.0 { continue; }
             let col = COLS[k % COLS.len()];
             let next = q.next_index().filter(|_| q.ended.is_none() && q.started);
-            // Column spine.
-            let cx = x + cw * 0.5;
-            dl.add_line([cx, o[1] + header_h - 12.0], [cx, y0 + end_y], hud::c(col, 0.35)).thickness(2.0).build();
             for (i, it) in cols[k].iter().enumerate() {
                 let r = rows[k][i];
-                let (a, b) = ([x, y0 + row_y[r]], [x + cw, y0 + row_y[r] + row_h[r]]);
+                let (a, b) = box_of(k, i);
                 if b[1] < view.0[1] - 20.0 || a[1] > view.1[1] + 20.0 { continue; }
                 let lines = &texts[k][i];
                 let ty = a[1] + (row_h[r] - lines.len() as f32 * lh) * 0.5;
@@ -451,113 +542,120 @@ fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
                         let is_next = next == Some(*si);
                         let boss = is_boss(&s.text);
                         let missable = s.text.to_lowercase().contains("missable");
-                        let fill = if s.done { [26, 38, 24] } else if lost { [44, 22, 18] } else if boss { [58, 46, 20] } else { [col[0] / 4 + 12, col[1] / 4 + 12, col[2] / 4 + 12] };
+                        let fill = if s.done { [26, 40, 26] } else if lost { [46, 22, 18] } else if boss { [62, 48, 20] } else { [col[0] / 4 + 14, col[1] / 4 + 14, col[2] / 4 + 14] };
                         let edge = if s.done { [130, 186, 116] } else if lost { hud::EMBER } else if is_next || boss { hud::GOLD } else { col };
                         let hov = inside(a, b);
-                        if is_next { dl.add_rect([a[0] - 3.0, a[1] - 3.0], [b[0] + 3.0, b[1] + 3.0], hud::c(hud::GOLD, 0.25)).rounding(6.0).thickness(4.0).build(); }
+                        if is_next { dl.add_rect([a[0] - 3.0 * z, a[1] - 3.0 * z], [b[0] + 3.0 * z, b[1] + 3.0 * z], hud::c(hud::GOLD, 0.3)).rounding(6.0 * z).thickness(4.0 * z).build(); }
                         if boss {
                             // Ribbon: notched ends like the guide's boss banners.
-                            let n = 8.0;
-                            dl.add_rect([a[0] + n, a[1]], [b[0] - n, b[1]], hud::c(fill, 0.97)).filled(true).build();
+                            let n = 8.0 * z;
+                            dl.add_rect([a[0] + n, a[1]], [b[0] - n, b[1]], hud::c(fill, 0.98)).filled(true).build();
                             for (xe, dir) in [(a[0], 1.0f32), (b[0], -1.0f32)] {
-                                dl.add_triangle([xe, a[1]], [xe + dir * n, a[1]], [xe + dir * n, (a[1] + b[1]) * 0.5], hud::c(fill, 0.97)).filled(true).build();
-                                dl.add_triangle([xe, b[1]], [xe + dir * n, b[1]], [xe + dir * n, (a[1] + b[1]) * 0.5], hud::c(fill, 0.97)).filled(true).build();
+                                dl.add_triangle([xe, a[1]], [xe + dir * n, a[1]], [xe + dir * n, (a[1] + b[1]) * 0.5], hud::c(fill, 0.98)).filled(true).build();
+                                dl.add_triangle([xe, b[1]], [xe + dir * n, b[1]], [xe + dir * n, (a[1] + b[1]) * 0.5], hud::c(fill, 0.98)).filled(true).build();
                             }
-                            dl.add_line([a[0] + n, a[1]], [b[0] - n, a[1]], hud::c(edge, 0.9)).thickness(1.4).build();
-                            dl.add_line([a[0] + n, b[1]], [b[0] - n, b[1]], hud::c(edge, 0.9)).thickness(1.4).build();
+                            let ec = if hov { hud::TEXT } else { edge };
+                            dl.add_line([a[0] + n, a[1]], [b[0] - n, a[1]], hud::c(ec, 0.95)).thickness(1.4).build();
+                            dl.add_line([a[0] + n, b[1]], [b[0] - n, b[1]], hud::c(ec, 0.95)).thickness(1.4).build();
                         } else {
-                            dl.add_rect(a, b, hud::c(fill, 0.97)).filled(true).rounding(4.0).build();
-                            if missable && !s.done { dashed(&dl, a, b, hud::c(edge, 0.9)); }
-                            else { dl.add_rect(a, b, hud::c(if hov { hud::TEXT } else { edge }, if hov || is_next { 1.0 } else { 0.6 })).rounding(4.0).thickness(if is_next { 1.8 } else { 1.0 }).build(); }
+                            dl.add_rect(a, b, hud::c(fill, 0.98)).filled(true).rounding(4.0 * z).build();
+                            // Column colour stripe on the left, so a box is recognisable far from its header.
+                            dl.add_rect(a, [a[0] + 4.0 * z, b[1]], hud::c(col, 0.95)).filled(true).rounding(2.0).build();
+                            if missable && !s.done { dashed(&dl, a, b, hud::c(if hov { hud::TEXT } else { edge }, 0.95)); }
+                            else { dl.add_rect(a, b, hud::c(if hov { hud::TEXT } else { edge }, if hov || is_next { 1.0 } else { 0.7 })).rounding(4.0 * z).thickness(if is_next { 1.8 } else { 1.0 }).build(); }
                         }
-                        let tcol = if s.done { [190, 214, 180] } else if lost { [210, 160, 150] } else { [236, 228, 212] };
-                        for (j, l) in lines.iter().enumerate() {
-                            let w = ui.calc_text_size(l)[0];
-                            hud::text(&dl, [a[0] + (cw - w) * 0.5, ty + lh * j as f32], tcol, 1.0, l);
+                        let tcol = if s.done { [196, 220, 186] } else if lost { [214, 166, 156] } else { [240, 232, 216] };
+                        if z >= 0.5 {
+                            for (j, l) in lines.iter().enumerate() {
+                                let w = ui.calc_text_size(l)[0];
+                                hud::text(&dl, [a[0] + 2.0 * z + (cw - w) * 0.5, ty + lh * j as f32], tcol, 1.0, l);
+                            }
                         }
                         let mark = if s.done { Some(("\u{2713}", [130u8, 186, 116])) } else if lost { Some(("\u{2715}", hud::EMBER)) } else { None };
                         if let Some((g, c)) = mark {
-                            let ctr = [b[0] - 4.0, a[1] + 4.0];
-                            dl.add_circle(ctr, 10.0, hud::c([16, 14, 12], 1.0)).filled(true).build();
-                            dl.add_circle(ctr, 10.0, hud::c(c, 0.9)).thickness(1.4).build();
+                            let ctr = [b[0] - 4.0 * z, a[1] + 4.0 * z];
+                            dl.add_circle(ctr, 10.0 * z, hud::c([16, 14, 12], 1.0)).filled(true).build();
+                            dl.add_circle(ctr, 10.0 * z, hud::c(c, 0.9)).thickness(1.4).build();
                             let gs = ui.calc_text_size(g);
                             hud::text(&dl, [ctr[0] - gs[0] * 0.5, ctr[1] - gs[1] * 0.5], c, 1.0, g);
                         }
                         if hov {
                             let mut t = format!("{}\n{}", q.name, s.text);
                             if let Some(l) = &s.at_label { t += &format!("\n\u{25c6} {l}"); }
+                            if let Some(r) = s.requires.as_deref().and_then(|r| d.quests.iter().find(|x| x.id == r)) {
+                                t += &format!("\n\u{2192} Needs {} first{}", r.name, if r.complete() { " (done)" } else { "" });
+                            }
                             if let Some(w) = s.warn.as_ref().filter(|_| !s.done) { t += &format!("\n\u{26a0} {w}"); }
                             t += if s.done { "\nDone" } else if lost { "\nLost: this questline has ended" } else if is_next { "\nNext step" } else { "\nLater" };
                             if s.at.is_some() { t += "\nClick: set the waypoint here"; }
                             tip = Some(t);
                             if clicked { if let (Some(p), Some(l)) = (s.at, &s.at_label) { set_wp = Some(Waypoint { label: format!("{}: {l}", q.name), pos: p }); } }
                         }
-                        // "Needs first": a line in that questline's colour from its column to this box.
-                        if let Some(rk) = s.requires.as_deref().and_then(|r| qs.iter().position(|x| x.id == r)) {
-                            let rc = COLS[rk % COLS.len()];
-                            let from = [x_of(rk) + if rk < k { cw } else { 0.0 }, y0 + end_y];
-                            let to = [if rk < k { a[0] } else { b[0] }, (a[1] + b[1]) * 0.5];
-                            let mid = [to[0] + if rk < k { -14.0 } else { 14.0 }, to[1]];
-                            dl.add_bezier_curve(from, [from[0], to[1]], [from[0], to[1]], mid, hud::c(rc, if hov { 0.9 } else { 0.28 })).thickness(if hov { 2.0 } else { 1.2 }).build();
-                            dl.add_line(mid, to, hud::c(rc, if hov { 0.9 } else { 0.28 })).thickness(1.2).build();
-                        }
                     }
                     It::Choice(c) => {
                         let made = d.choices_made.get(&c.id).copied();
                         let dc = if made.is_some() { [130, 186, 116] } else { hud::GOLD };
-                        let ctr = [a[0] + 14.0, (a[1] + b[1]) * 0.5];
-                        dl.add_rect(a, b, hud::c([30, 26, 18], 0.95)).filled(true).rounding(4.0).build();
-                        hud::diamond(&dl, ctr, 9.0, hud::c(dc, 1.0), true);
-                        for (j, l) in lines.iter().enumerate() { hud::text(&dl, [a[0] + 30.0, ty + lh * j as f32], dc, 1.0, l); }
-                        if inside(a, b) {
+                        let ctr = [a[0] + 14.0 * z, (a[1] + b[1]) * 0.5];
+                        let hov = inside(a, b);
+                        dl.add_rect(a, b, hud::c([30, 26, 18], 0.97)).filled(true).rounding(4.0 * z).build();
+                        dl.add_rect(a, b, hud::c(if hov { hud::TEXT } else { dc }, 0.6)).rounding(4.0 * z).build();
+                        hud::diamond(&dl, ctr, 9.0 * z, hud::c(dc, 1.0), true);
+                        if z >= 0.5 { for (j, l) in lines.iter().enumerate() { hud::text(&dl, [a[0] + 30.0 * z, ty + lh * j as f32], dc, 1.0, l); } }
+                        if hov {
                             let mut t = format!("{}\n", c.question);
                             for (oi, op) in c.option.iter().enumerate() { t += &format!("\n{} {}: {}", if made == Some(oi) { "\u{2713}" } else { "\u{25c7}" }, op.label, op.result); }
-                            tip = Some(t + "\n\nOpen the questline to plan this choice");
+                            tip = Some(t + "\n\nClick: open the questline to plan this choice");
                             if clicked { open = Some(q.id.clone()); }
                         }
                     }
                 }
             }
             // The end of the line, on one row for every column (the guide's ENDS row).
-            let (ea, eb) = ([x + 14.0, y0 + end_y], [x + cw - 14.0, y0 + end_y + 2.0 * lh + 12.0]);
+            let (ea, eb) = end_box(k);
             let (et, ec) = if q.ended.is_some() { ("Ended early", hud::EMBER) } else if q.complete() { ("Complete", [130, 186, 116]) } else { ("Ends", hud::DIM) };
-            dl.add_rect(ea, eb, hud::c([col[0] / 3, col[1] / 3, col[2] / 3], 0.95)).filled(true).rounding(5.0).build();
-            dl.add_rect(ea, eb, hud::c(ec, 0.9)).rounding(5.0).thickness(1.6).build();
+            dl.add_rect(ea, eb, hud::c([col[0] / 3, col[1] / 3, col[2] / 3], 0.97)).filled(true).rounding(5.0 * z).build();
+            dl.add_rect(ea, eb, hud::c(ec, 0.9)).rounding(5.0 * z).thickness(1.6).build();
             let l1 = format!("{} {et}", if q.complete() { "\u{2713}" } else if q.ended.is_some() { "\u{2715}" } else { "\u{25c7}" });
             let w1 = ui.calc_text_size(&l1)[0];
-            hud::text(&dl, [x + (cw - w1) * 0.5, ea[1] + 6.0], ec, 1.0, &l1);
-            let short = hud::wrap_px(ui, &q.name, cw - 40.0).into_iter().next().unwrap_or_default();
+            hud::text(&dl, [x + (cw - w1) * 0.5, ea[1] + 6.0 * z], ec, 1.0, &l1);
+            let short = one_line(ui, &q.name, cw - 40.0 * z);
             let w2 = ui.calc_text_size(&short)[0];
-            hud::text(&dl, [x + (cw - w2) * 0.5, ea[1] + 6.0 + lh], hud::DIM, 0.95, &short);
+            hud::text(&dl, [x + (cw - w2) * 0.5, ea[1] + 6.0 * z + lh], hud::DIM, 0.95, &short);
             if inside(ea, eb) { tip = Some(q.ended.clone().unwrap_or_else(|| if q.complete() { "Questline complete".into() } else { "Where this questline ends".into() })); }
             // Endings it unlocks, under the row.
-            for (j, e) in unlocks(q).iter().enumerate() {
-                let t = format!("Unlocks: {e}");
-                let lines = hud::wrap_px(ui, &t, cw - 20.0);
-                for (m, l) in lines.iter().enumerate() {
-                    let w = ui.calc_text_size(l)[0];
-                    hud::text(&dl, [x + (cw - w) * 0.5, eb[1] + 8.0 + lh * (j * 2 + m) as f32], [170, 200, 240], 1.0, l);
+            let mut ly = eb[1] + 8.0 * z;
+            for e in unlocks(q) {
+                for l in hud::wrap_px(ui, &format!("Unlocks: {e}"), cw - 20.0 * z) {
+                    let w = ui.calc_text_size(&l)[0];
+                    hud::text(&dl, [x + (cw - w) * 0.5, ly], [170, 200, 240], 1.0, &l);
+                    ly += lh;
                 }
             }
             // Header banner, drawn last and pinned to the top while you scroll down (like a table header).
             let top = o[1].max(view.0[1]);
-            let (ha, hb) = ([x, top], [x + cw, top + header_h - 12.0]);
-            dl.add_rect(ha, hb, hud::c([col[0] / 3, col[1] / 3, col[2] / 3], 1.0)).filled(true).rounding(6.0).build();
-            dl.add_rect(ha, [hb[0], ha[1] + 4.0], hud::c(col, 1.0)).filled(true).rounding(2.0).build();
+            let (ha, hb) = ([x, top], [x + cw, top + header_h - 12.0 * z]);
+            dl.add_rect(ha, hb, hud::c([col[0] / 3, col[1] / 3, col[2] / 3], 1.0)).filled(true).rounding(6.0 * z).build();
+            dl.add_rect(ha, [hb[0], ha[1] + 4.0 * z], hud::c(col, 1.0)).filled(true).rounding(2.0).build();
             let hh = inside(ha, hb);
-            dl.add_rect(ha, hb, hud::c(if hh { hud::TEXT } else { col }, if hh { 1.0 } else { 0.7 })).rounding(6.0).thickness(1.2).build();
-            let name = hud::wrap_px(ui, &q.name, cw - 16.0).into_iter().next().unwrap_or_default();
+            dl.add_rect(ha, hb, hud::c(if hh || hot_col == Some(k) { hud::TEXT } else { col }, if hh { 1.0 } else { 0.75 })).rounding(6.0 * z).thickness(1.2).build();
+            let name = one_line(ui, &q.name, cw - 16.0 * z);
             let tw = ui.calc_text_size(&name)[0];
-            hud::text(&dl, [x + (cw - tw) * 0.5, top + 8.0], [245, 236, 214], 1.0, &name);
+            hud::text(&dl, [x + (cw - tw) * 0.5, top + 8.0 * z], [245, 236, 214], 1.0, &name);
             let (gl, gc) = status(q);
             let sub = format!("{gl}  {}/{}", q.done, q.steps.len());
             let sw = ui.calc_text_size(&sub)[0];
-            hud::text(&dl, [x + (cw - sw) * 0.5, top + 8.0 + lh], gc, 1.0, &sub);
+            hud::text(&dl, [x + (cw - sw) * 0.5, top + 8.0 * z + lh], gc, 1.0, &sub);
             if hh { tip = Some(format!("{}\n{}\nClick: open this questline", q.name, q.summary)); if clicked { open = Some(q.id.clone()); } }
         }
+        ui.set_window_font_scale(1.0);
     });
     if let Some(t) = tip { ui.tooltip(|| { ui.text(t); }); }
     if let Some(w) = set_wp { st.waypoint = Some(w); }
     st.flow.press = press;
+    st.flow.rescroll = match (new_zoom, st.flow.rescroll) {
+        (Some((nz, sc)), _) => { st.flow.zoom = nz; Some((sc, 3)) }
+        (None, Some((sc, n))) if n > 1 => Some((sc, n - 1)),
+        _ => None,
+    };
     if let Some(id) = open { st.flow.sel = Some(id); st.flow.detail = true; }
 }

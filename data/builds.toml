@@ -1,0 +1,469 @@
+# Build paths: what to get, upgrade and level, stage by stage through the game.
+# Checked by tools/mapx/validate_builds.py against the game's own item, grace and boss names.
+#
+#   stats   = target attributes at the end of a stage: vigor, mind, endurance, strength, dexterity,
+#             intelligence, faith, arcane (base values, before talismans)
+#   order   = which attribute to raise first when several are below target
+#   item.at = where the waypoint goes: item:<name> (the pickup itself), boss:<id>, grace:<name>
+#   item.up = upgrade level to reach by the end of this stage (regular weapons; somber ones use up/2.5)
+#   item.temp = shown as "use until ..." (a stopgap until something better)
+
+[[stage]]
+name = "Limgrave and Weeping Peninsula"
+level = "levels 1-35"
+goal = "Get Torrent, explore, beat Margit and Godrick"
+stones = "Smithing Stones [1]-[2]: Limgrave Tunnels and Morne Tunnel. Somber Smithing Stones [1]-[2]: catacombs and hero's graves. Golden Seeds (more flask charges) grow under small golden saplings; Sacred Tears (stronger flasks) sit at churches."
+
+[[stage]]
+name = "Liurnia and Caelid"
+level = "levels 35-70"
+goal = "Raya Lucaria (Rennala), then Radahn when the festival starts"
+stones = "Smithing Stones [3]-[4]: Raya Lucaria Crystal Tunnel, Gael Tunnel, Sellia Crystal Tunnel. The Crystalian at the end of Raya Lucaria Crystal Tunnel drops the Smithing-Stone Miner's Bell Bearing [1]: give it to the Twin Maiden Husks in the Roundtable Hold to buy [1] and [2] stones. Somber [3]-[5]: Liurnia's catacombs and the Academy."
+
+[[stage]]
+name = "Altus Plateau and Mt. Gelmir"
+level = "levels 70-100"
+goal = "Reach Leyndell; Volcano Manor and Rykard are optional but rewarding"
+stones = "Smithing Stones [5]-[6]: Altus Tunnel, Old Altus Tunnel, Seethewater Cave. Somber [5]-[7]: Sainted Hero's Grave, Wyndham Catacombs, Leyndell."
+
+[[stage]]
+name = "Leyndell and the Mountaintops"
+level = "levels 100-130"
+goal = "Morgott, then the Fire Giant"
+stones = "Smithing Stones [7]-[8] and Somber [8]-[9]: Leyndell, Zamor Ruins, Mountaintops of the Giants, Consecrated Snowfield, Mohgwyn Palace."
+
+[[stage]]
+name = "Endgame"
+level = "levels 130-150"
+goal = "Farum Azula, Leyndell Ashen Capital, the Elden Beast (Haligtree and Mohg if you like)"
+stones = "Ancient Dragon Smithing Stones (+25) and Somber Ancient Dragon Smithing Stones (+10): Crumbling Farum Azula, Miquella's Haligtree, Mohgwyn Palace, Leyndell Ashen Capital. Each is rare: spend them on the weapon you'll finish with."
+
+# ---------------------------------------------------------------------------------------------
+[[build]]
+id = "bleed"
+name = "Bleed samurai"
+stats_label = "Dexterity / Arcane"
+summary = "Fast katana hits that stack blood loss: a burst of damage that ignores most defences. Strong from the start, stronger with Rivers of Blood."
+order = ["vigor", "arcane", "dexterity", "endurance", "strength", "mind", "intelligence", "faith"]
+stats = [[22, 10, 14, 18, 18, 9, 9, 12], [35, 12, 18, 18, 25, 9, 9, 20], [45, 14, 20, 18, 30, 9, 9, 30], [55, 15, 22, 18, 35, 9, 9, 40], [60, 15, 25, 18, 40, 9, 9, 50]]
+tips = ["Arcane raises blood loss buildup on bleed weapons: past ~45 each point is worth less.", "Two-handing a katana helps meet its Strength requirement (Strength counts x1.5).", "Bleed is weak against undead, golems and most dragons; keep a second weapon for them."]
+
+[[build.item]]
+stage = 0
+name = "Uchigatana"
+kind = "Weapon"
+at = "item:Uchigatana"
+get = "Deathtouched Catacombs (Stormhill), on a corpse near the end. The Samurai class starts with it."
+up = 6
+why = "Built-in bleed and the best early katana."
+
+[[build.item]]
+stage = 0
+name = "Bloodhound's Fang"
+kind = "Weapon"
+at = "boss:1044350800"
+get = "Bloodhound Knight Darriwil, Forlorn Hound Evergaol (Limgrave, by the river south of the Stormhill shack)."
+up = 6
+temp = "Rivers of Blood"
+why = "Heavy bleed curved greatsword with a gap-closer skill; carries you through the early game."
+
+[[build.item]]
+stage = 1
+name = "Black Knife Tiche"
+kind = "Spirit"
+at = "boss:1033420800"
+get = "Alecto, Black Knife Ringleader, Ringleader's Evergaol (Moonlight Altar, Liurnia). Needs Ranni's quest progress to reach the altar."
+why = "One of the strongest spirit ashes; fast and hits hard."
+
+[[build.item]]
+stage = 3
+name = "Rivers of Blood"
+kind = "Weapon"
+at = "grace:Church of Repose"
+get = "Bloody Finger Okina invades at the Church of Repose (Mountaintops of the Giants) and drops it."
+up = 20
+why = "The build's main weapon: fire damage, bleed and the Corpse Piler skill."
+
+[[build.item]]
+stage = 4
+name = "Shard of Alexander"
+kind = "Talisman"
+get = "Finish Iron Fist Alexander's quest: he waits for a duel in Crumbling Farum Azula."
+why = "+15% skill damage (Corpse Piler)."
+
+[[build.item]]
+stage = 4
+name = "Rotten Winged Sword Insignia"
+kind = "Talisman"
+get = "Millicent's questline: side with her against the invaders at Miquella's Haligtree."
+why = "Attack goes up with each successive hit; katanas hit often."
+
+# ---------------------------------------------------------------------------------------------
+[[build]]
+id = "strength"
+name = "Colossal strength"
+stats_label = "Strength"
+summary = "Huge greatswords that stagger anything. Slow but every hit counts; easy to play with high Vigor and Endurance."
+order = ["vigor", "strength", "endurance", "dexterity", "mind", "intelligence", "faith", "arcane"]
+stats = [[22, 10, 16, 20, 13, 9, 9, 7], [35, 12, 22, 40, 14, 9, 9, 7], [45, 12, 28, 50, 20, 15, 9, 7], [55, 12, 32, 60, 20, 15, 9, 7], [60, 12, 35, 66, 20, 15, 9, 7]]
+tips = ["Two-handing multiplies Strength by 1.5: 54 Strength two-handed counts as 80, the last soft cap.", "Endurance carries heavy armor: aim for a medium roll (under 70% load).", "Jump attacks with a greatsword (R1 or R2 in the air) stagger most enemies quickly."]
+
+[[build.item]]
+stage = 0
+name = "Claymore"
+kind = "Weapon"
+at = "item:Claymore"
+get = "Castle Morne (Weeping Peninsula), inside the castle."
+up = 9
+temp = "Grafted Blade Greatsword"
+why = "A greatsword you can wield from the start with Lion's Claw available later."
+
+[[build.item]]
+stage = 0
+name = "Green Turtle Talisman"
+kind = "Talisman"
+at = "item:Green Turtle Talisman"
+get = "Summonwater Village (Limgrave), under the bridge by the water."
+why = "Faster stamina recovery for big swings."
+
+[[build.item]]
+stage = 1
+name = "Grafted Blade Greatsword"
+kind = "Weapon"
+at = "boss:1043300800"
+get = "Leonine Misbegotten, the boss of Castle Morne (Weeping Peninsula)."
+up = 6
+why = "Very heavy hits and a big stance damage skill (needs 40 Strength)."
+
+[[build.item]]
+stage = 1
+name = "Claw Talisman"
+kind = "Talisman"
+at = "item:Claw Talisman"
+get = "Stormveil Castle, on a roof near the Rampart Tower."
+why = "+15% jump attack damage, the build's best move."
+
+[[build.item]]
+stage = 1
+name = "Mimic Tear Ashes"
+kind = "Spirit"
+at = "item:Mimic Tear Ashes"
+get = "Night's Sacred Ground in Nokron, Eternal City (after Radahn)."
+why = "A copy of you; the strongest general-purpose spirit."
+
+[[build.item]]
+stage = 2
+name = "Starscourge Greatsword"
+kind = "Weapon"
+at = "grace:Table of Lost Grace"
+get = "Trade the Remembrance of the Starscourge (Radahn) to Finger Reader Enia in the Roundtable Hold."
+up = 8
+why = "Two greatswords at once, with a gravity pull skill (needs 15 Intelligence)."
+
+[[build.item]]
+stage = 2
+name = "Starscourge Heirloom"
+kind = "Talisman"
+at = "item:Starscourge Heirloom"
+get = "Lies in the world: Go sets the waypoint (the nearest grace is shown)."
+why = "+5 Strength."
+
+[[build.item]]
+stage = 3
+name = "Erdtree's Favor"
+kind = "Talisman"
+at = "item:Erdtree's Favor"
+get = "Fringefolk Hero's Grave (Stranded Graveyard), the end of the dungeon."
+why = "More HP, stamina and equip load."
+
+# ---------------------------------------------------------------------------------------------
+[[build]]
+id = "moonveil"
+name = "Moonveil spellblade"
+stats_label = "Intelligence / Dexterity"
+summary = "A magic katana whose skill fires a long-range moonlight wave, backed by sorceries for range."
+order = ["vigor", "intelligence", "dexterity", "mind", "endurance", "strength", "faith", "arcane"]
+stats = [[22, 14, 12, 12, 16, 18, 9, 7], [35, 18, 15, 12, 18, 26, 9, 7], [45, 22, 18, 12, 25, 40, 9, 7], [55, 25, 20, 12, 35, 50, 9, 7], [60, 25, 20, 12, 40, 60, 9, 7]]
+tips = ["Moonveil's skill (Transient Moonlight) uses FP: Mind matters more than on most melee builds.", "Intelligence boosts both Moonveil's magic damage and your sorceries.", "Glintstone sorceries charge faster with a staff in the left hand; switch with the left-hand slot."]
+
+[[build.item]]
+stage = 0
+name = "Uchigatana"
+kind = "Weapon"
+at = "item:Uchigatana"
+get = "Deathtouched Catacombs (Stormhill), on a corpse near the end."
+up = 6
+temp = "Moonveil"
+why = "A katana to learn the moveset on before Moonveil."
+
+[[build.item]]
+stage = 0
+name = "Meteorite Staff"
+kind = "Staff"
+at = "item:Meteorite Staff"
+get = "Street of Sages Ruins, Caelid: a corpse inside the ruined building. Run in on Torrent."
+temp = "Azur's Glintstone Staff"
+why = "Can't be upgraded, but its sorcery scaling is the best you'll have for a long time."
+
+[[build.item]]
+stage = 0
+name = "Rock Sling"
+kind = "Sorcery"
+at = "item:Rock Sling"
+get = "Street of Sages Ruins, Caelid: in the basement of the same ruins."
+why = "Strong early sorcery; pairs with the Meteorite Staff's gravity boost."
+
+[[build.item]]
+stage = 1
+name = "Moonveil"
+kind = "Weapon"
+at = "boss:32070800"
+get = "Magma Wyrm at the end of Gael Tunnel (Caelid, south of the Rotview Balcony)."
+up = 6
+why = "The build's weapon: magic katana with Transient Moonlight."
+
+[[build.item]]
+stage = 1
+name = "Black Knife Tiche"
+kind = "Spirit"
+at = "boss:1033420800"
+get = "Alecto, Black Knife Ringleader, Ringleader's Evergaol (Moonlight Altar, Liurnia)."
+why = "Fast, strong spirit that keeps bosses busy."
+
+[[build.item]]
+stage = 2
+name = "Azur's Glintstone Staff"
+kind = "Staff"
+at = "item:Azur's Glintstone Staff"
+get = "Primeval Sorcerer Azur's body at the top of Mt. Gelmir (Hermit Village side)."
+up = 15
+why = "Faster casting and full sorcery scaling once upgraded."
+
+[[build.item]]
+stage = 2
+name = "Graven-Mass Talisman"
+kind = "Talisman"
+at = "item:Graven-Mass Talisman"
+get = "Lies in the world: Go sets the waypoint (the nearest grace is shown)."
+why = "+8% sorcery damage."
+
+# ---------------------------------------------------------------------------------------------
+[[build]]
+id = "sorcerer"
+name = "Pure sorcerer"
+stats_label = "Intelligence"
+summary = "Glintstone sorceries from range: Rock Sling early, Comet Azur late. Fragile, but bosses melt."
+order = ["intelligence", "vigor", "mind", "endurance", "dexterity", "strength", "faith", "arcane"]
+stats = [[20, 16, 10, 10, 12, 20, 7, 9], [30, 22, 12, 10, 12, 40, 7, 9], [40, 28, 14, 10, 12, 52, 7, 9], [50, 35, 15, 12, 12, 70, 7, 9], [60, 38, 15, 12, 12, 80, 7, 9]]
+tips = ["Intelligence soft caps at 60 and 80 for staves: past 80 a point adds very little.", "Cerulean flasks (FP) matter: shift a few Golden Seed charges to FP at a grace.", "Terra Magica on the ground and the Graven-Mass Talisman stack with each other."]
+
+[[build.item]]
+stage = 0
+name = "Glintstone Pebble"
+kind = "Sorcery"
+at = "grace:Waypoint Ruins Cellar"
+get = "Sorceress Sellen sells it in the Waypoint Ruins cellar (Limgrave). Astrologers start with it."
+why = "Cheap, fast basic attack spell."
+
+[[build.item]]
+stage = 0
+name = "Meteorite Staff"
+kind = "Staff"
+at = "item:Meteorite Staff"
+get = "Street of Sages Ruins, Caelid: a corpse inside the ruined building. Run in on Torrent."
+temp = "Lusat's Glintstone Staff"
+why = "Huge sorcery scaling right now, with no upgrades needed."
+
+[[build.item]]
+stage = 0
+name = "Rock Sling"
+kind = "Sorcery"
+at = "item:Rock Sling"
+get = "Street of Sages Ruins, Caelid: in the basement of the same ruins."
+why = "The early game's best damage spell."
+
+[[build.item]]
+stage = 1
+name = "Terra Magica"
+kind = "Sorcery"
+at = "item:Terra Magica"
+get = "Academy of Raya Lucaria (Liurnia)."
+why = "+35% magic damage while you stand in its circle."
+
+[[build.item]]
+stage = 1
+name = "Graven-Mass Talisman"
+kind = "Talisman"
+at = "item:Graven-Mass Talisman"
+get = "Lies in the world: Go sets the waypoint (the nearest grace is shown)."
+why = "+8% sorcery damage."
+
+[[build.item]]
+stage = 2
+name = "Comet Azur"
+kind = "Sorcery"
+at = "grace:Primeval Sorcerer Azur"
+get = "Talk to Primeval Sorcerer Azur by the grace of the same name (Hermit Village, Mt. Gelmir)."
+why = "A long beam that deletes bosses (pair with Cerulean Hidden Tear later)."
+
+[[build.item]]
+stage = 3
+name = "Lusat's Glintstone Staff"
+kind = "Staff"
+at = "item:Lusat's Glintstone Staff"
+get = "Sellia Hideaway (Caelid), behind an illusory wall, on Lusat's body."
+up = 20
+why = "The strongest sorcery scaling (needs 52 Intelligence); spells cost 30% more FP."
+
+[[build.item]]
+stage = 3
+name = "Stargazer Heirloom"
+kind = "Talisman"
+at = "item:Stargazer Heirloom"
+get = "Lies in the world: Go sets the waypoint (the nearest grace is shown)."
+why = "+5 Intelligence."
+
+[[build.item]]
+stage = 4
+name = "Mimic Tear Ashes"
+kind = "Spirit"
+at = "item:Mimic Tear Ashes"
+get = "Night's Sacred Ground in Nokron, Eternal City (after Radahn)."
+why = "A copy of you that casts your spells too."
+
+# ---------------------------------------------------------------------------------------------
+[[build]]
+id = "faith"
+name = "Faith caster"
+stats_label = "Faith"
+summary = "Incantations: self-buffs, fire and Black Flame, with Blasphemous Blade for melee that heals you."
+order = ["faith", "vigor", "mind", "strength", "endurance", "dexterity", "intelligence", "arcane"]
+stats = [[22, 14, 12, 12, 10, 9, 18, 6], [32, 20, 14, 14, 12, 9, 30, 6], [42, 24, 16, 22, 15, 9, 45, 6], [52, 28, 18, 22, 15, 9, 60, 6], [60, 30, 20, 22, 15, 9, 70, 6]]
+tips = ["Flame, Grant Me Strength and Golden Vow stack: buff before the boss gate.", "Faith soft caps at 60 and 80 for seals.", "Blasphemous Blade's skill heals you for each enemy hit."]
+
+[[build.item]]
+stage = 0
+name = "Finger Seal"
+kind = "Seal"
+at = "grace:Table of Lost Grace"
+get = "The Twin Maiden Husks sell it in the Roundtable Hold. Prophets and Confessors start with one."
+up = 9
+temp = "Golden Order Seal"
+why = "A seal to cast with until a better one."
+
+[[build.item]]
+stage = 0
+name = "Flame, Grant Me Strength"
+kind = "Incantation"
+at = "item:Flame, Grant Me Strength"
+get = "Fort Gael (Caelid), on a corpse by the fort's upper walls."
+why = "+20% physical and fire damage for 30 s."
+
+[[build.item]]
+stage = 1
+name = "Golden Vow"
+kind = "Incantation"
+at = "item:Golden Vow"
+get = "Lies in the world: Go sets the waypoint (the nearest grace is shown)."
+why = "+15% attack and +10% defence."
+
+[[build.item]]
+stage = 1
+name = "Two Fingers Heirloom"
+kind = "Talisman"
+at = "item:Two Fingers Heirloom"
+get = "Lies in the world: Go sets the waypoint (the nearest grace is shown)."
+why = "+5 Faith."
+
+[[build.item]]
+stage = 2
+name = "Golden Order Seal"
+kind = "Seal"
+at = "item:Golden Order Seal"
+get = "Lies in the world: Go sets the waypoint (the nearest grace is shown)."
+up = 15
+why = "Best seal for most incantations (needs Int 17 / Faith 17)."
+
+[[build.item]]
+stage = 2
+name = "Godfrey Icon"
+kind = "Talisman"
+at = "boss:1039500800"
+get = "Godefroy the Grafted, Golden Lineage Evergaol (Altus Plateau)."
+why = "Charged spells and skills hit 15% harder."
+
+[[build.item]]
+stage = 3
+name = "Blasphemous Blade"
+kind = "Weapon"
+at = "grace:Table of Lost Grace"
+get = "Trade the Remembrance of the Blasphemous (Rykard, Volcano Manor) to Finger Reader Enia."
+up = 8
+why = "Fire greatsword scaling with Faith; its skill heals on hit."
+
+[[build.item]]
+stage = 3
+name = "Erdtree's Favor"
+kind = "Talisman"
+at = "item:Erdtree's Favor"
+get = "Fringefolk Hero's Grave (Stranded Graveyard), the end of the dungeon."
+why = "More HP, stamina and equip load."
+
+# ---------------------------------------------------------------------------------------------
+[[build]]
+id = "nightflame"
+name = "Night and Flame"
+stats_label = "Intelligence / Faith"
+summary = "A straight sword whose skill alternates a magic beam and a fire sweep; casts both sorceries and incantations."
+order = ["vigor", "intelligence", "faith", "mind", "endurance", "strength", "dexterity", "arcane"]
+stats = [[22, 14, 12, 12, 12, 16, 12, 9], [32, 18, 14, 12, 12, 24, 24, 9], [42, 22, 15, 12, 12, 32, 32, 9], [52, 25, 18, 12, 12, 40, 40, 9], [60, 25, 20, 12, 12, 45, 45, 9]]
+tips = ["Sword of Night and Flame can't be infused: keep Intelligence and Faith even.", "Its skill costs a lot of FP: carry several Cerulean flasks.", "Godfrey Icon boosts the charged version of its skill."]
+
+[[build.item]]
+stage = 0
+name = "Glintstone Pebble"
+kind = "Sorcery"
+at = "grace:Waypoint Ruins Cellar"
+get = "Sorceress Sellen sells it in the Waypoint Ruins cellar (Limgrave)."
+why = "A ranged option early on."
+
+[[build.item]]
+stage = 1
+name = "Sword of Night and Flame"
+kind = "Weapon"
+at = "item:Sword of Night and Flame"
+get = "Caria Manor (Liurnia), in a chest in the side building before the manor's main gate."
+up = 6
+why = "The build's weapon (needs Int 24 / Faith 24)."
+
+[[build.item]]
+stage = 1
+name = "Flame, Grant Me Strength"
+kind = "Incantation"
+at = "item:Flame, Grant Me Strength"
+get = "Fort Gael (Caelid), on a corpse by the fort's upper walls."
+why = "+20% physical and fire damage for 30 s."
+
+[[build.item]]
+stage = 2
+name = "Godfrey Icon"
+kind = "Talisman"
+at = "boss:1039500800"
+get = "Godefroy the Grafted, Golden Lineage Evergaol (Altus Plateau)."
+why = "Charged skills hit 15% harder."
+
+[[build.item]]
+stage = 2
+name = "Golden Vow"
+kind = "Incantation"
+at = "item:Golden Vow"
+get = "Lies in the world: Go sets the waypoint (the nearest grace is shown)."
+why = "+15% attack and +10% defence."
+
+[[build.item]]
+stage = 3
+name = "Marika's Soreseal"
+kind = "Talisman"
+at = "item:Marika's Soreseal"
+get = "Lies in the world: Go sets the waypoint (the nearest grace is shown)."
+why = "+5 Mind, Intelligence, Faith and Arcane (damage taken +10%)."

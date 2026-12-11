@@ -157,7 +157,7 @@ pub fn tick() {
                 let tab = match a.get(1).copied().unwrap_or("") {
                     "map" => TAB_MAP, "mods" => TAB_MODS, "npcs" => TAB_NPCS, "endings" => TAB_ENDINGS,
                     "keys" => TAB_KEYS, "tools" => TAB_TOOLS, "bosses" => TAB_BOSSES, "graces" => TAB_GRACES,
-                    "items" => TAB_ITEMS, "flow" => TAB_FLOW, "choices" => TAB_CHOICES, "pins" => TAB_PINS, "storage" => TAB_STORAGE, _ => TAB_QUESTS,
+                    "items" => TAB_ITEMS, "flow" => TAB_FLOW, "choices" => TAB_CHOICES, "pins" => TAB_PINS, "storage" => TAB_STORAGE, "build" => TAB_BUILD, "collect" => TAB_COLLECT, _ => TAB_QUESTS,
                 };
                 if a[0] == "open" { OPEN_TAB.store(tab, Ordering::Relaxed); }
                 set_journal(a[0] == "open");

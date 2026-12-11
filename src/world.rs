@@ -80,6 +80,8 @@ pub struct UiData {
     pub alerts: Vec<quests::Alert>,
     pub play_time_ms: u32,
     pub deaths: u32,
+    /// Base attributes: vigor, mind, endurance, strength, dexterity, intelligence, faith, arcane.
+    pub base: [u32; 8],
     /// Strength, dexterity, intelligence, faith, arcane (with talisman and buff bonuses).
     pub stats: [u32; 5],
     pub max_load: f32,
@@ -289,6 +291,7 @@ fn refresh_inner() {
     let storage = pgd.storage.as_ref().map(|s| &s.items_data);
     let eff = |e: u32, b: u32| if e > 0 { e } else { b };
     ui.stats = [eff(pgd.effective_strength, pgd.strength), eff(pgd.effective_dexterity, pgd.dexterity), eff(pgd.effective_intelligence, pgd.intelligence), eff(pgd.effective_faith, pgd.faith), eff(pgd.effective_arcane, pgd.arcane)];
+    ui.base = [pgd.vigor, pgd.mind, pgd.endurance, pgd.strength, pgd.dexterity, pgd.intelligence, pgd.faith, pgd.arcane];
     ui.max_load = pgd.max_equip_load;
     ui.talisman_slots = (pgd.unlocked_talisman_slots as usize + 1).min(4);
     let equipped = crate::equip::equipped(&pgd.equipment);

@@ -178,7 +178,7 @@ fn ticked(char_name: &str) -> HashSet<String> {
 }
 
 // ---- evaluation ----------------------------------------------------------------------------
-fn find_place<'a>(places: &'a [Place], spec: &str) -> Option<&'a Place> {
+pub fn find_place<'a>(places: &'a [Place], spec: &str) -> Option<&'a Place> {
     let (k, v) = spec.split_once(':')?;
     match k.trim() {
         "boss" => v.trim().parse::<u32>().ok().and_then(|id| places.iter().find(|p| p.kind == Kind::Boss && p.id == id)),

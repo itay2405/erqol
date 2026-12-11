@@ -9,6 +9,8 @@ pub mod mapview;
 mod settings;
 mod storage;
 mod gear;
+mod build;
+mod collect;
 
 use hudhook::imgui::{self, Condition, ImColor32, Ui};
 use serde::{Deserialize, Serialize};
@@ -82,6 +84,7 @@ pub struct UiState {
     /// When each choice warning was first shown this session (full box for 15 s, then one line).
     banner_since: HashMap<String, f64>,
     flow: flow::FlowState,
+    build: build::BuildState,
     nav: crate::nav::Tracker,
     storage: storage::StorageState,
     /// Mod manager page (a TAB_* id), kept while the game runs.
@@ -884,7 +887,7 @@ fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, aim: Option<&Aim>,
 }
 
 fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&Cam>, tiles: Option<&mut crate::maptiles::Tiles>) {
-    use crate::hotkeys::{OPEN_TAB, TAB_STORAGE, TAB_BOSSES, TAB_CHOICES, TAB_ENDINGS, TAB_FLOW, TAB_GRACES, TAB_ITEMS, TAB_KEYS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_PINS, TAB_QUESTS, TAB_TOOLS};
+    use crate::hotkeys::{OPEN_TAB, TAB_BUILD, TAB_COLLECT, TAB_STORAGE, TAB_BOSSES, TAB_CHOICES, TAB_ENDINGS, TAB_FLOW, TAB_GRACES, TAB_ITEMS, TAB_KEYS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_PINS, TAB_QUESTS, TAB_TOOLS};
     let jump = OPEN_TAB.swap(0, Ordering::Relaxed);
     let mut open = true;
     let k = h / 1080.0;
@@ -924,9 +927,9 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
             let carried = d.items.iter().filter(|i| !i.storage).count();
             // Sidebar: grouped pages with their counts, like a settings app; the last page stays open.
             let nav: [(&str, Vec<(u8, &str, String)>); 4] = [
-                ("WORLD", vec![(TAB_MAP, "Map", String::new()), (TAB_BOSSES, "Bosses", format!("{bd}/{bt}")), (TAB_GRACES, "Graces", format!("{gd}/{gt}")), (TAB_ITEMS, "Item finder", String::new()), (TAB_PINS, "Pins", pins.len().to_string())]),
+                ("WORLD", vec![(TAB_MAP, "Map", String::new()), (TAB_BOSSES, "Bosses", format!("{bd}/{bt}")), (TAB_GRACES, "Graces", format!("{gd}/{gt}")), (TAB_ITEMS, "Item finder", String::new()), (TAB_COLLECT, "Collectibles", String::new()), (TAB_PINS, "Pins", pins.len().to_string())]),
                 ("STORY", vec![(TAB_QUESTS, "Quests", format!("{qd}/{}", d.quests.len())), (TAB_NPCS, "NPCs", npcs.len().to_string()), (TAB_FLOW, "Flowchart", String::new()), (TAB_CHOICES, "Choices", seen_choices.to_string()), (TAB_ENDINGS, "Endings", endings.len().to_string())]),
-                ("CHARACTER", vec![(TAB_STORAGE, "Magic Storage", carried.to_string()), (TAB_TOOLS, "Tools", String::new())]),
+                ("CHARACTER", vec![(TAB_STORAGE, "Magic Storage", carried.to_string()), (TAB_BUILD, "Build path", String::new()), (TAB_TOOLS, "Tools", String::new())]),
                 ("SETTINGS", vec![(TAB_MODS, "Mods", String::new()), (TAB_KEYS, "Keys", String::new())]),
             ];
             let side = 200.0 * k;
@@ -964,6 +967,8 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                     else { places_tab(ui, st, d, &spots, "Picked up"); }
                 }
                 TAB_STORAGE => storage::tab(ui, st, d),
+                TAB_BUILD => build::tab(ui, st, d),
+                TAB_COLLECT => collect::tab(ui, st, d),
                 TAB_FLOW => flow::tab(ui, st, d),
                 TAB_CHOICES => choices_tab(ui, st, d),
                 TAB_PINS => pins_tab(ui, st, d, &pins),
