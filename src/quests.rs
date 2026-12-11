@@ -262,8 +262,16 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
         let started = done > 0 || (!q.start.is_empty() && cond(places, has_item, char_name, &q.start, &mut unresolved) == Some(true));
         let back = (!q.npc.is_empty() && started && done < steps.len()).then(|| {
             let last = steps.iter().rposition(|s| s.done);
-            let spec = last.and_then(|l| q.step[..=l].iter().rev().find(|s| !s.npc_at.is_empty())).map(|s| &s.npc_at).unwrap_or(&q.npc_at);
-            let p = find_place(places, spec)?;
+            // Where they are now: a location set on a done step, else where you met them (that step's place).
+            // The quest-wide location is often a later stage (Diallos: Jarburg), so it's used only when the next
+            // step names that place.
+            let next_text = steps.iter().find(|s| !s.done).map(|s| s.text.to_lowercase()).unwrap_or_default();
+            let staged = last.and_then(|l| q.step[..=l].iter().rev().find(|s| !s.npc_at.is_empty()).map(|s| s.npc_at.as_str()))
+                .or_else(|| last.map(|l| q.step[l].at.as_str()).filter(|a| !a.is_empty()));
+            let p = match staged {
+                Some(spec) => find_place(places, spec)?,
+                None => find_place(places, &q.npc_at).filter(|p| next_text.contains(&p.name.to_lowercase()))?,
+            };
             let next_at = steps.iter().find(|s| !s.done).and_then(|s| s.at);
             if let (Some(n), Some(pos)) = (next_at, p.pos) { if n.dist2d(&pos) < 150.0 { return None; } }
             Some((q.npc.clone(), p.name.to_string(), p.pos))

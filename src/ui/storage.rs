@@ -19,11 +19,14 @@ pub struct StorageState {
     calc_level: Option<usize>,
     calc_stats: Option<[i32; 5]>,
     two_handed: bool,
+    /// 0 items, 1 equipment, 2 loadouts, 3 armor optimizer.
+    view: u8,
+    pub gear: super::gear::GearState,
 }
 
 const SORTS: [&str; 7] = ["Name", "Newest first", "Category", "Weight (heaviest)", "Attack (with your stats)", "Absorption", "Quantity"];
 
-fn rgba(c: [u8; 3]) -> [f32; 4] { [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0] }
+pub fn rgba(c: [u8; 3]) -> [f32; 4] { [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0] }
 
 fn ar_total(it: &InvItem, stats: [u32; 5]) -> f32 {
     it.info.as_ref().and_then(|i| i.weapon.as_ref()).map_or(0.0, |w| items::attack(w, w.level, stats, false).iter().sum())
@@ -44,6 +47,31 @@ fn roll(load: f32, max: f32) -> (&'static str, [u8; 3]) {
 }
 
 pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
+    // View switcher (segmented) and the storage chest, on one line.
+    for (k, n) in ["Items", "Equipment", "Loadouts", "Armor optimizer"].iter().enumerate() {
+        if k > 0 { ui.same_line_with_spacing(0.0, 2.0); }
+        let on = st.storage.view == k as u8;
+        let _c = on.then(|| (ui.push_style_color(imgui::StyleColor::Button, [0.46, 0.38, 0.23, 1.0]), ui.push_style_color(imgui::StyleColor::Text, [1.0, 0.95, 0.85, 1.0])));
+        if ui.button_with_size(n, [140.0, 0.0]) { st.storage.view = k as u8; }
+    }
+    ui.same_line();
+    let bw = 190.0;
+    ui.set_cursor_pos([ui.window_content_region_max()[0] - bw, ui.cursor_pos()[1]]);
+    if ui.button_with_size("Open storage chest", [bw, 0.0]) {
+        crate::menu::request(crate::menu::Action::Storage);
+        crate::hotkeys::set_journal(false);
+    }
+    if ui.is_item_hovered() { ui.tooltip_text("The game's own storage chest, from anywhere: move items between your inventory and the chest."); }
+    ui.dummy([0.0, 2.0]);
+    match st.storage.view {
+        1 => super::gear::equipment(ui, st, d),
+        2 => super::gear::loadouts(ui, st, d),
+        3 => super::gear::optimizer(ui, st, d),
+        _ => items_view(ui, st, d),
+    }
+}
+
+fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {
     // Filters.
     for (i, n) in ["Everywhere", "Carried", "Storage chest"].iter().enumerate() {
         if i > 0 { ui.same_line(); }

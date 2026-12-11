@@ -128,14 +128,16 @@ def build_map(args):
             v1, v2 = p[1:-1] - p[0], p[2:] - p[0]
             area[i] = 0.5 * np.abs(v1[:, 0] * v2[:, 2] - v1[:, 2] * v2[:, 0]).sum()
         cell = np.floor(cen[:, [0, 2]] / CELL).astype(np.int64)
-        # Open-world tiles carry flat placeholder sheets (one exact height over most of the tile, e.g. under
+        # Open-world tiles carry flat placeholder sheets (one exact height over the whole tile, e.g. under
         # the sea). They aren't ground: drop faces lying exactly on such a height.
         keep = np.ones(fc, bool)
         if is_tile:
             ys, cnt = np.unique(np.round(V[:, 1], 2), return_counts=True)
             flat = ys[cnt.argmax()]
             # (Sea-floor sheets sit below sea level and can share a tile with real coast.)
-            if cnt.max() > 0.3 * len(V) or (flat < 0 and cnt.max() > 0.08 * len(V)):
+            # Real flat ground (Liurnia's shallow lake: 39% of its tiles at 237.6 m) must stay; placeholders cover
+            # (nearly) the whole tile or sit at/below sea level.
+            if cnt.max() >= 0.9 * len(V) or (flat <= 0.5 and cnt.max() > 0.08 * len(V)):
                 for i in range(fc):
                     s, n = F['se'][i], F['ne'][i]
                     if np.all(np.abs(V[E['a'][s:s + n], 1] - flat) < 0.02):

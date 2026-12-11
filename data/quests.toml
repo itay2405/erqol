@@ -20,6 +20,7 @@ region = "Limgrave"
 summary = "Reach Stormveil Castle and claim Godrick's Great Rune."
 [[quest.step]]
 text = "Get Torrent from Melina (rest at the grace near Gatefront Ruins or Church of Elleh)"
+at = "grace:Church of Elleh"
 done = "item:Spectral Steed Whistle"
 [[quest.step]]
 text = "Defeat Margit, the Fell Omen at the Stormveil gate"
@@ -108,6 +109,7 @@ at = "boss:1052520800"
 done = "boss:1052520800"
 [[quest.step]]
 text = "Rest at the Forge of the Giants grace and let Melina burn the Erdtree"
+at = "grace:Forge of the Giants"
 done = "boss:13000850 | boss:13000800"
 
 [[quest]]
@@ -279,6 +281,7 @@ region = "Consecrated Snowfield / Haligtree"
 summary = "Reunite the Haligtree Secret Medallion and ride the lift at the Grand Lift of Rold."
 [[quest.step]]
 text = "Haligtree Secret Medallion (Left): Albus in the Village of the Albinaurics, Liurnia"
+at = "grace:Village of the Albinaurics"
 done = "item:Haligtree Secret Medallion (Left)"
 [[quest.step]]
 text = "Haligtree Secret Medallion (Right): Castle Sol, Mountaintops"
@@ -482,6 +485,7 @@ npc = "Latenna"
 npc_at = "grace:Slumbering Wolf's Shack"
 [[quest.step]]
 text = "Get Latenna's ashes at the Slumbering Wolf's Shack, Liurnia"
+at = "grace:Slumbering Wolf's Shack"
 done = "flag:400410"
 [[quest.step]]
 text = "Haligtree Secret Medallion (Left) from Albus"
@@ -489,6 +493,7 @@ done = "item:Haligtree Secret Medallion (Left)"
 npc_at = "grace:Apostate Derelict"
 [[quest.step]]
 text = "Bring her to the Apostate Derelict in the Consecrated Snowfield (Somber Ancient Dragon Smithing Stone)"
+at = "grace:Apostate Derelict"
 done = "flag:400411"
 
 [[quest]]
@@ -501,6 +506,7 @@ npc = "Ymir"
 npc_at = "grace:Cathedral of Manus Metyr"
 [[quest.step]]
 text = "Meet Ymir in the Cathedral of Manus Metyr (Hole-Laden Necklace, Ruins Map)"
+at = "grace:Cathedral of Manus Metyr"
 done = "flag:400660"
 [[quest.step]]
 text = "Follow the first map; return to Ymir (Ruins Map 2nd, Beloved Stardust)"

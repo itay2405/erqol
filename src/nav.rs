@@ -10,6 +10,8 @@ use std::{
 use crate::world::GPos;
 
 const CELL: f32 = 32.0;
+/// How close a walkable node must be to each point of a straight shortcut (nodes are ~16 m apart).
+const LOS_R: f32 = 9.0;
 /// How far ahead along the route the arrow and auto-walk aim (metres).
 pub const LOOKAHEAD: f32 = 14.0;
 
@@ -19,6 +21,8 @@ struct Graph {
     first: Vec<u32>,
     link: Vec<u32>,
     grid: HashMap<(u8, i32, i32), Vec<u32>>,
+    /// Node is part of a large connected area (not a rock top, roof or seam sliver).
+    big: Vec<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -66,13 +70,39 @@ fn load_from(file: &std::path::Path) -> Option<Graph> {
     for (i, p) in pos.iter().enumerate() {
         grid.entry((world[i], (p[0] / CELL).floor() as i32, (p[2] / CELL).floor() as i32)).or_default().push(i as u32);
     }
+    let big = big_areas(&first, &link, BIG_AREA);
     crate::log!("[nav] loaded {n} nodes, {m} links");
-    Some(Graph { pos, world, first, link, grid })
+    Some(Graph { pos, world, first, link, grid, big })
+}
+
+/// Areas of at least this many nodes are real ground; smaller ones are fragments.
+const BIG_AREA: usize = 300;
+
+/// Marks nodes whose connected area (walking links, either direction) has at least `min` nodes.
+fn big_areas(first: &[u32], link: &[u32], min: usize) -> Vec<bool> {
+    let n = first.len() - 1;
+    let mut par: Vec<u32> = (0..n as u32).collect();
+    fn find(par: &mut [u32], mut x: u32) -> u32 {
+        while par[x as usize] != x { par[x as usize] = par[par[x as usize] as usize]; x = par[x as usize]; }
+        x
+    }
+    for u in 0..n {
+        for &l in &link[first[u] as usize..first[u + 1] as usize] {
+            let (a, b) = (find(&mut par, u as u32), find(&mut par, l & 0x7FFF_FFFF));
+            if a != b { par[a as usize] = b; }
+        }
+    }
+    let roots: Vec<u32> = (0..n as u32).map(|i| find(&mut par, i)).collect();
+    let mut size = vec![0usize; n];
+    for &r in &roots { size[r as usize] += 1; }
+    roots.iter().map(|&r| size[r as usize] >= min).collect()
 }
 
 impl Graph {
-    /// Closest node to a point, preferring the same floor (height counts double).
-    fn nearest(&self, p: &GPos, max: f32) -> Option<u32> {
+    /// Closest node to a point, preferring the same floor (height counts double). With `ground`, nodes in
+    /// small fragments count as 12 m further away, so a route starts on real ground nearby rather than on a
+    /// rock top it can't leave.
+    fn nearest(&self, p: &GPos, max: f32, ground: bool) -> Option<u32> {
         let (cx, cz) = ((p.x / CELL).floor() as i32, (p.z / CELL).floor() as i32);
         let r = (max / CELL).ceil() as i32;
         let mut best: Option<(f32, u32)> = None;
@@ -82,12 +112,59 @@ impl Graph {
                 for &i in v {
                     let q = self.pos[i as usize];
                     let d = (q[0] - p.x).powi(2) + (q[2] - p.z).powi(2) + (2.0 * (q[1] - p.y)).powi(2);
-                    if d < max * max && best.is_none_or(|b| d < b.0) { best = Some((d, i)); }
+                    if d >= max * max { continue; }
+                    let d = d.sqrt() + if ground && !self.big[i as usize] { 12.0 } else { 0.0 };
+                    if best.is_none_or(|b| d < b.0) { best = Some((d, i)); }
                 }
             }
         }
         best.map(|b| b.1)
     }
+    /// Ground under a straight line between two nodes: every 2 m there must be a walkable node close by
+    /// at about the line's height (no gaps, drops or walls on the way).
+    fn clear_line(&self, a: u32, b: u32) -> bool {
+        let (p, q) = (self.pos[a as usize], self.pos[b as usize]);
+        let w = self.world[a as usize];
+        if w != self.world[b as usize] { return false; }
+        let len = ((q[0] - p[0]).powi(2) + (q[2] - p[2]).powi(2)).sqrt();
+        let steps = (len / 2.0).ceil().max(1.0) as usize;
+        let (r2, dy) = (LOS_R * LOS_R, 3.0);
+        for k in 1..steps {
+            let t = k as f32 / steps as f32;
+            let s = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+            let (cx, cz) = ((s[0] / CELL).floor() as i32, (s[2] / CELL).floor() as i32);
+            let mut ok = false;
+            'cells: for ox in -1..=1 {
+                for oz in -1..=1 {
+                    let Some(v) = self.grid.get(&(w, cx + ox, cz + oz)) else { continue };
+                    for &i in v {
+                        let n = self.pos[i as usize];
+                        if (n[0] - s[0]).powi(2) + (n[2] - s[2]).powi(2) <= r2 && (n[1] - s[1]).abs() <= dy { ok = true; break 'cells; }
+                    }
+                }
+            }
+            if !ok { return false; }
+        }
+        true
+    }
+
+    /// Any-angle shortening: from each point jump to the farthest later point in clear line of sight.
+    fn straighten(&self, nodes: &[(u32, bool)]) -> Vec<(u32, bool)> {
+        let mut out = vec![nodes[0]];
+        let mut i = 0;
+        while i + 1 < nodes.len() {
+            let mut j = i + 1;
+            // Learned hops (lifts, portals) are never skipped.
+            let stop = (i + 1..nodes.len()).find(|&k| nodes[k].1).unwrap_or(nodes.len() - 1).min(i + 80);
+            for k in (i + 2..=stop).rev() {
+                if self.clear_line(nodes[i].0, nodes[k].0) { j = k; break; }
+            }
+            out.push(nodes[j]);
+            i = j;
+        }
+        out
+    }
+
     fn gpos(&self, i: u32) -> GPos { let p = self.pos[i as usize]; GPos { world: self.world[i as usize], x: p[0], y: p[1], z: p[2] } }
     fn dist(&self, a: u32, b: u32) -> f32 {
         let (p, q) = (self.pos[a as usize], self.pos[b as usize]);
@@ -195,9 +272,10 @@ fn worker(rx: mpsc::Receiver<Job>) {
         match job {
             Job::Route(from, to) => {
                 let t0 = std::time::Instant::now();
-                let route = match (gr.nearest(&from, 60.0), gr.nearest(&to, 150.0)) {
+                let route = match (gr.nearest(&from, 60.0, true), gr.nearest(&to, 150.0, true)) {
                     (Some(a), Some(b)) => {
                         let (nodes, reached) = s.run(gr, &extra_map(), a, b, 3_000_000, f32::MAX);
+                        let nodes = gr.straighten(&nodes);
                         let mut pts: Vec<(GPos, Hop)> = nodes.iter().map(|&(n, j)| (gr.gpos(n), if j { Hop::Learned } else { Hop::Walk })).collect();
                         if reached { pts.push((to, Hop::Walk)); }
                         let pts = simplify(&pts, 3.0);
@@ -211,7 +289,7 @@ fn worker(rx: mpsc::Receiver<Job>) {
             }
             // You got from `a` to `b` some way the navmesh doesn't know (lift, ladder, drop, waygate): remember it.
             Job::Check(a, b, straight) => {
-                let (Some(na), Some(nb)) = (gr.nearest(&a, 12.0), gr.nearest(&b, 12.0)) else { continue };
+                let (Some(na), Some(nb)) = (gr.nearest(&a, 12.0, false), gr.nearest(&b, 12.0, false)) else { continue };
                 if na == nb { continue; }
                 let (_, ok) = s.run(gr, &extra_map(), na, nb, 20_000, straight * 3.0 + 40.0);
                 if !ok {
@@ -234,7 +312,7 @@ fn load_learned(gr: &Graph) {
         if f.len() != 8 { continue; }
         let a = GPos { world: f[0] as u8, x: f[1], y: f[2], z: f[3] };
         let b = GPos { world: f[4] as u8, x: f[5], y: f[6], z: f[7] };
-        if let (Some(na), Some(nb)) = (gr.nearest(&a, 12.0), gr.nearest(&b, 12.0)) { v.push((na, nb)); }
+        if let (Some(na), Some(nb)) = (gr.nearest(&a, 12.0, false), gr.nearest(&b, 12.0, false)) { v.push((na, nb)); }
     }
 }
 
@@ -330,6 +408,14 @@ impl Tracker {
 mod tests {
     use super::*;
     #[test]
+    fn big_areas_by_size() {
+        // 0-1-2 linked one way only (still one area), 3-4 a fragment, 5 alone; jump bit set on 1->2.
+        let first = [0, 1, 2, 2, 3, 3, 3];
+        let link = [1, 2 | 0x8000_0000, 4];
+        assert_eq!(big_areas(&first, &link, 3), [true, true, true, false, false, false]);
+        assert_eq!(big_areas(&first, &link, 2), [true, true, true, true, true, false]);
+    }
+    #[test]
     fn simplify_keeps_corners() {
         let g = |x: f32, z: f32| (GPos { world: 60, x, y: 0.0, z }, Hop::Walk);
         let pts = vec![g(0.0, 0.0), g(10.0, 0.1), g(20.0, 0.0), g(20.0, 10.0), g(20.0, 20.0)];
@@ -391,12 +477,16 @@ mod tests {
                 assert!(edge, "route step {u}->{v} is not a walkable link");
                 len += gr.dist(u, v);
             }
+            let st = gr.straighten(&nodes);
+            let slen: f32 = st.windows(2).map(|w| gr.dist(w[0].0, w[1].0)).sum();
             let straight = gr.dist(a, b);
+            println!("   straightened: {slen:.0} m ({:.2}x), {} points", slen / straight.max(1.0), st.len());
+            assert!(slen <= len + 1.0);
             assert!(len + 1e-3 >= straight);
             assert!(ms < 2000, "route took {ms} ms");
             println!("route {tested}: {straight:.0} m straight, {len:.0} m walking ({:.2}x), {} nodes, {ms} ms", len / straight.max(1.0), nodes.len());
             if tested == 1 || len / straight.max(1.0) > 1.4 {
-                out += &nodes.iter().map(|&(n, _)| { let p = gr.pos[n as usize]; format!("{} {}", p[0], p[2]) }).collect::<Vec<_>>().join(" ");
+                out += &st.iter().map(|&(n, _)| { let p = gr.pos[n as usize]; format!("{} {}", p[0], p[2]) }).collect::<Vec<_>>().join(" ");
                 out += "\n";
             }
         }

@@ -284,6 +284,64 @@ pub fn upgrade_cost(max: usize, from: usize, to: usize) -> Vec<(String, u32)> {
     out
 }
 
+/// Whether an item can go in an equipment slot.
+pub fn fits(slot: crate::equip::Slot, i: &Info) -> bool {
+    use crate::equip::{Slot, *};
+    match slot {
+        Slot::Gear(n) if n <= 5 => matches!(i.cat, Cat::Weapon | Cat::Catalyst | Cat::Shield | Cat::Ranged),
+        Slot::Gear(6 | 8) => i.cat == Cat::Ammo && !i.kind.contains("olt"),
+        Slot::Gear(7 | 9) => i.cat == Cat::Ammo && i.kind.contains("olt"),
+        Slot::Gear(HEAD) => i.cat == Cat::Head,
+        Slot::Gear(CHEST) => i.cat == Cat::Chest,
+        Slot::Gear(ARMS) => i.cat == Cat::Arms,
+        Slot::Gear(LEGS) => i.cat == Cat::Legs,
+        Slot::Gear(17..=20) => i.cat == Cat::Talisman,
+        Slot::Goods(GREAT_RUNE) => i.kind == "Great Rune",
+        Slot::Goods(_) => i.quick,
+        _ => false,
+    }
+}
+
+/// One armor piece for the optimizer.
+#[derive(Clone, Copy)]
+pub struct Piece { pub handle: u32, pub weight: f32, pub absorb: [f32; 8], pub poise: f32 }
+
+/// Optimizer goals: 0..8 one damage type (ABSORB order), 8 = all types on average, 9 = poise.
+pub const GOALS: [&str; 10] = ["Physical", "Strike", "Slash", "Pierce", "Magic", "Fire", "Lightning", "Holy", "All damage (average)", "Poise"];
+
+/// Score of a set: negation stacks multiplicatively in the game (1 - product of what each piece lets through).
+fn score(set: &[Option<&Piece>; 4], goal: usize) -> f32 {
+    if goal == 9 { return set.iter().flatten().map(|p| p.poise).sum(); }
+    let neg = |e: usize| 100.0 * (1.0 - set.iter().flatten().map(|p| 1.0 - p.absorb[e] / 100.0).product::<f32>());
+    if goal < 8 { neg(goal) } else { (0..8).map(neg).sum::<f32>() / 8.0 }
+}
+
+/// Best head/chest/arms/legs set within `budget` weight (each slot may also stay empty).
+/// Returns the chosen index per slot and the score.
+pub fn best_armor(slots: &[Vec<Piece>; 4], budget: f32, goal: usize) -> Option<([Option<usize>; 4], f32)> {
+    // Per slot keep only pieces no lighter piece beats on their own (Pareto by weight); exact for single-type
+    // goals and poise, a close approximation for the average.
+    let own = |p: &Piece| score(&[Some(p), None, None, None], goal);
+    let cand: Vec<Vec<(usize, &Piece)>> = slots.iter().map(|v| {
+        let mut c: Vec<(usize, &Piece)> = v.iter().enumerate().filter(|(_, p)| p.weight <= budget).collect();
+        c.sort_by(|a, b| a.1.weight.total_cmp(&b.1.weight));
+        let mut best = -1.0f32;
+        c.retain(|(_, p)| { let s = own(p); if s > best + 1e-4 { best = s; true } else { false } });
+        c
+    }).collect();
+    let opts = |k: usize| std::iter::once(None).chain(cand[k].iter().map(|x| Some(*x)));
+    let mut top: Option<([Option<usize>; 4], f32, f32)> = None;
+    for a in opts(0) { for b in opts(1) { for c in opts(2) { for d in opts(3) {
+        let set = [a, b, c, d];
+        let w: f32 = set.iter().flatten().map(|x| x.1.weight).sum();
+        if w > budget + 1e-4 { continue; }
+        let s = score(&set.map(|x| x.map(|y| y.1)), goal);
+        // Ties go to the lighter set.
+        if top.is_none_or(|t| s > t.1 + 1e-4 || ((s - t.1).abs() <= 1e-4 && w < t.2)) { top = Some((set.map(|x| x.map(|y| y.0)), s, w)); }
+    }}}}
+    top.map(|t| (t.0, t.1))
+}
+
 /// Letter grade for a scaling value as the game shows it.
 pub fn grade(v: f32) -> &'static str {
     match v { v if v >= 175.0 => "S", v if v >= 140.0 => "A", v if v >= 90.0 => "B", v if v >= 60.0 => "C", v if v >= 25.0 => "D", v if v > 0.0 => "E", _ => "-" }
@@ -306,6 +364,22 @@ mod tests {
         assert_eq!(upgrade_cost(25, 24, 25), vec![("Ancient Dragon Smithing Stone".to_string(), 1)]);
         assert_eq!(upgrade_cost(10, 8, 10), vec![("Somber Smithing Stone [9]".to_string(), 1), ("Somber Ancient Dragon Smithing Stone".to_string(), 1)]);
         assert!(upgrade_cost(0, 0, 5).is_empty());
+    }
+    #[test]
+    fn armor_optimizer_respects_budget_and_stacking() {
+        let p = |h, w, phys, poise| Piece { handle: h, weight: w, absorb: [phys, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], poise };
+        let slots = [vec![p(1, 5.0, 5.0, 3.0), p(2, 2.0, 3.0, 1.0)], vec![p(3, 10.0, 15.0, 20.0), p(4, 4.0, 8.0, 5.0)], vec![p(5, 3.0, 4.0, 2.0)], vec![p(6, 6.0, 7.0, 6.0)]];
+        // Everything fits: all four heaviest. Negation stacks: 1 - 0.95*0.85*0.96*0.93.
+        let (set, s) = best_armor(&slots, 100.0, 0).unwrap();
+        assert_eq!(set, [Some(0), Some(0), Some(0), Some(0)]);
+        assert!((s - 100.0 * (1.0 - 0.95 * 0.85 * 0.96 * 0.93)).abs() < 0.01);
+        // Tight budget: never over it.
+        let (set, _) = best_armor(&slots, 12.0, 0).unwrap();
+        let w: f32 = set.iter().enumerate().filter_map(|(k, i)| i.map(|i| slots[k][i].weight)).sum();
+        assert!(w <= 12.0);
+        // Poise goal picks by poise.
+        let (set, s) = best_armor(&slots, 16.0, 9).unwrap();
+        assert!(s >= 26.0 - 1e-3, "{set:?} {s}");
     }
     #[test]
     fn grades() { assert_eq!(grade(150.0), "A"); assert_eq!(grade(10.0), "E"); assert_eq!(grade(0.0), "-"); }

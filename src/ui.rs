@@ -8,6 +8,7 @@ pub mod hud;
 pub mod mapview;
 mod settings;
 mod storage;
+mod gear;
 
 use hudhook::imgui::{self, Condition, ImColor32, Ui};
 use serde::{Deserialize, Serialize};
