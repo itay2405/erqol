@@ -33,6 +33,7 @@ pub const TAB_PINS: u8 = 13;
 pub const TAB_STORAGE: u8 = 14;
 pub const TAB_BUILD: u8 = 15;
 pub const TAB_COLLECT: u8 = 16;
+pub const TAB_WHERE: u8 = 17;
 
 pub fn overlay_visible() -> bool { OVERLAY_ON.load(Ordering::Relaxed) }
 pub fn journal_open() -> bool { JOURNAL_ON.load(Ordering::Relaxed) }

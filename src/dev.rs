@@ -157,7 +157,7 @@ pub fn tick() {
                 let tab = match a.get(1).copied().unwrap_or("") {
                     "map" => TAB_MAP, "mods" => TAB_MODS, "npcs" => TAB_NPCS, "endings" => TAB_ENDINGS,
                     "keys" => TAB_KEYS, "tools" => TAB_TOOLS, "bosses" => TAB_BOSSES, "graces" => TAB_GRACES,
-                    "items" => TAB_ITEMS, "flow" => TAB_FLOW, "choices" => TAB_CHOICES, "pins" => TAB_PINS, "storage" => TAB_STORAGE, "build" => TAB_BUILD, "collect" => TAB_COLLECT, _ => TAB_QUESTS,
+                    "items" => TAB_ITEMS, "flow" => TAB_FLOW, "choices" => TAB_CHOICES, "pins" => TAB_PINS, "storage" => TAB_STORAGE, "build" => TAB_BUILD, "collect" => TAB_COLLECT, "where" => crate::hotkeys::TAB_WHERE, _ => TAB_QUESTS,
                 };
                 if a[0] == "open" { OPEN_TAB.store(tab, Ordering::Relaxed); }
                 set_journal(a[0] == "open");
@@ -181,6 +181,11 @@ pub fn tick() {
             // search <text...> : fill the mod manager's search box
             "search" => {
                 *crate::ui::DEV_QUERY.lock().unwrap() = Some(a[1..].join(" "));
+                out(dev, &cmd);
+            }
+            // pickbuild <build id> | pickbuild <spec number 0-4> : choose a build, or show the picker on a spec
+            "pickbuild" => {
+                *crate::ui::DEV_BUILD.lock().unwrap() = a.get(1).map(|s| s.to_string());
                 out(dev, &cmd);
             }
             // mapzoom <metres per pixel>

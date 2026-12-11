@@ -11,6 +11,8 @@ mod storage;
 mod gear;
 mod build;
 mod collect;
+mod howto;
+mod whereto;
 
 use hudhook::imgui::{self, Condition, ImColor32, Ui};
 use serde::{Deserialize, Serialize};
@@ -49,6 +51,8 @@ pub struct Waypoint { pub label: String, pub pos: GPos }
 
 /// Dev harness: text to put in the search box.
 pub static DEV_QUERY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// Dev harness: a build to choose, or a spec number to show in the build picker.
+pub static DEV_BUILD: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 /// Dev harness: a notification to show (head, body).
 pub static DEV_TOAST: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
 /// Dev harness: "wp <place>" / "wp" (clear) and "track <quest id>".
@@ -887,7 +891,7 @@ fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, aim: Option<&Aim>,
 }
 
 fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&Cam>, tiles: Option<&mut crate::maptiles::Tiles>) {
-    use crate::hotkeys::{OPEN_TAB, TAB_BUILD, TAB_COLLECT, TAB_STORAGE, TAB_BOSSES, TAB_CHOICES, TAB_ENDINGS, TAB_FLOW, TAB_GRACES, TAB_ITEMS, TAB_KEYS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_PINS, TAB_QUESTS, TAB_TOOLS};
+    use crate::hotkeys::{OPEN_TAB, TAB_BUILD, TAB_COLLECT, TAB_WHERE, TAB_STORAGE, TAB_BOSSES, TAB_CHOICES, TAB_ENDINGS, TAB_FLOW, TAB_GRACES, TAB_ITEMS, TAB_KEYS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_PINS, TAB_QUESTS, TAB_TOOLS};
     let jump = OPEN_TAB.swap(0, Ordering::Relaxed);
     let mut open = true;
     let k = h / 1080.0;
@@ -927,7 +931,7 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
             let carried = d.items.iter().filter(|i| !i.storage).count();
             // Sidebar: grouped pages with their counts, like a settings app; the last page stays open.
             let nav: [(&str, Vec<(u8, &str, String)>); 4] = [
-                ("WORLD", vec![(TAB_MAP, "Map", String::new()), (TAB_BOSSES, "Bosses", format!("{bd}/{bt}")), (TAB_GRACES, "Graces", format!("{gd}/{gt}")), (TAB_ITEMS, "Item finder", String::new()), (TAB_COLLECT, "Collectibles", String::new()), (TAB_PINS, "Pins", pins.len().to_string())]),
+                ("WORLD", vec![(TAB_MAP, "Map", String::new()), (TAB_WHERE, "Where to go", String::new()), (TAB_BOSSES, "Bosses", format!("{bd}/{bt}")), (TAB_GRACES, "Graces", format!("{gd}/{gt}")), (TAB_ITEMS, "Item finder", String::new()), (TAB_COLLECT, "Collectibles", String::new()), (TAB_PINS, "Pins", pins.len().to_string())]),
                 ("STORY", vec![(TAB_QUESTS, "Quests", format!("{qd}/{}", d.quests.len())), (TAB_NPCS, "NPCs", npcs.len().to_string()), (TAB_FLOW, "Flowchart", String::new()), (TAB_CHOICES, "Choices", seen_choices.to_string()), (TAB_ENDINGS, "Endings", endings.len().to_string())]),
                 ("CHARACTER", vec![(TAB_STORAGE, "Magic Storage", carried.to_string()), (TAB_BUILD, "Build path", String::new()), (TAB_TOOLS, "Tools", String::new())]),
                 ("SETTINGS", vec![(TAB_MODS, "Mods", String::new()), (TAB_KEYS, "Keys", String::new())]),
@@ -963,12 +967,17 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                 TAB_ITEMS => {
                     ui.text_disabled("Where to find things in the world. What you own is in Magic Storage.");
                     let spots: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Item && matches(&q, &[&p.name, &p.region])).collect();
-                    if q.trim().is_empty() { ui.text_disabled("Type an item, weapon or armour name in the search box (it also marks every spot on the map)."); }
-                    else { places_tab(ui, st, d, &spots, "Picked up"); }
+                    if q.trim().is_empty() { ui.text_disabled("Type an item, weapon, spell or armour name in the search box: how to get it (bosses, merchants, quests, trades) and every spot in the world, also marked on the map."); }
+                    else {
+                        let how = howto::section(ui, st, d, &q);
+                        if !spots.is_empty() { ui.text_colored(GOLD, "In the world"); }
+                        if !spots.is_empty() || !how { places_tab(ui, st, d, &spots, "Picked up"); }
+                    }
                 }
                 TAB_STORAGE => storage::tab(ui, st, d),
                 TAB_BUILD => build::tab(ui, st, d),
                 TAB_COLLECT => collect::tab(ui, st, d),
+                TAB_WHERE => whereto::tab(ui, st, d),
                 TAB_FLOW => flow::tab(ui, st, d),
                 TAB_CHOICES => choices_tab(ui, st, d),
                 TAB_PINS => pins_tab(ui, st, d, &pins),

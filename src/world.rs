@@ -169,6 +169,14 @@ fn grace_pos(id: u32) -> Option<(u8, u8, u8, [f32; 3])> {
     })
 }
 
+/// Region of a grace (Paramdex names, data/grace_region.tsv).
+pub fn grace_region(id: u32) -> &'static str {
+    include_str!("../data/grace_region.tsv").lines().find_map(|l| {
+        let (a, b) = l.split_once('\t')?;
+        (a.parse::<u32>().ok()? == id).then_some(b)
+    }).unwrap_or("")
+}
+
 fn build_static() -> Option<Static> {
     let repo = unsafe { SoloParamRepository::instance() }.ok()?;
     let conv: Vec<Conv> = repo.rows::<WorldMapLegacyConvParam>().map(|(_, r)| Conv {
@@ -185,7 +193,7 @@ fn build_static() -> Option<Static> {
         // The grace itself (from the map files) beats the param's travel spot, which can be ~20 m away behind a wall.
         let pos = grace_pos(id).and_then(|(a, x, z, p)| to_global(&conv, a, x, z, p))
             .or_else(|| to_global(&conv, r.area_no(), r.grid_x_no(), r.grid_z_no(), [r.pos_x(), r.pos_y(), r.pos_z()]));
-        places.push(Place { kind: Kind::Grace, id, name: name.into(), region: "".into(), flag: r.eventflag_id(), pos, done: false, layer: layer_of(r.area_no(), pos), inside: inside_of(r.area_no()) });
+        places.push(Place { kind: Kind::Grace, id, name: name.into(), region: grace_region(id).into(), flag: r.eventflag_id(), pos, done: false, layer: layer_of(r.area_no(), pos), inside: inside_of(r.area_no()) });
     }
     if places.is_empty() { return None; } // text not loaded yet
     let names = boss_names();
@@ -205,7 +213,6 @@ fn build_static() -> Option<Static> {
         let near = graces.iter().filter(|(_, g)| g.world == pos.world).min_by(|p, q| p.1.dist2d(&pos).total_cmp(&q.1.dist2d(&pos))).map(|(n, _)| format!("near {n}")).unwrap_or_default();
         places.push(Place { kind: Kind::Item, id: i as u32, name: name.into(), region: near.into(), flag, pos: Some(pos), done: false, layer: layer_of(a, Some(pos)), inside: inside_of(a) });
     }
-    // Graces: region = nearest boss/area label is unreliable; leave empty, UI shows world instead.
     crate::log!("[world] {} graces+bosses, {} legacy map conversions", places.len(), conv.len());
     let lot_flags = item_lot_flags(repo);
     crate::log!("[world] {} item names with pickup/gift flags", lot_flags.len());
