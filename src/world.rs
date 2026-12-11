@@ -4,7 +4,7 @@
 use std::{collections::{HashMap, HashSet}, sync::Mutex};
 
 use eldenring::cs::{
-    BonfireWarpParam, CSEventFlagMan, GameAreaParam, SoloParamRepository, WorldChrMan, WorldMapLegacyConvParam,
+    BonfireWarpParam, CSEventFlagMan, GameAreaParam, ItemLotParam_enemy, ItemLotParam_map, SoloParamRepository, WorldChrMan, WorldMapLegacyConvParam,
 };
 use fromsoftware_shared::FromStatic;
 
@@ -33,7 +33,11 @@ pub struct Place {
     pub flag: u32,
     pub pos: Option<GPos>,
     pub done: bool,
+    /// Map art layer it belongs to (see UiData::map_layer).
+    pub layer: u8,
 }
+
+fn layer_of(area: u8, pos: Option<GPos>) -> u8 { if area == 12 { 1 } else if pos.is_some_and(|p| p.world == 61) { 2 } else { 0 } }
 
 #[derive(Clone)]
 pub struct InvItem { pub name: String, pub qty: u32, pub cat: &'static str, pub storage: bool }
@@ -51,12 +55,21 @@ pub struct UiData {
     pub player_yaw: f32,
     /// Map art layer for the minimap: 0 Lands Between, 1 underground, 2 Realm of Shadow.
     pub map_layer: u8,
+    pub level: u32,
+    pub runes: u32,
+    /// New Game+ cycle (0 = first playthrough).
+    pub ng: u32,
     pub unresolved: Vec<String>,
 }
 
 pub static UI: Mutex<Option<UiData>> = Mutex::new(None);
 
-struct Static { places: Vec<Place>, conv: Vec<Conv> }
+struct Static {
+    places: Vec<Place>,
+    conv: Vec<Conv>,
+    /// item name (lowercase) -> "already received" flags of every item lot that gives it.
+    lot_flags: HashMap<String, Vec<u32>>,
+}
 static STATIC: Mutex<Option<Static>> = Mutex::new(None);
 
 /// "id [Location] Name" lines from Paramdex (community row names for GameAreaParam).
@@ -83,6 +96,42 @@ fn to_global(conv: &[Conv], area: u8, gx: u8, gz: u8, p: [f32; 3]) -> Option<GPo
     to_global(conv, c.dst.0, c.dst.1, c.dst.2, q)
 }
 
+/// Item lots carry a permanent event flag per slot ("already received"), stored in the save.
+fn item_lot_flags(repo: &SoloParamRepository) -> HashMap<String, Vec<u32>> {
+    let mut out: HashMap<String, Vec<u32>> = HashMap::new();
+    let mut add = |ids: [i32; 8], cats: [i32; 8], flags: [u32; 8], row_flag: u32| {
+        for i in 0..8 {
+            let flag = if flags[i] != 0 { flags[i] } else { row_flag };
+            if ids[i] <= 0 || flag == 0 { continue; }
+            let id = ids[i];
+            let name = match cats[i] {
+                1 => fmg::text(fmg::GOODS, id),
+                2 => fmg::text(fmg::WEAPON, id - id % 100),
+                3 => fmg::text(fmg::PROTECTOR, id),
+                4 => fmg::text(fmg::ACCESSORY, id),
+                5 => fmg::text(fmg::GEM, id),
+                _ => None,
+            };
+            if let Some(n) = name { out.entry(n.trim().to_lowercase()).or_default().push(flag); }
+        }
+    };
+    macro_rules! scan {
+        ($t:ty) => {
+            for (_, r) in repo.rows::<$t>() {
+                add(
+                    [r.lot_item_id01(), r.lot_item_id02(), r.lot_item_id03(), r.lot_item_id04(), r.lot_item_id05(), r.lot_item_id06(), r.lot_item_id07(), r.lot_item_id08()],
+                    [r.lot_item_category01(), r.lot_item_category02(), r.lot_item_category03(), r.lot_item_category04(), r.lot_item_category05(), r.lot_item_category06(), r.lot_item_category07(), r.lot_item_category08()],
+                    [r.get_item_flag_id01(), r.get_item_flag_id02(), r.get_item_flag_id03(), r.get_item_flag_id04(), r.get_item_flag_id05(), r.get_item_flag_id06(), r.get_item_flag_id07(), r.get_item_flag_id08()],
+                    r.get_item_flag_id(),
+                );
+            }
+        };
+    }
+    scan!(ItemLotParam_map);
+    scan!(ItemLotParam_enemy);
+    out
+}
+
 fn build_static() -> Option<Static> {
     let repo = unsafe { SoloParamRepository::instance() }.ok()?;
     let conv: Vec<Conv> = repo.rows::<WorldMapLegacyConvParam>().map(|(_, r)| Conv {
@@ -97,7 +146,7 @@ fn build_static() -> Option<Static> {
         if r.eventflag_id() == 0 { continue; }
         let Some(name) = fmg::text(fmg::PLACE, r.text_id1()) else { continue };
         let pos = to_global(&conv, r.area_no(), r.grid_x_no(), r.grid_z_no(), [r.pos_x(), r.pos_y(), r.pos_z()]);
-        places.push(Place { kind: Kind::Grace, id, name, region: String::new(), flag: r.eventflag_id(), pos, done: false });
+        places.push(Place { kind: Kind::Grace, id, name, region: String::new(), flag: r.eventflag_id(), pos, done: false, layer: layer_of(r.area_no(), pos) });
     }
     if places.is_empty() { return None; } // text not loaded yet
     let names = boss_names();
@@ -105,11 +154,23 @@ fn build_static() -> Option<Static> {
         if r.defeat_boss_flag_id() == 0 { continue; }
         let (name, region) = names.get(&id).cloned().unwrap_or_else(|| (format!("Boss {id}"), String::new()));
         let pos = to_global(&conv, r.boss_map_area_no(), r.boss_map_block_no(), r.boss_map_map_no(), [r.boss_pos_x(), r.boss_pos_y(), r.boss_pos_z()]);
-        places.push(Place { kind: Kind::Boss, id, name, region, flag: r.defeat_boss_flag_id(), pos, done: false });
+        places.push(Place { kind: Kind::Boss, id, name, region, flag: r.defeat_boss_flag_id(), pos, done: false, layer: layer_of(r.boss_map_area_no(), pos) });
     }
     // Graces: region = nearest boss/area label is unreliable; leave empty, UI shows world instead.
     crate::log!("[world] {} graces+bosses, {} legacy map conversions", places.len(), conv.len());
-    Some(Static { places, conv })
+    let lot_flags = item_lot_flags(repo);
+    crate::log!("[world] {} item names with pickup/gift flags", lot_flags.len());
+    Some(Static { places, conv, lot_flags })
+}
+
+static LAST_OWNED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// Dev: why an item counts as obtained (owned now, and which of its lot flags are set).
+pub fn explain_item(name: &str) -> String {
+    let n = name.to_lowercase();
+    let owned = LAST_OWNED.lock().unwrap().as_ref().is_some_and(|o| o.contains(&n));
+    let flags = STATIC.lock().unwrap().as_ref().and_then(|s| s.lot_flags.get(&n).cloned()).unwrap_or_default();
+    format!("owned={owned} flags={:?}", flags.iter().map(|f| (*f, flag(*f))).collect::<Vec<_>>())
 }
 
 pub fn flag(id: u32) -> bool {
@@ -142,6 +203,8 @@ pub fn refresh() {
     ui.map_layer = match (bid.area(), ui.player.map(|g| g.world)) { (12, _) => 1, (_, Some(61)) => 2, _ => 0 };
     if let Some(g) = ui.player { ui.local_offset = [g.x - ph.0, g.y - ph.1, g.z - ph.2]; }
     ui.player_yaw = bp.yaw;
+    ui.level = pgd.level;
+    ui.runes = pgd.rune_count;
 
     ui.places = st.places.iter().map(|p| Place { done: flag(p.flag), ..p.clone() }).collect();
 
@@ -170,7 +233,17 @@ pub fn refresh() {
     }
     ui.items.sort_by(|a, b| a.name.cmp(&b.name));
 
-    let (quests, unresolved) = quests::evaluate(&ui.places, &owned, &ui.char_name);
+    *LAST_OWNED.lock().unwrap() = Some(owned.clone());
+    // Items the game hands out through item lots count only by their "received" flag: in NG+
+    // (or with items added from outside the game) owning one says nothing about this world.
+    // Items without such a flag count when owned (never in NG+, where everything carries over).
+    ui.ng = unsafe { eldenring::cs::GameDataMan::instance() }.map(|g| g.ng_lvl).unwrap_or(0);
+    let ng = ui.ng;
+    let has_item = |name: &str| match st.lot_flags.get(name) {
+        Some(fs) if !fs.is_empty() => fs.iter().any(|f| flag(*f)),
+        _ => ng == 0 && owned.contains(name),
+    };
+    let (quests, unresolved) = quests::evaluate(&ui.places, &has_item, &ui.char_name);
     ui.quests = quests;
     static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {

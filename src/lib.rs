@@ -18,7 +18,7 @@ mod vpad;
 
 use std::{
     path::PathBuf,
-    sync::{OnceLock, atomic::{AtomicBool, Ordering}},
+    sync::{OnceLock, atomic::Ordering},
     time::Duration,
 };
 
@@ -27,7 +27,15 @@ use eldenring::{cs::{CSTaskGroupIndex, CSTaskImp}, fd4::FD4TaskData};
 use fromsoftware_shared::SharedTaskImpExt;
 use windows::Win32::{Foundation::HMODULE, System::LibraryLoader::GetModuleFileNameW};
 
-pub static CONFIG: OnceLock<Config> = OnceLock::new();
+static CONFIG: OnceLock<std::sync::RwLock<Config>> = OnceLock::new();
+/// Current settings (the mod manager can change them while the game runs).
+pub fn cfg() -> Config { CONFIG.get().map(|c| c.read().unwrap().clone()).unwrap_or_default() }
+/// Replace the settings, save erqol.toml and apply what can change live.
+pub fn set_cfg(c: Config) {
+    if let Some(l) = CONFIG.get() { *l.write().unwrap() = c.clone(); }
+    if let Some(d) = DIR.get() { c.save(d); }
+    features::sync(&c);
+}
 /// Folder holding erqol.dll (config, logs, saved journal).
 pub static DIR: OnceLock<PathBuf> = OnceLock::new();
 static HMODULE_RAW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -55,9 +63,11 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
     log::init(&dir);
     let _ = DIR.set(dir.clone());
     log!("erqol {} loading from {}", env!("CARGO_PKG_VERSION"), dir.display());
-    let cfg = CONFIG.get_or_init(|| Config::load(&dir));
+    let cfg = Config::load(&dir);
+    let _ = CONFIG.set(std::sync::RwLock::new(cfg.clone()));
     // Code patches go in now, before the game reads the patched values.
-    features::apply_code_patches(cfg);
+    features::init_patches();
+    features::sync(&cfg);
     menu::init_pause();
     cursor::install();
     dev::init(&dir);
@@ -68,16 +78,14 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
             return;
         };
         log!("[init] task system ready");
-        static PARAMS_DONE: AtomicBool = AtomicBool::new(false);
         tasks.run_recurring(
             |_: &FD4TaskData| {
                 guarded("frame", || {
-                    let cfg = CONFIG.get().unwrap();
-                    if !PARAMS_DONE.load(Ordering::Relaxed) && features::apply_params(cfg) {
-                        PARAMS_DONE.store(true, Ordering::Relaxed);
-                    }
-                    hotkeys::tick(cfg);
+                    let cfg = crate::cfg();
+                    features::apply_params(cfg.no_fall_damage);
+                    hotkeys::tick(&cfg);
                     menu::tick();
+                    if cfg.no_fall_damage { features::fall_tick(cfg.fall_pit_depth); }
                     cursor::release();
                     dev::tick();
                 })
@@ -94,18 +102,17 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
             CSTaskGroupIndex::FrameBegin,
         );
 
-        let cfg = CONFIG.get().unwrap();
         // Camera + enemies, collected after the camera has updated so projections match this frame.
         tasks.run_recurring(
             |_: &FD4TaskData| guarded("status", || {
-                let c = CONFIG.get().unwrap();
+                let c = crate::cfg();
                 status::collect(c.overlay_range, c.overlay_show_all)
             }),
             CSTaskGroupIndex::DrawParamUpdate,
         );
         let hmodule = HMODULE_RAW.load(Ordering::Relaxed);
         let r = hudhook::Hudhook::builder()
-            .with::<hudhook::hooks::dx12::ImguiDx12Hooks>(overlay::Overlay::new(cfg.clone()))
+            .with::<hudhook::hooks::dx12::ImguiDx12Hooks>(overlay::Overlay::new())
             .with_hmodule(hudhook::windows::Win32::Foundation::HINSTANCE(hmodule as *mut _))
             .build()
             .apply();

@@ -55,6 +55,11 @@ pub unsafe fn write(addr: *mut u8, expect: &[u8], bytes: &[u8]) -> Result<(), St
     if cur != expect {
         return Err(format!("unexpected bytes {cur:02x?}, wanted {expect:02x?}"));
     }
+    unsafe { poke(addr, bytes) }
+}
+
+/// Writes `bytes` at `addr` without checking what is there (sites verified at scan time).
+pub unsafe fn poke(addr: *mut u8, bytes: &[u8]) -> Result<(), String> {
     let mut old = PAGE_PROTECTION_FLAGS(0);
     unsafe {
         VirtualProtect(addr as _, bytes.len(), PAGE_EXECUTE_READWRITE, &mut old).map_err(|e| e.to_string())?;
@@ -62,18 +67,4 @@ pub unsafe fn write(addr: *mut u8, expect: &[u8], bytes: &[u8]) -> Result<(), St
         VirtualProtect(addr as _, bytes.len(), old, &mut old).map_err(|e| e.to_string())?;
     }
     Ok(())
-}
-
-/// Finds a unique pattern, then patches at `offset` from its start.
-pub fn apply(name: &str, pat: &str, offset: isize, expect: &[u8], bytes: &[u8]) -> bool {
-    let hits = scan(pat);
-    let result = match hits.as_slice() {
-        [one] => unsafe { write(one.offset(offset), expect, bytes) },
-        [] => Err("pattern not found".into()),
-        many => Err(format!("pattern matched {} times", many.len())),
-    };
-    match result {
-        Ok(()) => { crate::log!("[patch] {name}: ok"); true }
-        Err(e) => { crate::log!("[patch] {name}: FAILED ({e})"); false }
-    }
 }

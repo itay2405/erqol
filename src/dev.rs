@@ -1,7 +1,7 @@
 //! Dev-only test harness. Active only if `erqol_dev` exists next to the DLL.
 //! Reads commands from `dev_cmd.txt` (deleted once read), appends results to `dev_out.txt`.
 //! Input goes into the game's own keyboard device, never the OS.
-use std::{collections::VecDeque, io::Write, path::PathBuf, sync::Mutex};
+use std::{collections::VecDeque, io::Write, path::PathBuf, sync::{Mutex, atomic::Ordering}};
 
 use eldenring::{
     cs::WorldChrMan,
@@ -148,6 +148,48 @@ pub fn tick() {
                 dev.pad.push((st, frames.max(1) as u32));
                 out(dev, &cmd);
             }
+            // open <map|mods|quests|npcs|endings|keys|tools|bosses> | close
+            "open" | "close" => {
+                use crate::hotkeys::*;
+                let tab = match a.get(1).copied().unwrap_or("") {
+                    "map" => TAB_MAP, "mods" => TAB_MODS, "npcs" => TAB_NPCS, "endings" => TAB_ENDINGS,
+                    "keys" => TAB_KEYS, "tools" => TAB_TOOLS, "bosses" => TAB_BOSSES, _ => TAB_QUESTS,
+                };
+                if a[0] == "open" { OPEN_TAB.store(tab, Ordering::Relaxed); }
+                set_journal(a[0] == "open");
+                out(dev, &cmd);
+            }
+            // mapzoom <metres per pixel>
+            "mapzoom" => {
+                let v: f32 = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(2.0);
+                crate::ui::mapview::DEV_ZOOM.store(v.to_bits(), Ordering::Relaxed);
+                out(dev, &cmd);
+            }
+            // cfg <key> = <toml value>: change a setting the way the mod manager does.
+            "cfg" => {
+                let line = cmd.trim_start_matches("cfg").trim();
+                let cur = toml::to_string(&crate::cfg()).unwrap_or_default();
+                let key = line.split('=').next().unwrap_or("").trim();
+                let body: String = cur.lines().filter(|l| l.split('=').next().map(str::trim) != Some(key)).map(|l| format!("{l}\n")).collect();
+                let r = match toml::from_str::<crate::config::Config>(&format!("{line}\n{body}")) {
+                    Ok(c) => { crate::set_cfg(c); "ok".to_string() }
+                    Err(e) => e.to_string(),
+                };
+                out(dev, &format!("{cmd} => {r}"));
+            }
+            "flag" => {
+                let r: Vec<String> = a[1..].iter().filter_map(|x| x.parse::<u32>().ok()).map(|f| format!("{f}={}", crate::world::flag(f))).collect();
+                out(dev, &format!("{cmd} => {}", r.join(" ")));
+            }
+            "item" => { let r = crate::world::explain_item(cmd.trim_start_matches("item").trim()); out(dev, &format!("{cmd} => {r}")); }
+            // quest <id>: each step's state
+            "quest" => {
+                let ui = crate::world::UI.lock().unwrap().clone();
+                let r = ui.and_then(|u| u.quests.into_iter().find(|q| Some(q.id.as_str()) == a.get(1).copied()))
+                    .map(|q| q.steps.iter().map(|s| format!("[{}{}] {}", if s.done { "x" } else { " " }, if s.auto { "a" } else { "" }, s.text.chars().take(50).collect::<String>())).collect::<Vec<_>>().join(" | "))
+                    .unwrap_or_else(|| "no such quest".into());
+                out(dev, &format!("{cmd} => {r}"));
+            }
             "hunt" => { dev.hunt = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(600); out(dev, &cmd); }
             "pkeys" => { let r = pad_keys(a.get(1) == Some(&"menu")); out(dev, &format!("{cmd} => {r}")); }
             "key" => {
@@ -169,9 +211,10 @@ fn run(a: &[&str]) -> String {
             let ph = &player.chr_ins.modules.physics;
             let fall = &player.chr_ins.modules.fall;
             format!(
-                "pos=({:.1},{:.1},{:.1}) block={} hp={}/{} runes={} lvl={} fall_timer={:.2}",
+                "pos=({:.1},{:.1},{:.1}) block={} hp={}/{} live_hp={} runes={} lvl={} fall_timer={:.2} deaths={} by={:.0}",
                 ph.position.0, ph.position.1, ph.position.2, player.chr_ins.block_id,
-                pgd.current_hp, pgd.current_max_hp, pgd.rune_count, pgd.level, fall.fall_timer
+                pgd.current_hp, pgd.current_max_hp, player.chr_ins.modules.data.hp, pgd.rune_count, pgd.level, fall.fall_timer,
+                unsafe { eldenring::cs::GameDataMan::instance() }.map(|g| g.death_count).unwrap_or(0), player.block_position.y
             )
         }
         "pos" => {
@@ -188,6 +231,16 @@ fn run(a: &[&str]) -> String {
             player.chr_ins.modules.physics.chr_proxy_pos_update_requested = true;
             format!("raised {m}m")
         }
+        // ui: which game UI elements are visible (to find menu ids for hiding our HUD).
+        "ui" => match unsafe { eldenring::cs::CSMenuManImp::instance() } {
+            Ok(m) => {
+                let v: Vec<String> = m.ui_states.iter().enumerate().filter(|(_, s)| s.visible()).map(|(i, _)| i.to_string()).collect();
+                let c: Vec<String> = m.ui_states.iter().enumerate().filter(|(_, s)| s.created() && !s.visible()).map(|(i, _)| i.to_string()).collect();
+                let hud = unsafe { eldenring::cs::CSFeManImp::instance() }.map(|f| format!("{:?}", f.hud_state)).unwrap_or_default();
+                format!("hud={hud} visible=[{}] created_hidden=[{}] popup={}", v.join(","), c.join(","), m.popup_menu.is_some())
+            }
+            Err(_) => "no CSMenuMan".into(),
+        },
         "resists" => format!(
             "poison={} rot={} bleed={} death={} frost={} sleep={} madness={}",
             pgd.poison_resist, pgd.rot_resist, pgd.bleed_resist, pgd.death_resist, pgd.frost_resist, pgd.sleep_resist, pgd.madness_resist

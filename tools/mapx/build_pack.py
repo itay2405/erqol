@@ -1,7 +1,8 @@
 """Build erqol_map.pak: fully revealed L0 map tiles of the game's own world map.
 
 Layers: 0 = Lands Between (M00), 1 = underground (M01), 2 = Realm of Shadow (M10).
-Format: b'ERQM', u32 count, count * (u8 layer, u8 x, u8 y, u8 0, u32 offset, u32 len), JPEG blobs.
+Format: b'ERQM', u32 count, count * (u8 layer | level << 4, u8 x, u8 y, u8 0, u32 offset, u32 len), JPEG blobs.
+Level n tiles (n = 1..3, for the zoomed-out full map) are 2^n x 2^n level-0 tiles shrunk to 256 px.
 Tile (x, y) covers world x in [7040 + 256x, +256), z in [6016 + 256y, +256); image top = north.
 """
 import io, struct, sys
@@ -26,16 +27,31 @@ def extract():
 def main(out):
     extract()
     t = load()
+    from PIL import Image
     blobs = []
+    def put(code, x, y, im):
+        b = io.BytesIO(); im.save(b, 'JPEG', quality=90, subsampling=0)
+        blobs.append((code, x, y, b.getvalue()))
     for li, m in enumerate(('M00', 'M01', 'M10')):
+        base = {}
         for x in range(41):
             for y in range(41):
                 k = (m, 'L0', x, y)
                 if k not in t: continue
                 im = image(t[k]).convert('RGB')
                 if np.asarray(im).max() < 12: continue  # empty void
-                b = io.BytesIO(); im.save(b, 'JPEG', quality=90, subsampling=0)
-                blobs.append((li, x, y, b.getvalue()))
+                base[(x, y)] = im
+                put(li, x, y, im)
+        for lv in (1, 2, 3):
+            n = 1 << lv
+            for X in range((41 + n - 1) // n):
+                for Y in range((41 + n - 1) // n):
+                    parts = [(i, j) for i in range(n) for j in range(n) if (X * n + i, Y * n + j) in base]
+                    if not parts: continue
+                    big = Image.new('RGB', (256 * n, 256 * n))
+                    for i, j in parts:  # y grows north; image rows grow south
+                        big.paste(base[(X * n + i, Y * n + j)], (256 * i, 256 * (n - 1 - j)))
+                    put(li | lv << 4, X, Y, big.resize((256, 256), Image.LANCZOS))
     hdr = 8 + 12 * len(blobs)
     out_b = bytearray(b'ERQM' + struct.pack('<I', len(blobs)))
     off = hdr

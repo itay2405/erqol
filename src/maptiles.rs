@@ -18,7 +18,7 @@ pub const TILE: u32 = 256;
 /// World position of tile (0, 0)'s south-west corner (calibrated against grace positions).
 pub const ORIGIN_X: f32 = 7040.0;
 pub const ORIGIN_Z: f32 = 6016.0;
-const POOL: usize = 160;
+const POOL: usize = 200;
 const UPLOADS_PER_FRAME: usize = 6;
 
 pub type Key = (u8, u8, u8); // layer, x, y

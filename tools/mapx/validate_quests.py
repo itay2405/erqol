@@ -1,0 +1,55 @@
+"""Check every boss/grace/item reference in data/quests.toml against the game's own data."""
+import re, sys, pickle, os, tomllib
+from fmgx import bnd4, fmg
+from archive import Archive, dcx
+from regulation import binder, rows
+
+CACHE = 'refdata.pkl'
+def refdata():
+    if os.path.exists(CACHE): return pickle.load(open(CACHE, 'rb'))
+    items, places = set(), {}
+    a = Archive('DLC'), Archive('Data0')
+    for arc in a:
+        for p in ('/msg/engus/item_dlc02.msgbnd.dcx', '/msg/engus/item_dlc01.msgbnd.dcx', '/msg/engus/item.msgbnd.dcx'):
+            raw = arc.read(p)
+            if not raw: continue
+            for n, d in bnd4(dcx(raw)):
+                base = n.split('.')[0].split('_dlc')[0]
+                if base in ('GoodsName', 'WeaponName', 'ProtectorName', 'AccessoryName', 'GemName'):
+                    items |= {v.strip().lower() for v in fmg(d).values() if v.strip()}
+                if base == 'PlaceName':
+                    for k, v in fmg(d).items(): places.setdefault(k, v)
+    f = binder()
+    graces = {places.get(r['text_id1'], '').lower() for _, r in rows(f, 'BonfireWarpParam', 'BONFIRE_WARP_PARAM_ST') if r['eventflag_id']}
+    from layout import layout
+    bosses = {rid for rid, r in rows(f, 'GameAreaParam', 'GAME_AREA_PARAM_ST') if r['defeat_boss_flag_id']}
+    data = (items, graces, bosses)
+    pickle.dump(data, open(CACHE, 'wb'))
+    return data
+
+def main(path):
+    items, graces, bosses = refdata()
+    from itemflags import item_flags
+    lotflags = set().union(*item_flags().values())
+    db = tomllib.load(open(path, 'rb'))
+    bad = []
+    ids = set()
+    for q in db['quest']:
+        if q['id'] in ids: bad.append(f"{q['id']}: duplicate id")
+        ids.add(q['id'])
+        specs = [('start', q.get('start', ''))] + [(f"step {i}", s.get(k, '')) for i, s in enumerate(q['step']) for k in ('done', 'at')]
+        for where, spec in specs:
+            for alt in filter(None, (x.strip() for x in spec.split(' | '))):
+                if alt == 'manual': continue
+                k, _, v = alt.partition(':')
+                v = v.strip()
+                ok = {'item': lambda: v.lower() in items, 'grace': lambda: v.lower() in graces,
+                      'boss': lambda: v.isdigit() and int(v) in bosses, 'flag': lambda: v.isdigit() and (not 400000 <= int(v) < 401000 or int(v) in lotflags)}.get(k, lambda: False)()
+                if not ok: bad.append(f"{q['id']} {where}: {alt}")
+    manual = sum(1 for q in db['quest'] for s in q['step'] if s.get('done', 'manual') == 'manual')
+    print(f"{len(db['quest'])} quests, {sum(len(q['step']) for q in db['quest'])} steps, {manual} manual-only")
+    for b in bad: print('BAD', b)
+    return not bad
+
+if __name__ == '__main__':
+    sys.exit(0 if main(sys.argv[1]) else 1)

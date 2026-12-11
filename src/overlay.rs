@@ -36,8 +36,8 @@ unsafe impl Send for Overlay {}
 unsafe impl Sync for Overlay {}
 
 impl Overlay {
-    pub fn new(cfg: crate::config::Config) -> Self {
-        Self { small: None, big: None, floats: vec![], seed: 1, cfg, ui: Default::default(), tiles: None, tag_err: [0.0; 2] }
+    pub fn new() -> Self {
+        Self { small: None, big: None, floats: vec![], seed: 1, cfg: crate::cfg(), ui: Default::default(), tiles: None, tag_err: [0.0; 2] }
     }
 }
 
@@ -144,7 +144,8 @@ impl ImguiRenderLoop for Overlay {
     }
 
     fn before_render<'a>(&'a mut self, ctx: &mut Context, rc: &'a mut dyn RenderContext) {
-        if self.cfg.minimap { self.tiles.get_or_insert_with(crate::maptiles::Tiles::new).upload(rc); }
+        self.cfg = crate::cfg();
+        if self.cfg.minimap || crate::hotkeys::journal_open() { self.tiles.get_or_insert_with(crate::maptiles::Tiles::new).upload(rc); }
         // The game hides the OS cursor; let imgui draw one while the journal is open.
         ctx.io_mut().mouse_draw_cursor = crate::hotkeys::journal_open();
     }

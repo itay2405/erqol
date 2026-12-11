@@ -1,0 +1,150 @@
+//! Mod manager tabs: every mod's settings (applied live and saved to erqol.toml) and key bindings.
+use std::sync::atomic::Ordering;
+
+use hudhook::imgui::Ui;
+
+use super::{UiState, DIM, GOLD};
+use crate::{config::Config, hotkeys};
+
+const WARN: [f32; 4] = [0.95, 0.55, 0.35, 1.0];
+
+pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
+    let old = crate::cfg();
+    let mut c = old.clone();
+    ui.child_window("mods").build(|| {
+        section(ui, "Death & falling");
+        ui.checkbox("No rune loss on death", &mut c.no_rune_loss);
+        ui.checkbox("No fall damage", &mut c.no_fall_damage);
+        if c.no_fall_damage {
+            ui.indent();
+            ui.set_next_item_width(260.0);
+            ui.slider_config("Deadly drop (bottomless pits)", 40.0, 400.0).display_format("%.0f m").build(&mut c.fall_pit_depth);
+            ui.unindent();
+        }
+        ui.checkbox("Fast respawn after death", &mut c.fast_respawn);
+
+        section(ui, "Display");
+        ui.checkbox("Ultrawide (no black bars)", &mut c.ultrawide);
+        note(ui, "If the picture doesn't change, switch resolution once or restart.");
+        let mut fps = c.fps_limit as i32;
+        ui.set_next_item_width(260.0);
+        if ui.slider("FPS limit (60 = game default)", 30, 240, &mut fps) { c.fps_limit = fps as u32; }
+        note(ui, "Turn VSync off in the game's settings for limits above your monitor's refresh rate.");
+        ui.checkbox("Full refresh rate in exclusive fullscreen", &mut c.unlock_fullscreen_refresh);
+        note(ui, "Takes effect next time the game sets the display mode (restart).");
+        ui.checkbox("Skip intro logos", &mut c.skip_intro_logos);
+        note(ui, "Takes effect next launch.");
+
+        section(ui, "Camera");
+        ui.checkbox("No camera auto-rotate while moving", &mut c.disable_camera_auto_rotate);
+        ui.checkbox("Lock-on with no target doesn't reset the camera", &mut c.disable_camera_reset);
+
+        section(ui, "Enemy bars & damage numbers");
+        ui.checkbox("Status / stance bars on enemies and bosses", &mut c.status_overlay);
+        if c.status_overlay {
+            ui.indent();
+            ui.checkbox("Stance (posture) bar", &mut c.show_posture);
+            ui.checkbox("Damage numbers", &mut c.damage_numbers);
+            ui.set_next_item_width(260.0);
+            ui.slider_config("Enemy bar range", 10.0, 100.0).display_format("%.0f m").build(&mut c.overlay_range);
+            ui.set_next_item_width(260.0);
+            ui.slider_config("Boss panel height", 0.3, 0.95).display_format("%.2f").build(&mut c.boss_panel_y);
+            ui.unindent();
+        }
+
+        section(ui, "Quests & map");
+        ui.checkbox("Quest tracker", &mut c.quest_tracker);
+        ui.checkbox("Minimap", &mut c.minimap);
+        if c.minimap {
+            ui.indent();
+            super::minimap_sliders(ui, st, &c);
+            ui.checkbox("Runes needed for next level (under the minimap)", &mut c.show_level_cost);
+            ui.unindent();
+        }
+
+        section(ui, "");
+        if ui.button("Reset all settings to defaults") {
+            let keep = (c.manager_key.clone(), c.journal_key.clone(), c.map_key.clone(), c.minimap_key.clone(), c.overlay_toggle_key.clone(), c.pause_key.clone());
+            c = Config::default();
+            (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key) = keep;
+        }
+        note(ui, "Changes apply immediately and are saved to erqol.toml.");
+    });
+    if c != old { crate::set_cfg(c); }
+}
+
+fn section(ui: &Ui, title: &str) {
+    ui.spacing();
+    ui.separator();
+    if !title.is_empty() { ui.text_colored(GOLD, title); }
+}
+
+fn note(ui: &Ui, t: &str) {
+    ui.indent();
+    ui.text_colored(DIM, t);
+    ui.unindent();
+}
+
+/// (label, accessor) for every rebindable key.
+fn bindings() -> [(&'static str, fn(&mut Config) -> &mut String); 6] {
+    [
+        ("Mod manager (this window, frees the mouse)", |c| &mut c.manager_key),
+        ("Journal (quests)", |c| &mut c.journal_key),
+        ("Full map", |c| &mut c.map_key),
+        ("Minimap on/off", |c| &mut c.minimap_key),
+        ("Enemy bars on/off", |c| &mut c.overlay_toggle_key),
+        ("Pause anywhere", |c| &mut c.pause_key),
+    ]
+}
+
+pub(super) fn keys_tab(ui: &Ui, st: &mut UiState) {
+    let mut c = crate::cfg();
+    let capturing = hotkeys::CAPTURING.load(Ordering::Relaxed);
+    // A key arrived for the binding we're waiting on.
+    if let Some(i) = st.binding.filter(|_| !capturing) {
+        let k = hotkeys::CAPTURED.swap(0, Ordering::Relaxed);
+        st.binding = None;
+        if k > 0 {
+            *(bindings()[i].1)(&mut c) = hotkeys::vk_name(k);
+            crate::set_cfg(c.clone());
+        }
+    }
+    ui.text_colored(GOLD, "Key bindings");
+    ui.text_colored(DIM, "Click Change, then press the new key (Esc cancels).");
+    ui.separator();
+    let names: Vec<String> = bindings().iter().map(|(_, f)| f(&mut c.clone()).clone()).collect();
+    for (i, (label, f)) in bindings().iter().enumerate() {
+        let _id = ui.push_id_usize(i);
+        let key = f(&mut c).clone();
+        ui.text(label);
+        ui.same_line_with_pos(380.0);
+        if st.binding == Some(i) {
+            ui.text_colored(GOLD, "Press a key...");
+        } else {
+            ui.text_colored(GOLD, &key);
+            ui.same_line_with_pos(480.0);
+            if ui.small_button("Change") && st.binding.is_none() {
+                st.binding = Some(i);
+                hotkeys::CAPTURED.store(0, Ordering::Relaxed);
+                hotkeys::CAPTURING.store(true, Ordering::Relaxed);
+            }
+            if hotkeys::vk(&key) == 0 {
+                ui.same_line();
+                ui.text_colored(WARN, "(not a key I know - change it)");
+            } else if names.iter().enumerate().any(|(j, n)| j != i && n.eq_ignore_ascii_case(&key)) {
+                ui.same_line();
+                ui.text_colored(WARN, "(also used by another action)");
+            }
+        }
+    }
+    ui.separator();
+    ui.text_colored(GOLD, "Fixed keys");
+    ui.text_colored(DIM, "'=' / '-' (or numpad + / -): zoom the minimap.  Shift + '=' / '-': resize it.");
+    ui.text_colored(DIM, "Avoid keys the game uses (WASD, E, Q, R, F, M, G...): both would react.");
+    if ui.button("Reset key bindings") {
+        let d = Config::default();
+        (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key) =
+            (d.manager_key, d.journal_key, d.map_key, d.minimap_key, d.overlay_toggle_key, d.pause_key);
+        crate::set_cfg(c);
+    }
+}

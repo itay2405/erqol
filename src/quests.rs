@@ -18,6 +18,9 @@ struct Quest {
     region: String,
     #[serde(default)]
     summary: String,
+    /// Condition that marks the quest as taken before any step is done.
+    #[serde(default)]
+    start: String,
     step: Vec<Step>,
 }
 
@@ -51,6 +54,8 @@ pub struct QuestView {
     pub summary: String,
     pub steps: Vec<StepView>,
     pub done: usize,
+    /// Taken: the start condition holds or any step is done.
+    pub started: bool,
 }
 
 impl QuestView {
@@ -99,7 +104,7 @@ fn find_place<'a>(places: &'a [Place], spec: &str) -> Option<&'a Place> {
 }
 
 /// Returns Some(done) for automatic conditions, None for manual-only ones.
-fn cond(places: &[Place], owned: &HashSet<String>, spec: &str, unresolved: &mut Vec<String>) -> Option<bool> {
+fn cond(places: &[Place], has_item: &dyn Fn(&str) -> bool, spec: &str, unresolved: &mut Vec<String>) -> Option<bool> {
     let mut any_auto = false;
     let mut result = false;
     for alt in spec.split(" | ") {
@@ -108,7 +113,7 @@ fn cond(places: &[Place], owned: &HashSet<String>, spec: &str, unresolved: &mut 
         let Some((k, v)) = alt.split_once(':') else { continue };
         let v = v.trim();
         let r = match k.trim() {
-            "item" => Some(owned.contains(&v.to_lowercase())),
+            "item" => Some(has_item(&v.to_lowercase())),
             "flag" => v.parse().ok().map(crate::world::flag),
             "boss" | "grace" => match find_place(places, alt) {
                 Some(p) => Some(p.done),
@@ -121,14 +126,14 @@ fn cond(places: &[Place], owned: &HashSet<String>, spec: &str, unresolved: &mut 
     any_auto.then_some(result)
 }
 
-pub fn evaluate(places: &[Place], owned: &HashSet<String>, char_name: &str) -> (Vec<QuestView>, Vec<String>) {
+pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str) -> (Vec<QuestView>, Vec<String>) {
     let ticks = ticked(char_name);
     let mut unresolved = vec![];
     let mut out = vec![];
     for q in &db().quest {
         let mut steps: Vec<StepView> = q.step.iter().enumerate().map(|(i, s)| {
             let key = format!("{}#{}", q.id, i);
-            let auto = cond(places, owned, &s.done, &mut unresolved);
+            let auto = cond(places, has_item, &s.done, &mut unresolved);
             let manual = ticks.contains(&key);
             let at = (!s.at.is_empty()).then(|| find_place(places, &s.at)).flatten();
             if !s.at.is_empty() && at.is_none() { unresolved.push(s.at.clone()); }
@@ -145,7 +150,8 @@ pub fn evaluate(places: &[Place], owned: &HashSet<String>, char_name: &str) -> (
             for s in &mut steps[..last] { s.done = true; }
         }
         let done = steps.iter().filter(|s| s.done).count();
-        out.push(QuestView { id: q.id.clone(), name: q.name.clone(), kind: q.kind.clone(), region: q.region.clone(), summary: q.summary.clone(), steps, done });
+        let started = done > 0 || (!q.start.is_empty() && cond(places, has_item, &q.start, &mut unresolved) == Some(true));
+        out.push(QuestView { id: q.id.clone(), name: q.name.clone(), kind: q.kind.clone(), region: q.region.clone(), summary: q.summary.clone(), steps, done, started });
     }
     unresolved.sort();
     unresolved.dedup();

@@ -5,6 +5,7 @@ $prev = [W.U]::GetForegroundWindow()
 Get-Process eldenring -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 4
 Copy-Item "$PSScriptRoot\..\target\release\erqol.dll" "$g\erqol\" -Force
+if (Test-Path "$PSScriptRoot\mapx\erqol_map.pak") { Copy-Item "$PSScriptRoot\mapx\erqol_map.pak" "$g\erqol\" -Force }  # rebuilt map pack, if any
 Remove-Item "$g\erqol\dev_out.txt","$g\erqol\dev_cmd.txt" -ErrorAction SilentlyContinue
 Start-Process -FilePath "$g\modengine2_launcher.exe" -ArgumentList '-t','er','-c','.\config_eldenring.toml' -WorkingDirectory $g -WindowStyle Minimized
 python "$PSScriptRoot\stealth.py" $prev.ToInt64()

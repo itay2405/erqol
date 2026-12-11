@@ -2,13 +2,15 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Config {
     /// Keep your runes when you die (no bloodstain).
     pub no_rune_loss: bool,
     /// No damage or death from falling onto ground. Bottomless pits still kill.
     pub no_fall_damage: bool,
+    /// Drops deeper than this (metres) still kill, so bottomless pits work as normal.
+    pub fall_pit_depth: f32,
     /// Skip the long wait after "YOU DIED".
     pub fast_respawn: bool,
     /// Render the full width of 21:9 / 32:9 screens instead of 16:9 with black bars.
@@ -39,6 +41,12 @@ pub struct Config {
     pub journal_key: String,
     /// Pause/unpause anywhere.
     pub pause_key: String,
+    /// Mod manager: takes the mouse; map, quests, NPCs, endings, settings and key bindings.
+    pub manager_key: String,
+    /// Opens the mod manager on the full world map.
+    pub map_key: String,
+    /// Line under the minimap with the runes still needed for your next level.
+    pub show_level_cost: bool,
     /// WoW-style quest tracker on the right side of the screen.
     pub quest_tracker: bool,
     /// Minimap with graces, bosses, pins and the route to your target.
@@ -57,6 +65,7 @@ impl Default for Config {
         Self {
             no_rune_loss: true,
             no_fall_damage: true,
+            fall_pit_depth: 120.0,
             fast_respawn: true,
             ultrawide: true,
             fps_limit: 144,
@@ -71,7 +80,10 @@ impl Default for Config {
             disable_camera_auto_rotate: true,
             disable_camera_reset: false,
             journal_key: "F5".into(),
-            pause_key: "F6".into(),
+            pause_key: "F9".into(),
+            manager_key: "F6".into(),
+            map_key: "F10".into(),
+            show_level_cost: true,
             quest_tracker: true,
             minimap: true,
             minimap_key: "F7".into(),
@@ -86,15 +98,27 @@ impl Config {
     pub fn load(dir: &Path) -> Self {
         let path = dir.join("erqol.toml");
         match std::fs::read_to_string(&path) {
-            Ok(s) => toml::from_str(&s).unwrap_or_else(|e| {
-                crate::log!("[config] erqol.toml is invalid, using defaults: {e}");
-                Self::default()
-            }),
+            Ok(s) => {
+                let mut c: Self = toml::from_str(&s).unwrap_or_else(|e| {
+                    crate::log!("[config] erqol.toml is invalid, using defaults: {e}");
+                    Self::default()
+                });
+                // Older files used F6 for pause; F6 is the mod manager now.
+                if !s.contains("manager_key") && c.pause_key.eq_ignore_ascii_case("F6") { c.pause_key = "F9".into(); }
+                c
+            }
             Err(_) => {
                 let cfg = Self::default();
                 let _ = std::fs::write(&path, toml::to_string_pretty(&cfg).unwrap());
                 cfg
             }
         }
+    }
+
+    /// Write erqol.toml (the in-game mod manager calls this when you change a setting).
+    pub fn save(&self, dir: &Path) {
+        let body = toml::to_string_pretty(self).unwrap_or_default();
+        let text = format!("# erqol settings. Easiest to change in game: press {} (mod manager).\n# Missing keys use defaults.\n\n{body}", self.manager_key);
+        if let Err(e) = std::fs::write(dir.join("erqol.toml"), text) { crate::log!("[config] save failed: {e}"); }
     }
 }

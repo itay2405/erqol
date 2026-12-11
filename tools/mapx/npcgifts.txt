@@ -1,0 +1,232 @@
+400001 rold medallion
+400020 neutralizing boluses
+400030 festering bloody finger
+400031 lord of blood's favor
+400032 pureblood knight's medal
+400033 lord of blood's favor
+400036 festering bloody finger
+400037 varré's bouquet
+400041 perfume bottle
+400042 glowstone
+400049 kalé's bell bearing
+400050 grace mimic
+400051 gostoc's bell bearing; glass shard; silver-pickled fowl foot
+400060 sacrificial twig
+400061 shabriri grape; raw meat dumpling
+400070 tonic of forgetfulness
+400071 consort's mask; consort's robe; consort's trousers
+400072 drawing-room key
+400073 letter from volcano manor
+400074 letter from volcano manor
+400075 red letter
+400076 magma shot
+400077 serpentbone blade
+400078 taker's cameo
+400079 aspects of the crucible: breath
+400080 irina's letter
+400081 [error]rya's necklace
+400089 frenzied flame seal; frenzyflame stone
+400090 volcano manor invitation
+400091 zorayas's letter; daedicar's woe
+400100 sellen's primal glintstone
+400101 glintstone kris
+400102 sellian sealbreaker
+400103 starlight shards
+400104 comet azur
+400105 stars of ruin
+400106 sellen's bell bearing
+400107 witch's glintstone crown
+400108 glowstone
+400109 glowstone
+400120 glowstone
+400121 glowstone
+400130 haligtree secret medallion (right)
+400140 seluvis's potion
+400141 magic scorpion charm
+400142 [error]
+400143 seluvis's introduction
+400144 glowstone
+400145 amber draught
+400148 seluvis's bell bearing; preceptor's big hat; preceptor's long gown; preceptor's gloves; preceptor's trousers
+400149 pidia's bell bearing; dolores the sleeping arrow puppet; nepheli loux puppet
+400150 somber smithing stone [2]
+400158 royal greatsword; blaidd's armor; blaidd's gauntlets; blaidd's greaves
+400159 discarded palace key
+400161 smithing stone [5]
+400162 eleonora's poleblade
+400164 iron kasa; ronin's armor; ronin's gauntlets; ronin's greaves
+400170 exalted flesh
+400171 exalted flesh
+400172 jar
+400173 alexander's innards
+400174 alexander's innards; shard of alexander
+400175 warrior jar shard
+400180 letter to patches
+400181 dancer's castanets
+400182 magma whip candlestick
+400183 golden rune [1]
+400184 spear; leather armor; leather gloves; leather boots
+400189 spear; leather armor; leather gloves; leather boots; patches' bell bearing
+400190 spirit jellyfish ashes
+400191 golden seed
+400209 glowstone; miriel's bell bearing; turtle neck meat
+400210 whetstone knife
+400220 golden seed
+400221 erdsteel dagger
+400230 ancient dragon smithing stone
+400231 gurranq's beast claw
+400232 beastclaw greathammer
+400233 stone of gurranq
+400234 beast claw
+400235 ash of war: beast's roar
+400236 bestial vitality
+400237 bestial sling
+400238 clawmark seal
+400239 beast eye
+400240 iji's bell bearing
+400241 iji's mirrorhelm
+400260 glowstone
+400271 mushroom
+400280 haligtree secret medallion (left)
+400281 scepter of the all-knowing
+400282 all-knowing helm; black flame's protection
+400283 all-knowing armor; lord's divine fortification
+400284 all-knowing gauntlets
+400285 all-knowing greaves; law of causality
+400290 letter to bernahl
+400291 gelmir's fury
+400292 blasphemous claw
+400293 devourer's scepter
+400294 beast champion helm; beast champion armor (altered); beast champion gauntlets; beast champion greaves
+400295 gelmir's fury
+400299 bernahl's bell bearing
+400300 rya's necklace
+400308 seedbed curse
+400309 blackguard's iron mask; blackguard's bell bearing
+400310 unalloyed gold needle
+400311 sellia's secret
+400312 flock's canvas talisman; gowry's bell bearing
+400320 prosthesis-wearer heirloom
+400321 unalloyed gold needle
+400323 millicent's prosthesis
+400324 miquella's needle
+400325 somber ancient dragon smithing stone
+400331 weathered dagger
+400332 sacrificial twig
+400333 radiant baldachin's blessing
+400334 knifeprint clue
+400339 fia's hood; fia's robe
+400348 twinned helm; twinned armor; twinned gauntlets; twinned greaves; inseparable sword
+400349 d's bell bearing; twinned helm; twinned armor; twinned gauntlets; twinned greaves
+400356 rogier's letter
+400357 black knifeprint
+400359 rogier's bell bearing; spellblade's pointed hat; spellblade's traveling attire; spellblade's gloves; spellblade's trousers
+400360 thops's bell bearing
+400361 academy glintstone staff
+400362 thops's barrier
+400370 corhyn's bell bearing; flail; corhyn's robe
+400380 sewer-gaol key
+400381 sword of milos
+400382 omen helm; omen armor; omen gauntlets; omen greaves
+400390 lone wolf ashes
+400391 carian inverted statue
+400392 cursemark of death
+400393 dark moon greatsword
+400394 miniature ranni
+400395 fingerslayer blade
+400400 ancient dragon smithing stone
+400401 eccentric's hood; eccentric's armor; eccentric's manchettes; eccentric's breeches
+400410 latenna the albinauric
+400411 somber ancient dragon smithing stone
+400412 blue silver mail hood; blue silver mail armor; blue silver bracelets; blue silver mail skirt
+400420 arsenal charm
+400421 stormhawk axe
+400422 ancient dragon smithing stone
+400430 stars of ruin
+400431 lusat's glintstone crown; lusat's robe; lusat's manchettes; old sorcerer's legwraps
+400440 comet azur
+400441 azur's glintstone crown; azur's glintstone robe; azur's manchettes
+400451 hoslow's petal whip; diallos's mask
+400452 numen's rune
+400460 companion jar; living jar shard
+400470 great-jar's arsenal
+400480 rotten winged sword insignia
+400490 royal remains helm; royal remains armor; royal remains gauntlets; royal remains greaves
+400500 goldmask's rags; gold bracelets; gold waistwrap
+400510 somber smithing stone [6]; great stars
+400590 lacerating crossed-tree
+400592 retaliatory crossed-tree
+400594 ash of war: swift slash; leda's rune
+400595 leda's rune; ansbach's longbow
+400596 leda's rune
+400598 leda's armor
+400600 golden lion shield
+400602 freyja's greatsword; freyja's helm; freyja's armor; freyja's gauntlets; freyja's greaves
+400610 cross map
+400611 new cross map
+400612 furnace visage
+400614 falx; caterpillar mask; braided cord robe; braided arm wraps; soiled loincloth
+400620 letter for freyja
+400622 wise man's mask; ansbach's attire; ansbach's manchettes; ansbach's boots
+400623 ansbach's longbow
+400624 wise man's mask; ansbach's attire; ansbach's manchettes; ansbach's boots; obsidian lamina; furious blade of ansbach
+400625 ansbach's longbow; letter for freyja; wise man's mask; ansbach's attire; ansbach's manchettes; ansbach's boots
+400627 ansbach's longbow; wise man's mask; ansbach's attire; ansbach's manchettes; ansbach's boots
+400630 thiollier's concoction
+400632 st. trina's smile
+400634 thiollier's hidden needle; thiollier's mask; thiollier's garb; thiollier's gloves; thiollier's trousers
+400636 thiollier's mask; thiollier's garb; thiollier's gloves; thiollier's trousers
+400642 black syrup
+400644 moore's bell bearing
+400645 verdigris greatshield; verdigris helm; verdigris armor; verdigris gauntlets; verdigris greaves
+400660 hole-laden necklace; ruins map
+400661 ruins map (2nd); beloved stardust
+400662 ruins map (3rd)
+400664 ymir's bell bearing; maternal staff; high priest hat; high priest robe; high priest gloves; high priest undergarments
+400666 cherishing fingers
+400670 swordhand of night jolán
+400671 sword of night
+400672 claws of night
+400690 fire knight queelign
+400692 queelign's greatsword
+400694 crusade insignia
+400696 ash of war: flame skewer; prayer room key
+400700 ancient dragon florissax
+400702 dragonbolt of florissax
+400704 priestess heart; flowerstone gavel
+400710 igon's furled finger
+400711 igon's helm; igon's armor; igon's gauntlets; igon's loincloth; igon's bell bearing; igon's greatbow
+400712 igon's helm; igon's armor; igon's gauntlets; igon's loincloth; igon's bell bearing
+400714 igon's helm; igon's armor; igon's gauntlets; igon's loincloth; igon's bell bearing; igon's greatbow
+400720 scorpion stew
+400721 watchful spirit
+400722 gourmet scorpion stew
+400723 gourmet scorpion stew
+400730 dane's hat
+400732 dane's footwork
+400740 st. trina's blossom
+400750 glintslab firefly
+400751 pearlescent scale
+400752 dewgem
+400753 black pyrefly
+400754 yellow fulgurbloom
+400755 shadow sunflower
+400901 nomadic merchant's bell bearing [1]
+400902 nomadic merchant's bell bearing [2]
+400903 nomadic merchant's bell bearing [3]
+400904 nomadic merchant's bell bearing [4]
+400905 nomadic merchant's bell bearing [5]
+400906 isolated merchant's bell bearing [1]
+400907 isolated merchant's bell bearing [2]
+400908 nomadic merchant's bell bearing [6]
+400909 hermit merchant's bell bearing [1]
+400910 nomadic merchant's bell bearing [7]
+400911 nomadic merchant's bell bearing [8]
+400912 nomadic merchant's bell bearing [9]
+400913 nomadic merchant's bell bearing [10]
+400914 [error]nomadic merchant's bell bearing [11]
+400915 isolated merchant's bell bearing [3]
+400916 hermit merchant's bell bearing [2]
+400917 abandoned merchant's bell bearing
+400918 hermit merchant's bell bearing [3]
+400919 imprisoned merchant's bell bearing

@@ -2,8 +2,12 @@
 //! waypoint arrow. Runs on the render thread; reads world::UI, sends actions to menu.rs.
 use std::{collections::HashMap, sync::atomic::Ordering};
 
+pub mod mapview;
+mod settings;
+
 use hudhook::imgui::{self, Condition, ImColor32, Ui};
 use serde::{Deserialize, Serialize};
+use fromsoftware_shared::FromStatic;
 
 use crate::{
     menu::{self, Action},
@@ -19,7 +23,11 @@ const DONE: [f32; 4] = [0.45, 0.75, 0.45, 1.0];
 fn c32(c: [u8; 3], a: f32) -> ImColor32 { ImColor32::from_rgba(c[0], c[1], c[2], (a.clamp(0.0, 1.0) * 255.0) as u8) }
 
 #[derive(Serialize, Deserialize, Clone)]
-pub struct Pin { pub name: String, pub world: u8, pub x: f32, pub y: f32, pub z: f32 }
+pub struct Pin {
+    pub name: String, pub world: u8, pub x: f32, pub y: f32, pub z: f32,
+    /// Map art layer (0 Lands Between, 1 underground, 2 Realm of Shadow).
+    #[serde(default)] pub layer: u8,
+}
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 struct CharJournal {
@@ -42,6 +50,18 @@ pub struct UiState {
     focus_search: bool,
     was_open: bool,
     view: View,
+    /// 0 in progress, 1 not started, 2 completed, 3 all.
+    quest_filter: u8,
+    /// Step keys seen done, to announce new progress (None until the first evaluation).
+    seen_done: Option<(String, std::collections::HashSet<String>)>,
+    toasts: Vec<(String, String, f64)>, // quest, step, time shown
+    map: mapview::MapState,
+    /// Key-bindings tab: index of the binding waiting for a key press.
+    binding: Option<usize>,
+    /// Bosses/graces tabs: hide defeated / found.
+    hide_done: bool,
+    /// Pin being renamed (index, text).
+    rename: Option<(usize, String)>,
 }
 
 /// Minimap size/zoom the player picked; kept across sessions in erqol_view.toml.
@@ -130,39 +150,86 @@ fn target(st: &UiState, d: &UiData) -> Option<Waypoint> {
     None
 }
 
-pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Option<&Cam>, journal_open: bool, tiles: Option<&mut crate::maptiles::Tiles>) {
+pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Option<&Cam>, journal_open: bool, mut tiles: Option<&mut crate::maptiles::Tiles>) {
     let data = crate::world::UI.lock().unwrap().clone();
     let Some(d) = data.filter(|d| d.ready) else { return };
     st.load();
     st.char_name = d.char_name.clone();
     st.update_view(cfg);
+    announce_progress(st, &d, ui.time());
     let [w, h] = ui.io().display_size;
     let s = h / 1080.0;
     let tgt = target(st, &d);
+    // Stay out of the game's own menus, map and cutscenes: draw only while its HUD is in the normal state.
+    let game_hud = unsafe { eldenring::cs::CSFeManImp::instance() }.map(|f| f.hud_state == eldenring::cs::CSFeManHudState::Default).unwrap_or(true);
+    if !game_hud && !journal_open { return; }
 
     let map_on = cfg.minimap && crate::hotkeys::minimap_visible() && cam.is_some();
     // Tracker sits under the minimap (whose size the player can change).
-    let top = if map_on { (2.0 * st.view.minimap_size + 30.0 + 50.0).max(300.0) } else { 300.0 } * s;
+    let top = if map_on { (2.0 * st.view.minimap_size + 30.0 + if cfg.show_level_cost { 74.0 } else { 50.0 }).max(300.0) } else { 300.0 } * s;
     if cfg.quest_tracker { tracker(ui, st, &d, w, s, top, cam, tgt.as_ref()); }
-    if map_on { if let Some(cam) = cam { minimap(ui, st, &d, cfg, w, s, cam, tgt.as_ref(), tiles); } }
+    if map_on { if let Some(cam) = cam { minimap(ui, st, &d, cfg, w, s, cam, tgt.as_ref(), tiles.as_deref_mut()); } }
     if let (Some(cam), Some(t)) = (cam, tgt.as_ref()) { world_marker(ui, &d, cam, t, w, h, s); }
     if menu::PAUSED.load(Ordering::Relaxed) && !journal_open {
         let dl = ui.get_background_draw_list();
-        let txt = "PAUSED  -  F6 to resume";
+        let txt = format!("PAUSED  -  {} to resume", cfg.pause_key);
+        let txt = txt.as_str();
         let ts = ui.calc_text_size(txt);
         let y = h * 0.12;
         dl.add_rect([w * 0.5 - ts[0] * 1.2, y - 8.0 * s], [w * 0.5 + ts[0] * 1.2, y + ts[1] + 8.0 * s], c32([0, 0, 0], 0.55)).filled(true).build();
         dl.add_text([w * 0.5 - ts[0] * 0.5, y], c32([236, 214, 160], 0.95), txt);
     }
 
+    draw_toasts(ui, st, w, s);
     if journal_open {
         if !st.was_open { st.focus_search = true; }
-        journal(ui, st, &d, w, h, cfg);
+        journal(ui, st, &d, w, h, cam, tiles);
     }
     st.was_open = journal_open;
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Queue a pop-up for every quest step that became done since the last frame (real-time progress).
+fn announce_progress(st: &mut UiState, d: &UiData, now: f64) {
+    let done: std::collections::HashSet<String> = d.quests.iter().flat_map(|q| q.steps.iter().filter(|s| s.done).map(|s| s.key.clone())).collect();
+    match &st.seen_done {
+        Some((who, prev)) if *who == d.char_name => {
+            for q in &d.quests {
+                for sv in q.steps.iter().filter(|sv| sv.done && !prev.contains(&sv.key)) {
+                    let head = if q.complete() { format!("Quest complete: {}", q.name) } else { format!("Quest updated: {}  ({}/{})", q.name, q.done, q.steps.len()) };
+                    st.toasts.push((head, sv.text.clone(), now));
+                }
+            }
+        }
+        _ => {}
+    }
+    st.seen_done = Some((d.char_name.clone(), done));
+    st.toasts.truncate(6);
+}
+
+fn draw_toasts(ui: &Ui, st: &mut UiState, w: f32, s: f32) {
+    const SHOW: f64 = 6.0;
+    let now = ui.time();
+    st.toasts.retain(|t| now - t.2 < SHOW);
+    let dl = ui.get_background_draw_list();
+    let mut y = 150.0 * s;
+    for (head, body, t0) in &st.toasts {
+        let age = (now - t0) as f32;
+        let a = (age * 4.0).min(1.0).min((SHOW as f32 - age) * 1.5).clamp(0.0, 1.0);
+        let body = wrap(body, 70).join("\n");
+        let hs = ui.calc_text_size(head);
+        let bs = ui.calc_text_size(&body);
+        let wd = hs[0].max(bs[0]) + 40.0 * s;
+        let x = w * 0.5 - wd * 0.5;
+        let ht = hs[1] + bs[1] + 22.0 * s;
+        dl.add_rect([x, y], [x + wd, y + ht], c32([12, 11, 9], 0.82 * a)).filled(true).rounding(4.0 * s).build();
+        dl.add_rect([x, y], [x + wd, y + ht], c32([200, 170, 110], 0.8 * a)).rounding(4.0 * s).thickness(1.5 * s).build();
+        dl.add_text([x + 20.0 * s, y + 8.0 * s], c32([236, 214, 160], a), head);
+        dl.add_text([x + 20.0 * s, y + 12.0 * s + hs[1]], c32([220, 215, 205], a), &body);
+        y += ht + 8.0 * s;
+    }
+}
+
 fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Option<&Cam>, tgt: Option<&Waypoint>) {
     let tracked = st.tracked();
     if tracked.is_empty() && tgt.is_none() { return; }
@@ -357,6 +424,31 @@ fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w
     let lbl = dist_label(range);
     let ts = ui.calc_text_size(&lbl);
     dl.add_text([c[0] - ts[0] * 0.5, c[1] + r + 6.0 * s], c32([200, 190, 170], 0.85), &lbl);
+    if cfg.show_level_cost && d.level > 0 {
+        let need = level_cost(d.level);
+        let txt = if d.runes >= need { format!("Level {} ready ({} runes)", d.level + 1, group(need)) }
+            else { format!("Level {}: {} more runes", d.level + 1, group(need - d.runes)) };
+        let ts = ui.calc_text_size(&txt);
+        let col = if d.runes >= need { c32([255, 214, 120], 1.0) } else { c32([200, 190, 170], 0.85) };
+        dl.add_text([c[0] - ts[0] * 0.5, c[1] + r + 6.0 * s + ts[1] + 2.0], col, &txt);
+    }
+}
+
+/// Runes to go from `level` to `level + 1` (the game's formula).
+pub(crate) fn level_cost(level: u32) -> u32 {
+    let l = (level + 1) as f64 + 80.0;
+    let x = ((l - 92.0) * 0.02).max(0.0);
+    ((x + 0.1) * l * l + 1.0).floor() as u32
+}
+
+fn group(n: u32) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 { out.push(','); }
+        out.push(ch);
+    }
+    out
 }
 
 /// Diamond over the target in the 3D view, with distance.
@@ -376,29 +468,40 @@ fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, w: f32, h: f32, s:
     dl.add_text([x - ts[0] * 0.5, y + q + 2.0], col, &lbl);
 }
 
-fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cfg: &crate::config::Config) {
+fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&Cam>, tiles: Option<&mut crate::maptiles::Tiles>) {
+    use crate::hotkeys::{OPEN_TAB, TAB_BOSSES, TAB_ENDINGS, TAB_KEYS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_QUESTS, TAB_TOOLS};
+    use imgui::TabItemFlags;
+    let jump = OPEN_TAB.swap(0, Ordering::Relaxed);
+    let flag = |t: u8| if jump == t { TabItemFlags::SET_SELECTED } else { TabItemFlags::empty() };
     let mut open = true;
-    ui.window("Journal")
-        .size([980.0 * h / 1080.0, 720.0 * h / 1080.0], Condition::FirstUseEver)
-        .position([w * 0.5 - 490.0 * h / 1080.0, h * 0.12], Condition::FirstUseEver)
+    let k = h / 1080.0;
+    ui.window("erqol - Mod Manager")
+        .size([1180.0 * k, 800.0 * k], Condition::FirstUseEver)
+        .position([w * 0.5 - 590.0 * k, h * 0.09], Condition::FirstUseEver)
         .collapsible(false)
         .opened(&mut open)
         .build(|| {
             ui.set_next_item_width(-1.0);
             if st.focus_search { ui.set_keyboard_focus_here(); st.focus_search = false; }
-            ui.input_text("##search", &mut st.query).hint("Search quests, bosses, endings, graces, items...").build();
+            ui.input_text("##search", &mut st.query).hint("Search quests, NPCs, endings, bosses, graces, items, pins (also filters the map)...").build();
             let q = st.query.clone();
-            let quests: Vec<&QuestView> = d.quests.iter().filter(|x| matches(&q, &[&x.name, &x.kind, &x.region, &x.summary]) || x.steps.iter().any(|s| !q.is_empty() && matches(&q, &[&s.text]))).collect();
+            let quest_hit = |x: &&QuestView| matches(&q, &[&x.name, &x.kind, &x.region, &x.summary]) || x.steps.iter().any(|s| !q.is_empty() && matches(&q, &[&s.text]));
+            let quests: Vec<&QuestView> = d.quests.iter().filter(quest_hit).collect();
+            let npcs: Vec<&QuestView> = quests.iter().copied().filter(|x| is_npc(x)).collect();
+            let endings: Vec<&QuestView> = quests.iter().copied().filter(|x| x.kind == "Ending").collect();
             let bosses: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Boss && matches(&q, &[&p.name, &p.region, "boss"])).collect();
             let graces: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Grace && matches(&q, &[&p.name, "grace"])).collect();
             let items: Vec<_> = d.items.iter().filter(|i| matches(&q, &[&i.name, i.cat])).collect();
             let pins = st.pins();
             let Some(_tb) = ui.tab_bar("tabs") else { return };
+            if let Some(_t) = ui.tab_item_with_flags("Map###map", None, flag(TAB_MAP)) { mapview::tab(ui, st, d, cam, tiles); }
             let qd = d.quests.iter().filter(|x| x.complete()).count();
-            if let Some(_t) = ui.tab_item(format!("Quests ({}/{})###q", qd, d.quests.len())) { quests_tab(ui, st, d, &quests); }
+            if let Some(_t) = ui.tab_item_with_flags(format!("Quests ({}/{})###q", qd, d.quests.len()), None, flag(TAB_QUESTS)) { quests_tab(ui, st, d, &quests); }
+            if let Some(_t) = ui.tab_item_with_flags(format!("NPCs ({})###n", npcs.len()), None, flag(TAB_NPCS)) { npcs_tab(ui, st, d, &npcs); }
+            if let Some(_t) = ui.tab_item_with_flags(format!("Endings ({})###e", endings.len()), None, flag(TAB_ENDINGS)) { endings_tab(ui, st, d, &endings); }
             let bd = d.places.iter().filter(|p| p.kind == Kind::Boss && p.done).count();
             let bt = d.places.iter().filter(|p| p.kind == Kind::Boss).count();
-            if let Some(_t) = ui.tab_item(format!("Bosses ({bd}/{bt})###b")) { places_tab(ui, st, d, &bosses, "Defeated"); }
+            if let Some(_t) = ui.tab_item_with_flags(format!("Bosses ({bd}/{bt})###b"), None, flag(TAB_BOSSES)) { places_tab(ui, st, d, &bosses, "Defeated"); }
             let gd = d.places.iter().filter(|p| p.kind == Kind::Grace && p.done).count();
             let gt = d.places.iter().filter(|p| p.kind == Kind::Grace).count();
             if let Some(_t) = ui.tab_item(format!("Graces ({gd}/{gt})###g")) { places_tab(ui, st, d, &graces, "Found"); }
@@ -406,32 +509,127 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cfg: &crate::c
                 ui.child_window("items").build(|| {
                     for it in &items {
                         ui.text(&it.name);
-                        ui.same_line_with_pos(360.0 * h / 1080.0);
+                        ui.same_line_with_pos(360.0 * k);
                         ui.text_colored(DIM, format!("x{}  {}{}", it.qty, it.cat, if it.storage { "  (storage)" } else { "" }));
                     }
                     if items.is_empty() { ui.text_disabled("No matching items."); }
                 });
             }
             if let Some(_t) = ui.tab_item(format!("Pins ({})###p", pins.len())) { pins_tab(ui, st, d, &pins); }
-            if let Some(_t) = ui.tab_item("Tools###t") { tools_tab(ui, st, cfg); }
+            if let Some(_t) = ui.tab_item_with_flags("Tools###t", None, flag(TAB_TOOLS)) { tools_tab(ui, st, d); }
+            if let Some(_t) = ui.tab_item_with_flags("Mods###m", None, flag(TAB_MODS)) { settings::mods_tab(ui, st); }
+            if let Some(_t) = ui.tab_item_with_flags("Keys###k", None, flag(TAB_KEYS)) { settings::keys_tab(ui, st); }
         });
     if !open { crate::hotkeys::set_journal(false); }
+}
+
+/// NPC questlines (base game "npc_*" and the DLC's character quests).
+fn is_npc(q: &QuestView) -> bool {
+    q.id.starts_with("npc_") || (q.id.starts_with("dlc_") && !matches!(q.id.as_str(), "dlc_enter" | "dlc_main" | "dlc_optional"))
+}
+
+fn status_of(q: &QuestView) -> (&'static str, [f32; 4]) {
+    if q.complete() { ("Done", DONE) } else if q.started { ("In progress", GOLD) } else { ("Not started", DIM) }
+}
+
+/// One row per NPC: status, where to find them next, Track / Go / Details.
+fn npcs_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
+    ui.text_colored(DIM, "Where each character's questline continues. Track a questline to get its route on the minimap and tracker.");
+    ui.separator();
+    let tracked = st.tracked();
+    let mut act: Option<(u8, String, Option<Waypoint>)> = None;
+    ui.child_window("npcs").build(|| {
+        for (i, q) in list.iter().enumerate() {
+            let _id = ui.push_id_usize(i);
+            let (stxt, scol) = status_of(q);
+            let is_t = tracked.contains(&q.id);
+            if ui.small_button(if is_t { "Untrack" } else { "Track" }) { act = Some((0, q.id.clone(), None)); }
+            ui.same_line();
+            if ui.small_button("Details") { act = Some((1, q.id.clone(), None)); }
+            ui.same_line();
+            ui.text_colored(if is_t { GOLD } else { [0.92, 0.92, 0.92, 1.0] }, &q.name);
+            ui.same_line_with_pos(430.0);
+            ui.text_colored(scol, format!("{stxt}  {}/{}", q.done, q.steps.len()));
+            if let Some(n) = q.next() {
+                ui.indent();
+                ui.text_colored(DIM, format!("Next: {}", n.text));
+                if let (Some(at), Some(lbl)) = (n.at, n.at_label.as_ref()) {
+                    let dist = d.player.filter(|p| p.world == at.world).map(|p| format!(" ({})", dist_label(p.dist2d(&at)))).unwrap_or_default();
+                    ui.text_colored(DIM, format!("@ {lbl}{dist}"));
+                    ui.same_line();
+                    if ui.small_button("Go") { act = Some((2, q.id.clone(), Some(Waypoint { label: lbl.clone(), pos: at }))); }
+                }
+                ui.unindent();
+            }
+        }
+        if list.is_empty() { ui.text_disabled("No matching characters."); }
+    });
+    match act {
+        Some((0, id, _)) => st.toggle_track(&id),
+        Some((1, id, _)) => { st.selected_quest = Some(id); crate::hotkeys::OPEN_TAB.store(crate::hotkeys::TAB_QUESTS, Ordering::Relaxed); }
+        Some((_, _, Some(w))) => st.waypoint = Some(w),
+        _ => {}
+    }
+}
+
+/// Endings with their requirements and progress.
+fn endings_tab(ui: &Ui, st: &mut UiState, _d: &UiData, list: &[&QuestView]) {
+    ui.text_colored(DIM, "Each ending's requirements. Several endings lock each other out - read the steps before committing.");
+    ui.separator();
+    let tracked = st.tracked();
+    let mut toggle = None;
+    let mut go = None;
+    ui.child_window("endings").build(|| {
+        for (i, q) in list.iter().enumerate() {
+            let _id = ui.push_id_usize(i);
+            let (stxt, scol) = status_of(q);
+            ui.text_colored(GOLD, &q.name);
+            ui.same_line();
+            ui.text_colored(scol, format!("  {stxt}  {}/{}", q.done, q.steps.len()));
+            ui.same_line();
+            let is_t = tracked.contains(&q.id);
+            if ui.small_button(if is_t { "Untrack" } else { "Track" }) { toggle = Some(q.id.clone()); }
+            if !q.summary.is_empty() { ui.text_wrapped(&q.summary); }
+            for (j, sv) in q.steps.iter().enumerate() {
+                let _sid = ui.push_id_usize(1000 + j);
+                ui.text_colored(if sv.done { DONE } else { DIM }, if sv.done { "  [x]" } else { "  [ ]" });
+                ui.same_line();
+                ui.text_wrapped(&sv.text);
+                if let (Some(at), Some(lbl)) = (sv.at.filter(|_| !sv.done), sv.at_label.as_ref()) {
+                    ui.same_line();
+                    if ui.small_button("Go") { go = Some(Waypoint { label: lbl.clone(), pos: at }); }
+                }
+            }
+            ui.separator();
+        }
+        if list.is_empty() { ui.text_disabled("No matching endings."); }
+    });
+    if let Some(id) = toggle { st.toggle_track(&id); }
+    if let Some(w) = go { st.waypoint = Some(w); }
 }
 
 fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
     let hh = ui.content_region_avail()[1];
     let tracked = st.tracked();
+    let status = |q: &QuestView| if q.complete() { 2 } else if q.started { 0 } else { 1 };
     ui.child_window("qlist").size([ui.content_region_avail()[0] * 0.42, hh]).build(|| {
+        for (i, name) in ["In progress", "Not started", "Done", "All"].iter().enumerate() {
+            let n = if i == 3 { list.len() } else { list.iter().filter(|q| status(q) == i as u8).count() };
+            if i > 0 { ui.same_line(); }
+            if ui.radio_button_bool(format!("{name} ({n})"), st.quest_filter == i as u8) { st.quest_filter = i as u8; }
+        }
+        ui.separator();
         let mut last_kind = "";
-        for q in list {
+        let shown: Vec<&&QuestView> = list.iter().filter(|q| st.quest_filter == 3 || status(q) == st.quest_filter).collect();
+        for q in &shown {
             if q.kind != last_kind { ui.text_colored(GOLD, &q.kind); last_kind = &q.kind; }
-            let mark = if q.complete() { "[done] " } else if tracked.contains(&q.id) { "* " } else { "" };
+            let mark = if q.complete() { "[done] " } else if tracked.contains(&q.id) { "* " } else if q.started { "> " } else { "" };
             let sel = st.selected_quest.as_deref() == Some(&q.id);
             if ui.selectable_config(format!("{mark}{}  {}/{}###{}", q.name, q.done, q.steps.len(), q.id)).selected(sel).build() {
                 st.selected_quest = Some(q.id.clone());
             }
         }
-        if list.is_empty() { ui.text_disabled("No matching quests."); }
+        if shown.is_empty() { ui.text_disabled("No matching quests."); }
     });
     ui.same_line();
     ui.child_window("qdetail").size([0.0, hh]).build(|| {
@@ -440,7 +638,10 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
             return;
         };
         ui.text_colored(GOLD, &q.name);
+        let (stxt, scol) = if q.complete() { ("Completed", DONE) } else if q.started { ("In progress", GOLD) } else { ("Not started", DIM) };
         ui.text_colored(DIM, format!("{} - {}", q.kind, q.region));
+        ui.same_line();
+        ui.text_colored(scol, format!("  [{stxt}  {}/{}]", q.done, q.steps.len()));
         if !q.summary.is_empty() { ui.text_wrapped(&q.summary); }
         let is_tracked = tracked.contains(&q.id);
         if ui.button(if is_tracked { "Untrack" } else { "Track" }) { st.toggle_track(&q.id); }
@@ -469,17 +670,22 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
             }
         }
         ui.separator();
-        ui.text_disabled("Ticked automatically from game state where possible; tick the rest yourself.");
+        ui.text_disabled("Read live from your save (bosses, graces, items and NPC gifts received); tick the rest yourself.");
+        if d.ng > 0 { ui.text_disabled(format!("NG+{}: items kept from earlier cycles don't count; only this cycle's progress does.", d.ng)); }
         if let Some(k) = toggle { crate::quests::toggle_tick(&d.char_name, &k); }
         if let Some(wp) = go { st.waypoint = Some(wp); }
     });
 }
 
 fn places_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&crate::world::Place], done_word: &str) {
+    ui.checkbox(format!("Hide {}", done_word.to_lowercase()), &mut st.hide_done);
+    ui.same_line();
+    ui.text_colored(DIM, "Nearest first. Go sets the waypoint (minimap, arrow and full map).");
     if st.waypoint.is_some() {
+        ui.same_line();
         if ui.button("Clear waypoint") { st.waypoint = None; }
     }
-    let mut sorted: Vec<_> = list.to_vec();
+    let mut sorted: Vec<_> = list.iter().copied().filter(|p| !(st.hide_done && p.done)).collect();
     if let Some(p) = d.player {
         sorted.sort_by(|a, b| {
             let da = a.pos.filter(|q| q.world == p.world).map(|q| q.dist2d(&p)).unwrap_or(f32::MAX);
@@ -515,13 +721,15 @@ fn pins_tab(ui: &Ui, st: &mut UiState, d: &UiData, pins: &[Pin]) {
     if ui.button("Pin my location") {
         if let Some(p) = d.player {
             let name = if st.pin_name.trim().is_empty() { format!("Pin {}", pins.len() + 1) } else { st.pin_name.trim().to_string() };
-            st.me().pins.push(Pin { name, world: p.world, x: p.x, y: p.y, z: p.z });
+            let layer = d.map_layer;
+            st.me().pins.push(Pin { name, world: p.world, x: p.x, y: p.y, z: p.z, layer });
             st.pin_name.clear();
             st.save();
         }
     }
     ui.separator();
     let mut remove = None;
+    let mut rename = None;
     for (i, pin) in pins.iter().enumerate() {
         if !matches(&st.query, &[&pin.name]) { continue; }
         let _id = ui.push_id_usize(i);
@@ -530,15 +738,30 @@ fn pins_tab(ui: &Ui, st: &mut UiState, d: &UiData, pins: &[Pin]) {
         ui.same_line();
         if ui.small_button("Delete") { remove = Some(i); }
         ui.same_line();
+        if st.rename.as_ref().is_some_and(|r| r.0 == i) {
+            ui.set_next_item_width(240.0);
+            let mut done = false;
+            if let Some((_, t)) = st.rename.as_mut() { done = ui.input_text("##rn", t).enter_returns_true(true).build(); }
+            ui.same_line();
+            if done || ui.small_button("OK") { rename = st.rename.take(); }
+            continue;
+        }
+        if ui.small_button("Rename") { st.rename = Some((i, pin.name.clone())); }
+        ui.same_line();
         let dist = d.player.filter(|p| p.world == gp.world).map(|p| dist_label(p.dist2d(&gp))).unwrap_or_default();
         ui.text(format!("{}  ", pin.name));
         ui.same_line();
         ui.text_colored(DIM, dist);
     }
     if let Some(i) = remove { st.me().pins.remove(i); st.save(); }
+    if let Some((i, t)) = rename.filter(|r| !r.1.trim().is_empty()) {
+        if let Some(p) = st.me().pins.get_mut(i) { p.name = t.trim().to_string(); }
+        st.save();
+    }
 }
 
-fn tools_tab(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config) {
+fn tools_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
+    let cfg = crate::cfg();
     let close = |a: Action| { menu::request(a); crate::hotkeys::set_journal(false); };
     ui.text_colored(GOLD, "Anywhere, any time:");
     if ui.button("Rebirth (respec attributes)") { close(Action::Respec); }
@@ -546,28 +769,51 @@ fn tools_tab(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config) {
     ui.text_disabled("No Larval Tear needed");
     if ui.button("Open storage chest") { close(Action::Storage); }
     if ui.button("Level up") { close(Action::LevelUp); }
+    if d.level > 0 {
+        ui.same_line();
+        let need = level_cost(d.level);
+        ui.text_colored(if d.runes >= need { GOLD } else { DIM }, format!("Level {} costs {} runes (you have {})", d.level + 1, group(need), group(d.runes)));
+    }
     ui.separator();
     let mut paused = menu::PAUSED.load(Ordering::Relaxed);
     if ui.checkbox("Pause game", &mut paused) { menu::PAUSED.store(paused, Ordering::Relaxed); }
     ui.separator();
     ui.text_colored(GOLD, "Minimap");
+    minimap_sliders(ui, st, &cfg);
+    ui.separator();
+    if st.waypoint.is_some() && ui.button("Clear waypoint") { st.waypoint = None; }
+    ui.text_disabled(format!(
+        "Keys: {} mod manager, {} journal, {} full map, {} minimap, {} enemy bars, {} pause. Change them in Keys.",
+        cfg.manager_key, cfg.journal_key, cfg.map_key, cfg.minimap_key, cfg.overlay_toggle_key, cfg.pause_key
+    ));
+}
+
+/// Minimap size and zoom (also on '-' / '=' and Shift + '-' / '=').
+fn minimap_sliders(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config) {
     let mut size = st.view.minimap_size;
     let mut range = cfg.minimap_range / st.view.minimap_zoom;
-    let mut changed = ui.slider_config("Size", SIZE_MIN, SIZE_MAX).display_format("%.0f").build(&mut size);
-    changed |= ui.slider_config("Shows (metres)", RANGE_MIN, RANGE_MAX).display_format("%.0f m").flags(imgui::SliderFlags::LOGARITHMIC).build(&mut range);
+    ui.set_next_item_width(260.0);
+    let mut changed = ui.slider_config("Minimap size", SIZE_MIN, SIZE_MAX).display_format("%.0f").build(&mut size);
+    ui.set_next_item_width(260.0);
+    changed |= ui.slider_config("Minimap shows (radius)", RANGE_MIN, RANGE_MAX).display_format("%.0f m").flags(imgui::SliderFlags::LOGARITHMIC).build(&mut range);
     if changed {
         st.view.minimap_size = size;
         st.view.minimap_zoom = cfg.minimap_range.max(1.0) / range.clamp(RANGE_MIN, RANGE_MAX);
         st.save_view();
     }
-    ui.separator();
-    if st.waypoint.is_some() && ui.button("Clear waypoint") { st.waypoint = None; }
-    ui.text_disabled("Hotkeys: F5 journal, F6 pause, F7 minimap ('-'/'=' zoom, Shift+'-'/'=' size), F8 combat overlay.");
 }
 
 #[cfg(test)]
 mod tests {
-    use super::clip_to_circle;
+    use super::{clip_to_circle, group, level_cost};
+
+    #[test]
+    fn level_costs() {
+        assert_eq!(level_cost(1), 673); // level 1 -> 2
+        assert_eq!(level_cost(40), 9956);
+        assert_eq!(group(1234567), "1,234,567");
+        assert_eq!(group(999), "999");
+    }
 
     #[test]
     fn clip_keeps_inner_and_bounds_outer() {
