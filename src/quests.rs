@@ -1,6 +1,6 @@
 //! Quest database (data/quests.toml + data/npcs.toml, embedded) and progress evaluation against live game state.
 //! Conditions: `boss:<GameAreaParam id>`, `grace:<Site of Grace name>`, `item:<item name>`,
-//! `flag:<event flag>`, `talk:<TalkParam id or range>` (a line the NPC said to you), `manual`;
+//! `flag:<event flag>`, `talk:<script id prefix>` (you talked to that NPC, see talk.rs), `manual`;
 //! alternatives separated by " | ". Choices (split points) live in [[choice]] blocks.
 use std::{collections::{HashMap, HashSet}, sync::{Mutex, OnceLock}};
 
@@ -203,10 +203,7 @@ fn cond(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str, spec
         let r = match k.trim() {
             "item" => Some(has_item(&v.to_lowercase())),
             "flag" => v.parse().ok().map(crate::world::flag),
-            "talk" => match crate::talk::parse(v) {
-                Some((lo, hi)) => Some(crate::talk::heard(char_name, lo, hi)),
-                None => { unresolved.push(alt.to_string()); None }
-            },
+            "talk" => if crate::talk::valid(v) { Some(crate::talk::heard(char_name, v)) } else { unresolved.push(alt.to_string()); None },
             "boss" | "grace" => match find_place(places, alt) {
                 Some(p) => Some(p.done),
                 None => { unresolved.push(alt.to_string()); None }

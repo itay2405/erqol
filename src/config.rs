@@ -33,6 +33,11 @@ pub struct Config {
     pub overlay_toggle_key: String,
     /// Skip the publisher/engine logos at startup.
     pub skip_intro_logos: bool,
+    /// From launch straight into your last save: confirms "Press any button", the offline/network
+    /// notices and "Continue". Any key or button you press cancels it.
+    pub auto_continue: bool,
+    /// Copies of your save kept in erqol\save_backups (one per launch). 0 = off.
+    pub save_backups: u32,
     /// Stop the camera from swinging behind you while you move.
     pub disable_camera_auto_rotate: bool,
     /// Lock-on with no target no longer snaps the camera forward.
@@ -81,6 +86,8 @@ impl Default for Config {
             boss_panel_y: 0.80,
             overlay_toggle_key: "F8".into(),
             skip_intro_logos: true,
+            auto_continue: true,
+            save_backups: 10,
             disable_camera_auto_rotate: true,
             disable_camera_reset: false,
             journal_key: "F5".into(),

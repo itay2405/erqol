@@ -1,4 +1,6 @@
 //! erqol: Elden Ring offline QoL mod, loaded by Mod Engine 2 as an external DLL.
+mod autoload;
+mod backup;
 mod config;
 mod cursor;
 mod dev;
@@ -15,6 +17,7 @@ mod ui;
 mod world;
 pub mod log;
 mod patch;
+mod version;
 mod vpad;
 
 use std::{
@@ -66,12 +69,27 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
     log!("erqol {} loading from {}", env!("CARGO_PKG_VERSION"), dir.display());
     let cfg = Config::load(&dir);
     let _ = CONFIG.set(std::sync::RwLock::new(cfg.clone()));
-    // Code patches go in now, before the game reads the patched values.
+    backup::run(&dir, cfg.save_backups);
+    // Code patches go in now, before the game reads the patched values. They check the bytes they
+    // change, so they are safe on any game version.
     features::init_patches();
     features::sync(&cfg);
+    if let Err(e) = version::check() {
+        log!("[init] {e}: only the code patches are active until erqol is updated for this game version");
+        std::thread::spawn(move || {
+            let r = hudhook::Hudhook::builder()
+                .with::<hudhook::hooks::dx12::ImguiDx12Hooks>(overlay::Notice::new(format!("erqol: this game version isn't supported yet ({e}).\nLogos, FPS, ultrawide, camera, rune and respawn tweaks still work; the menus, map and trackers are off until erqol is updated.")))
+                .with_hmodule(hudhook::windows::Win32::Foundation::HINSTANCE(HMODULE_RAW.load(Ordering::Relaxed) as *mut _))
+                .build()
+                .apply();
+            log!("[overlay] notice hooks: {r:?}");
+        });
+        return true;
+    }
     menu::init_pause();
     cursor::install();
     dev::init(&dir);
+    autoload::init();
 
     std::thread::spawn(|| {
         let Ok(tasks) = CSTaskImp::wait_for_instance(Duration::from_secs(120)) else {
@@ -87,6 +105,7 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
                     hotkeys::tick(&cfg);
                     menu::tick();
                     talk::tick();
+                    autoload::tick();
                     if cfg.no_fall_damage { features::fall_tick(cfg.fall_pit_depth); }
                     cursor::release();
                     dev::tick();

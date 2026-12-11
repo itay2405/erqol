@@ -42,7 +42,10 @@ struct CharJournal {
 #[derive(Clone)]
 pub struct Waypoint { pub label: String, pub pos: GPos }
 
+/// Dev harness: text to put in the search box.
+pub static DEV_QUERY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 #[derive(Default)]
+
 pub struct UiState {
     pub query: String,
     selected_quest: Option<String>,
@@ -594,8 +597,8 @@ fn compass(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, w: f32, s: f32) {
     const FOV: f32 = std::f32::consts::PI * 0.75; // strip spans +-67 degrees
     let at = |yaw: f32| { let mut a = yaw - heading; while a > std::f32::consts::PI { a -= std::f32::consts::TAU; } while a < -std::f32::consts::PI { a += std::f32::consts::TAU; } a };
     dl.add_rect([cx - half, y], [cx + half, y + 22.0 * s], c32([0, 0, 0], 0.35)).filled(true).rounding(4.0 * s).build();
-    for (i, lbl) in ["S", "SE", "E", "NE", "N", "NW", "W", "SW"].iter().enumerate() {
-        // world +z is south on the game map, +x east
+    for (i, lbl) in ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].iter().enumerate() {
+        // camera/world frame: +z is north, +x east (checked in game against the minimap)
         let a = at(i as f32 * std::f32::consts::FRAC_PI_4);
         if a.abs() > FOV * 0.5 { continue; }
         let x = cx + a / (FOV * 0.5) * half;
@@ -640,7 +643,7 @@ fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, w: f32, h: f32, s:
 }
 
 fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&Cam>, tiles: Option<&mut crate::maptiles::Tiles>) {
-    use crate::hotkeys::{OPEN_TAB, TAB_BOSSES, TAB_ENDINGS, TAB_KEYS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_QUESTS, TAB_TOOLS};
+    use crate::hotkeys::{OPEN_TAB, TAB_BOSSES, TAB_CHOICES, TAB_ENDINGS, TAB_FLOW, TAB_GRACES, TAB_ITEMS, TAB_KEYS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_PINS, TAB_QUESTS, TAB_TOOLS};
     use imgui::TabItemFlags;
     let jump = OPEN_TAB.swap(0, Ordering::Relaxed);
     let flag = |t: u8| if jump == t { TabItemFlags::SET_SELECTED } else { TabItemFlags::empty() };
@@ -654,11 +657,14 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
         .build(|| {
             ui.set_next_item_width(-1.0);
             if st.focus_search { ui.set_keyboard_focus_here(); st.focus_search = false; }
+            if let Some(q) = DEV_QUERY.lock().unwrap().take() { st.query = q; }
             ui.input_text("##search", &mut st.query).hint("Search quests, NPCs, endings, bosses, graces, items, pins (also filters the map)...").build();
             let q = st.query.clone();
             let quest_hit = |x: &&QuestView| matches(&q, &[&x.name, &x.kind, &x.region, &x.summary]) || x.steps.iter().any(|s| !q.is_empty() && matches(&q, &[&s.text]));
             let quests: Vec<&QuestView> = d.quests.iter().filter(quest_hit).collect();
-            let npcs: Vec<&QuestView> = quests.iter().copied().filter(|x| is_npc(x)).collect();
+            let mut npcs: Vec<&QuestView> = quests.iter().copied().filter(|x| is_npc(x)).collect();
+            // In progress first, then not started, then finished, then lost.
+            npcs.sort_by_key(|x| if x.ended.is_some() { 3 } else if x.complete() { 2 } else if x.started { 0 } else { 1 });
             let endings: Vec<&QuestView> = quests.iter().copied().filter(|x| x.kind == "Ending").collect();
             let bosses: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Boss && matches(&q, &[&p.name, &p.region, "boss"])).collect();
             let graces: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Grace && matches(&q, &[&p.name, "grace"])).collect();
@@ -675,8 +681,8 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
             if let Some(_t) = ui.tab_item_with_flags(format!("Bosses ({bd}/{bt})###b"), None, flag(TAB_BOSSES)) { places_tab(ui, st, d, &bosses, "Defeated"); }
             let gd = d.places.iter().filter(|p| p.kind == Kind::Grace && p.done).count();
             let gt = d.places.iter().filter(|p| p.kind == Kind::Grace).count();
-            if let Some(_t) = ui.tab_item(format!("Graces ({gd}/{gt})###g")) { places_tab(ui, st, d, &graces, "Found"); }
-            if let Some(_t) = ui.tab_item(format!("Items ({})###i", items.len())) {
+            if let Some(_t) = ui.tab_item_with_flags(format!("Graces ({gd}/{gt})###g"), None, flag(TAB_GRACES)) { places_tab(ui, st, d, &graces, "Found"); }
+            if let Some(_t) = ui.tab_item_with_flags(format!("Items ({})###i", items.len()), None, flag(TAB_ITEMS)) {
                 if ui.radio_button_bool("Where to find (world pickups)", !st.items_inv) { st.items_inv = false; }
                 ui.same_line();
                 if ui.radio_button_bool("In your inventory", st.items_inv) { st.items_inv = true; }
@@ -695,9 +701,9 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                     });
                 }
             }
-            if let Some(_t) = ui.tab_item("Flowchart###f") { flow::tab(ui, st, d); }
-            if let Some(_t) = ui.tab_item(format!("Choices ({})###c", crate::quests::choices().len())) { choices_tab(ui, st, d); }
-            if let Some(_t) = ui.tab_item(format!("Pins ({})###p", pins.len())) { pins_tab(ui, st, d, &pins); }
+            if let Some(_t) = ui.tab_item_with_flags("Flowchart###f", None, flag(TAB_FLOW)) { flow::tab(ui, st, d); }
+            if let Some(_t) = ui.tab_item_with_flags(format!("Choices ({})###c", crate::quests::choices().len()), None, flag(TAB_CHOICES)) { choices_tab(ui, st, d); }
+            if let Some(_t) = ui.tab_item_with_flags(format!("Pins ({})###p", pins.len()), None, flag(TAB_PINS)) { pins_tab(ui, st, d, &pins); }
             if let Some(_t) = ui.tab_item_with_flags("Tools###t", None, flag(TAB_TOOLS)) { tools_tab(ui, st, d); }
             if let Some(_t) = ui.tab_item_with_flags("Mods###m", None, flag(TAB_MODS)) { settings::mods_tab(ui, st); }
             if let Some(_t) = ui.tab_item_with_flags("Keys###k", None, flag(TAB_KEYS)) { settings::keys_tab(ui, st); }

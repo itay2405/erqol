@@ -1,5 +1,5 @@
 """Real keyboard/mouse input to the game window (user allowed this for the 2026-12-10 overnight test).
-usage: python keys.py focus | key <name> [hold_s] | hold <name> <s> | wait <s> | click <x> <y> | type <text> ... (chained)"""
+usage: python keys.py focus | key <name> [hold_s] | hold <name> <s> | wait <s> | click <x> <y> | mmove <dx> <dy> | type <text> ... (chained)"""
 import ctypes, sys, time
 from ctypes import wintypes as w
 u = ctypes.windll.user32
@@ -43,6 +43,10 @@ while i < len(a):
         h = game(); r = w.RECT(); u.GetWindowRect(h, ctypes.byref(r)); pt = w.POINT(0, 0); u.ClientToScreen(h, ctypes.byref(pt))
         u.SetCursorPos(pt.x + int(a[i+1]), pt.y + int(a[i+2])); time.sleep(0.1)
         for f in (2, 4): send(INP(type=0, u=U_(mi=MI(0, 0, 0, f, 0, 0)))); time.sleep(0.06)
+        i += 3
+    elif c == 'mmove':  # relative mouse move in 20 steps (turns the camera)
+        dx, dy = int(a[i+1]), int(a[i+2])
+        for _ in range(20): send(INP(type=0, u=U_(mi=MI(dx // 20, dy // 20, 0, 1, 0, 0)))); time.sleep(0.01)
         i += 3
     elif c == 'type':
         for ch in a[i+1]: key(ch if ch != ' ' else 'space', True); time.sleep(0.03); key(ch if ch != ' ' else 'space', False); time.sleep(0.05)

@@ -34,6 +34,12 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
         note(ui, "Takes effect next time the game sets the display mode (restart).");
         ui.checkbox("Skip intro logos", &mut c.skip_intro_logos);
         note(ui, "Takes effect next launch.");
+        ui.checkbox("Auto-continue: skip the title screen and its pop-ups, load your last save", &mut c.auto_continue);
+        note(ui, "Next launch. Press any key or button during startup to stop it and use the menu yourself.");
+        let mut keep = c.save_backups as i32;
+        ui.set_next_item_width(260.0);
+        if ui.slider("Save backups to keep (0 = off)", 0, 50, &mut keep) { c.save_backups = keep as u32; }
+        note(ui, "A copy of your save is made each launch, in the erqol\\save_backups folder.");
 
         section(ui, "Camera");
         ui.checkbox("No camera auto-rotate while moving", &mut c.disable_camera_auto_rotate);

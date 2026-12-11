@@ -1,6 +1,8 @@
-//! Dialogue memory: every NPC line (TalkParam id) shown on screen is remembered per character in
-//! erqol_talk.toml, so quest steps can complete on "Varré told you to go to the Roundtable".
-//! TalkParam ids group by speaker: the first 4 digits of an 8-digit id (Varré = 3010xxxx).
+//! Dialogue memory: every NPC conversation you have is remembered per character in erqol_talk.toml.
+//! The game reports the conversation's dialogue script (talk ESD) id, not the line on screen:
+//! `CCCC V MMMM` = character (the TalkParam speaker prefix, Varre = 3010), variant, map
+//! (6000 = open world, 1110 = Roundtable Hold, 1500 = Haligtree...; tools/mapx/talkesd.py lists them).
+//! Quest condition `talk:<digits>` = you talked to a script whose id starts with those digits.
 use std::{
     collections::{BTreeSet, HashMap},
     sync::Mutex,
@@ -38,27 +40,25 @@ pub fn tick() {
     }
 }
 
-/// Has this character heard any line in `lo..=hi`?
-pub fn heard(char_name: &str, lo: i32, hi: i32) -> bool {
+/// Has this character talked to a script whose id starts with `prefix` (digits)?
+pub fn heard(char_name: &str, prefix: &str) -> bool {
     let mut g = MEM.lock().unwrap();
     let mem = g.get_or_insert_with(load);
-    mem.chars.get(char_name).is_some_and(|s| s.range(lo..=hi).next().is_some())
+    mem.chars.get(char_name).is_some_and(|s| s.iter().any(|id| matches(*id, prefix)))
 }
 
-/// Parse "30102600" or "30102600-30102799".
-pub fn parse(spec: &str) -> Option<(i32, i32)> {
-    match spec.split_once('-') {
-        Some((a, b)) => Some((a.trim().parse().ok()?, b.trim().parse().ok()?)),
-        None => { let v = spec.trim().parse().ok()?; Some((v, v)) }
-    }
-}
+fn matches(id: i32, prefix: &str) -> bool { id.to_string().starts_with(prefix) }
+
+/// A valid condition value: 4 to 9 digits.
+pub fn valid(prefix: &str) -> bool { (4..=9).contains(&prefix.len()) && prefix.bytes().all(|b| b.is_ascii_digit()) }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn parses_ranges() {
-        assert_eq!(super::parse("30102600"), Some((30102600, 30102600)));
-        assert_eq!(super::parse("30102600-30102799"), Some((30102600, 30102799)));
-        assert_eq!(super::parse("x"), None);
+    fn prefixes() {
+        assert!(super::matches(301006000, "3010"));
+        assert!(super::matches(348001500, "348001500"));
+        assert!(!super::matches(310016000, "31000"));
+        assert!(super::valid("3010") && !super::valid("30x0") && !super::valid("301"));
     }
 }

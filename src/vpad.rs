@@ -1,6 +1,6 @@
-//! Dev-only virtual Xbox controller: hooks XInputGetState inside the game process and ORs in
-//! synthetic buttons/sticks. Nothing leaves the game process.
-use std::sync::{Mutex, OnceLock};
+//! Virtual Xbox controller: hooks XInputGetState inside the game process and ORs in synthetic
+//! buttons/sticks (dev harness and auto-continue). Nothing leaves the game process.
+use std::sync::{Mutex, Once, OnceLock, atomic::{AtomicBool, Ordering::Relaxed}};
 
 use retour::GenericDetour;
 use windows::{Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW}, core::{PCSTR, w}};
@@ -22,6 +22,14 @@ type GetState = extern "system" fn(u32, *mut XInputState) -> u32;
 
 /// Synthetic pad state for user 0: buttons held and sticks.
 pub static PAD: Mutex<XInputState> = Mutex::new(XInputState { packet: 0, buttons: 0, lt: 0, rt: 0, lx: 0, ly: 0, rx: 0, ry: 0 });
+/// Report a pad on slot 0 even if none is plugged in (dev harness; auto-continue while it runs).
+static FAKE_PAD: AtomicBool = AtomicBool::new(false);
+/// A real pad button was pressed (auto-continue cancels on it).
+static USER: AtomicBool = AtomicBool::new(false);
+static INSTALLED: AtomicBool = AtomicBool::new(false);
+pub fn set_fake_pad(on: bool) { FAKE_PAD.store(on, Relaxed); }
+/// Only meaningful once the hooks are installed (dev harness); otherwise real pads aren't watched.
+pub fn user_pressed() -> bool { INSTALLED.load(Relaxed) && USER.swap(false, Relaxed) }
 /// Leaked detours (as addresses) so the originals can be called.
 static ORIG: OnceLock<[usize; 2]> = OnceLock::new();
 
@@ -33,6 +41,7 @@ fn merged(user: u32, out: *mut XInputState, which: usize) -> u32 {
         return r;
     }
     let v = *PAD.lock().unwrap();
+    if r == 0 && unsafe { (*out).buttons } & !v.buttons != 0 { USER.store(true, Relaxed); }
     if v.buttons == 0 && v.lx == 0 && v.ly == 0 && v.rx == 0 && v.ry == 0 && v.lt == 0 && v.rt == 0 {
         return r;
     }
@@ -60,7 +69,7 @@ static CAPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::ne
 extern "system" fn hook_caps(user: u32, flags: u32, out: *mut u8) -> u32 {
     let d = CAPS.load(std::sync::atomic::Ordering::Relaxed);
     let r = if d != 0 { unsafe { &*(d as *const GenericDetour<GetCaps>) }.call(user, flags, out) } else { 1167 };
-    if user != 0 || r == 0 { return r; }
+    if user != 0 || r == 0 || !FAKE_PAD.load(Relaxed) { return r; }
     // XINPUT_CAPABILITIES: Type, SubType, Flags, Gamepad{buttons,lt,rt,lx,ly,rx,ry}, Vibration{l,r}
     unsafe {
         std::ptr::write_bytes(out, 0, 20);
@@ -74,6 +83,12 @@ extern "system" fn hook_caps(user: u32, flags: u32, out: *mut u8) -> u32 {
 }
 
 pub fn install() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(install_hooks);
+    INSTALLED.store(true, Relaxed);
+}
+
+fn install_hooks() {
     unsafe {
         let m = GetModuleHandleW(w!("XINPUT1_4.dll")).or_else(|_| LoadLibraryW(w!("XINPUT1_4.dll")));
         let Ok(m) = m else { crate::log!("[vpad] XINPUT1_4 not available"); return };

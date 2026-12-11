@@ -25,6 +25,11 @@ pub const TAB_ENDINGS: u8 = 5;
 pub const TAB_KEYS: u8 = 6;
 pub const TAB_TOOLS: u8 = 7;
 pub const TAB_BOSSES: u8 = 8;
+pub const TAB_GRACES: u8 = 9;
+pub const TAB_ITEMS: u8 = 10;
+pub const TAB_FLOW: u8 = 11;
+pub const TAB_CHOICES: u8 = 12;
+pub const TAB_PINS: u8 = 13;
 
 pub fn overlay_visible() -> bool { OVERLAY_ON.load(Ordering::Relaxed) }
 pub fn journal_open() -> bool { JOURNAL_ON.load(Ordering::Relaxed) }

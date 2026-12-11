@@ -24,9 +24,12 @@ struct Dev {
 
 static DEV: Mutex<Option<Dev>> = Mutex::new(None);
 
+pub fn enabled() -> bool { DEV.lock().is_ok_and(|d| d.is_some()) }
+
 pub fn init(dir: &PathBuf) {
     if dir.join("erqol_dev").exists() {
         crate::vpad::install();
+        crate::vpad::set_fake_pad(true);
         crate::vpad::install_focus();
         *DEV.lock().unwrap() = Some(Dev { dir: dir.clone(), queue: VecDeque::new(), held: vec![], pressed: vec![], pad: vec![], hunt: 0, wait: 0, frame: 0 });
         crate::log!("[dev] harness enabled");
@@ -153,10 +156,16 @@ pub fn tick() {
                 use crate::hotkeys::*;
                 let tab = match a.get(1).copied().unwrap_or("") {
                     "map" => TAB_MAP, "mods" => TAB_MODS, "npcs" => TAB_NPCS, "endings" => TAB_ENDINGS,
-                    "keys" => TAB_KEYS, "tools" => TAB_TOOLS, "bosses" => TAB_BOSSES, _ => TAB_QUESTS,
+                    "keys" => TAB_KEYS, "tools" => TAB_TOOLS, "bosses" => TAB_BOSSES, "graces" => TAB_GRACES,
+                    "items" => TAB_ITEMS, "flow" => TAB_FLOW, "choices" => TAB_CHOICES, "pins" => TAB_PINS, _ => TAB_QUESTS,
                 };
                 if a[0] == "open" { OPEN_TAB.store(tab, Ordering::Relaxed); }
                 set_journal(a[0] == "open");
+                out(dev, &cmd);
+            }
+            // search <text...> : fill the mod manager's search box
+            "search" => {
+                *crate::ui::DEV_QUERY.lock().unwrap() = Some(a[1..].join(" "));
                 out(dev, &cmd);
             }
             // mapzoom <metres per pixel>

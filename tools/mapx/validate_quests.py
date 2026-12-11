@@ -30,11 +30,9 @@ def refdata():
 
 def main(*paths):
     items, graces, bosses = refdata()
-    talk_ids = [int(l.split('\t')[0]) for l in open(Path(__file__).with_name('talk.txt'), encoding='utf-8')] if Path(__file__).with_name('talk.txt').exists() else []
+    esd = [l.split('\t')[0] for l in open(Path(__file__).with_name('esd.txt'))] if Path(__file__).with_name('esd.txt').exists() else []
     def talk_ok(v):
-        lo, _, hi = v.partition('-')
-        lo, hi = int(lo), int(hi or lo)
-        return any(lo <= t <= hi for t in talk_ids)
+        return v.isdigit() and 4 <= len(v) <= 9 and any(e.startswith(v) for e in esd)
     from itemflags import item_flags
     lotflags = set().union(*item_flags().values())
     db = {'quest': [], 'choice': []}

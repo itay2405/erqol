@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from keys import KEYS
 
-GAME = r"C:/Program Files (x86)/Steam/steamapps/common/ELDEN RING/Game"
+GAME = os.environ.get("ER_GAME", r"C:/Program Files (x86)/Steam/steamapps/common/ELDEN RING/Game")  # set ER_GAME if installed elsewhere
 
 
 def path_hash(p):

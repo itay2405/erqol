@@ -1,6 +1,6 @@
 # Base-game NPC questlines and every split point, following r/Saicomantis's
 # "Elden Ring NPC Quests & Endings Guide" (both pages), plus game data:
-#   talk:<TalkParam ids>  lines the NPC said to you (first 4 digits = speaker, see tools/mapx/speakers.txt)
+#   talk:<digits>         you talked to that NPC: prefix of the dialogue script id (CCCC V MMMM: character, variant, map; tools/mapx/talkesd.py)
 #   flag/item/boss/grace  as in quests.toml. Steps without a detectable condition are "manual";
 #   they still tick themselves once any later step is done.
 # `fail` = condition that ends the questline early. Choices are at the bottom.
@@ -14,11 +14,11 @@ region = "Limgrave / Liurnia / Ainsel River / Lake of Rot"
 summary = "Serve Ranni, find the Fingerslayer Blade and the Dark Moon Ring. Unlocks the Age of the Stars."
 npc = "Ranni"
 npc_at = "grace:Ranni's Rise"
-start = "talk:10600000-10639999"
+start = "talk:1060"
 [[quest.step]]
 text = "Meet Renna at the Church of Elleh at night after getting Torrent (Spirit Calling Bell)"
 at = "grace:Church of Elleh"
-done = "flag:400390 | item:Spirit Calling Bell | talk:10600000-10609999"
+done = "flag:400390 | item:Spirit Calling Bell | talk:1060"
 [[quest.step]]
 text = "Defeat Royal Knight Loretta at Caria Manor"
 at = "boss:1035500800"
@@ -26,7 +26,7 @@ done = "boss:1035500800"
 [[quest.step]]
 text = "Talk to Ranni at the Three Sisters (Ranni's Rise) and accept to serve her"
 at = "grace:Ranni's Rise"
-done = "talk:10610000-10629999 | grace:Ranni's Rise"
+done = "grace:Ranni's Rise"
 warn = "Talking to Ranni here ends Rogier's questline if you haven't finished it (Black Knifeprint, his letter)."
 [[quest.step]]
 text = "Defeat Starscourge Radahn so the star falls and opens Nokron"
@@ -69,15 +69,15 @@ region = "Limgrave / Caelid / Liurnia"
 summary = "Ranni's shadow. Meet him before the Radahn Festival starts, or his early part is missed."
 npc = "Blaidd"
 npc_at = "grace:Mistwood Outskirts"
-start = "talk:21600000-21619999"
+start = "talk:2160"
 [[quest.step]]
 text = "Hear the howl in the Mistwood and get the Finger Snap gesture from Merchant Kalé"
 at = "grace:Mistwood Outskirts"
-done = "talk:21600000-21609999"
+done = "talk:2160"
 [[quest.step]]
 text = "Meet Blaidd in the Mistwood Ruins"
 at = "grace:Mistwood Outskirts"
-done = "talk:21600000-21619999"
+done = "talk:2160"
 [[quest.step]]
 text = "Defeat Bloodhound Knight Darriwil in the Forlorn Hound Evergaol, then talk to Blaidd there"
 at = "boss:1044350800"
@@ -85,7 +85,7 @@ done = "boss:1044350800"
 [[quest.step]]
 text = "Talk to Blaidd at Ranni's Rise, then at the Siofra River"
 at = "grace:Ranni's Rise"
-done = "manual"
+done = "talk:216001202"
 [[quest.step]]
 text = "Defeat Starscourge Radahn"
 at = "boss:1052380800"
@@ -109,18 +109,18 @@ region = "Liurnia (Road to the Manor)"
 summary = "Ranni's smith on the road to Caria Manor."
 npc = "Iji"
 npc_at = "grace:Road to the Manor"
-start = "talk:22400000-22419999"
+start = "talk:2240"
 [[quest.step]]
 text = "Meet Iji at the Road to the Manor grace"
 at = "grace:Road to the Manor"
-done = "talk:22400000-22419999"
+done = "talk:2240"
 [[quest.step]]
 text = "Talk to him in Ranni's Rise"
 at = "grace:Ranni's Rise"
 done = "manual"
 [[quest.step]]
 text = "After Radahn, talk to him in Ranni's Rise again"
-done = "talk:22410000-22419999"
+done = "manual"
 [[quest.step]]
 text = "After Blaidd is defeated, talk to him at the Road to the Manor grace (reload the area)"
 at = "grace:Road to the Manor"
@@ -134,12 +134,12 @@ region = "Liurnia (Seluvis's Rise / Three Sisters)"
 summary = "Ranni's preceptor, his potion and his secret puppet room."
 npc = "Seluvis"
 npc_at = "grace:Ranni's Rise"
-start = "talk:30700000-30729999"
+start = "talk:3070"
 fail = "flag:400391"
 [[quest.step]]
 text = "Meet Seluvis in Ranni's Rise and ask him about Nokron"
 at = "grace:Ranni's Rise"
-done = "talk:30700000-30729999"
+done = "talk:3070"
 [[quest.step]]
 text = "After Radahn, meet him again and talk at Seluvis's Rise: receive his potion"
 done = "item:Seluvis's Potion | flag:400140"
@@ -164,14 +164,14 @@ region = "Stormveil / Roundtable Hold"
 summary = "Rogier's investigation into the Night of the Black Knives. Finish it before speaking to Ranni at the Three Sisters."
 npc = "Rogier"
 npc_at = "grace:Table of Lost Grace"
-start = "talk:32500000-32529999"
+start = "talk:3250"
 [[quest.step]]
 text = "Meet Rogier in Stormveil Castle"
-done = "talk:32500000-32509999"
+done = "talk:325001000"
 [[quest.step]]
 text = "Defeat Godrick, then talk to him in the Roundtable Hold"
 at = "boss:10000800"
-done = "flag:400356"
+done = "flag:400356 | talk:325001110"
 requires = "main_stormveil"
 [[quest.step]]
 text = "Find the misshapen corpse under Stormveil Castle, then ask him about the Night of the Black Knives"
@@ -192,11 +192,11 @@ region = "Roundtable Hold / Deeproot Depths"
 summary = "Fia's path to the Prince of Death. Unlocks the Age of the Duskborn."
 npc = "Fia"
 npc_at = "grace:Table of Lost Grace"
-start = "talk:32200000-32229999"
+start = "talk:3220"
 [[quest.step]]
 text = "Meet Fia in the Roundtable Hold (accept her embrace: Baldachin's Blessing)"
 at = "grace:Table of Lost Grace"
-done = "talk:32200000-32209999 | item:Baldachin's Blessing"
+done = "talk:322001110 | item:Baldachin's Blessing"
 [[quest.step]]
 text = "Get the Knifeprint clue from Rogier, then receive Fia's Weathered Dagger"
 done = "item:Weathered Dagger | flag:400331"
@@ -227,10 +227,10 @@ region = "Stormhill / Roundtable Hold / Siofra / Deeproot"
 summary = "D hunts Those Who Live in Death; his twin waits in the Siofra Aqueduct."
 npc = "D"
 npc_at = "grace:Table of Lost Grace"
-start = "talk:31910000-31919999"
+start = "talk:3190 | talk:3192"
 [[quest.step]]
 text = "Meet D in Stormhill (missable)"
-done = "talk:31910000-31919999"
+done = "talk:319006000"
 [[quest.step]]
 text = "Talk to him in the Roundtable Hold, then give him Fia's Weathered Dagger"
 at = "grace:Table of Lost Grace"
@@ -240,10 +240,10 @@ text = "Reload: loot his armour (D's set) at the Roundtable"
 done = "flag:400348 | flag:400349"
 [[quest.step]]
 text = "Meet D, Beholder of Death in the Siofra Aqueduct and give him the Twinned set"
-done = "talk:31900000-31909999"
+done = "talk:319201202"
 [[quest.step]]
 text = "Talk to the Beholder of Death in Deeproot Depths"
-done = "manual"
+done = "talk:319201203"
 
 # ---------------------------------------------------------------- Stormveil & the Roundtable
 [[quest]]
@@ -254,10 +254,10 @@ region = "Stormveil / Liurnia / Roundtable Hold"
 summary = "Nepheli becomes the ruler of Stormveil for Kenneth Haight."
 npc = "Nepheli"
 npc_at = "grace:Table of Lost Grace"
-start = "talk:33400000-33429999"
+start = "talk:3340"
 [[quest.step]]
 text = "Meet Nepheli in Stormveil Castle"
-done = "talk:33400000-33409999"
+done = "talk:334001000"
 [[quest.step]]
 text = "Defeat Godrick the Grafted"
 at = "boss:10000800"
@@ -266,7 +266,7 @@ requires = "main_stormveil"
 [[quest.step]]
 text = "Talk to her in the Roundtable Hold"
 at = "grace:Table of Lost Grace"
-done = "flag:400420"
+done = "flag:400420 | talk:334001110"
 [[quest.step]]
 text = "Talk to her at the Village of the Albinaurics, defeat the Omenkiller"
 at = "boss:1035420800"
@@ -294,18 +294,18 @@ region = "Limgrave (Mistwood / Fort Haight) / Stormveil"
 summary = "Clear Fort Haight for Kenneth; Nepheli becomes his lord."
 npc = "Kenneth Haight"
 npc_at = "grace:Mistwood Outskirts"
-start = "talk:32100000-32109999"
+start = "talk:3210"
 [[quest.step]]
 text = "Meet Kenneth Haight in the Mistwood"
 at = "grace:Mistwood Outskirts"
-done = "talk:32100000-32109999"
+done = "talk:321006000"
 [[quest.step]]
 text = "Clear Fort Haight (Bloodhound Knight on the tower) and talk to him there"
 at = "grace:Fort Haight West"
 done = "item:Dectus Medallion (Left)"
 [[quest.step]]
 text = "After Morgott, with Nepheli on the throne, talk to him in Stormveil's throne room"
-done = "flag:400422"
+done = "flag:400422 | talk:321001000"
 
 [[quest]]
 id = "npc_gideon"
@@ -315,11 +315,11 @@ region = "Roundtable Hold / Leyndell, Ashen Capital"
 summary = "The All-Knowing of the Roundtable Hold."
 npc = "Gideon"
 npc_at = "grace:Table of Lost Grace"
-start = "talk:32400000-32419999"
+start = "talk:3240"
 [[quest.step]]
 text = "Meet Gideon in the Roundtable Hold"
 at = "grace:Table of Lost Grace"
-done = "talk:32400000-32419999"
+done = "talk:3240"
 [[quest.step]]
 text = "Defeat Maliketh"
 at = "boss:13000800"
@@ -362,10 +362,10 @@ region = "Roundtable Hold / Leyndell"
 summary = "Free the Dung Eater and feed him Seedbed Curses. Unlocks the Blessing of Despair."
 npc = "the Dung Eater"
 npc_at = "grace:Table of Lost Grace"
-start = "talk:32300000-32329999"
+start = "talk:3230"
 [[quest.step]]
 text = "Meet the Dung Eater in the Roundtable Hold"
-done = "talk:32300000-32309999"
+done = "talk:3230"
 [[quest.step]]
 text = "Find at least one Seedbed Curse"
 done = "item:Seedbed Curse"
@@ -374,7 +374,7 @@ text = "Talk to him in the Roundtable Hold: receive the Sewer-Gaol Key"
 done = "item:Sewer-Gaol Key"
 [[quest.step]]
 text = "Release him from his cell in the Subterranean Shunning-Grounds and tell him he's free to go"
-done = "manual"
+done = "talk:323003500"
 [[quest.step]]
 text = "Find his message in his Roundtable room; defeat the Dung Eater invader at the outer moat"
 done = "manual"
@@ -390,11 +390,11 @@ region = "Liurnia (Boilprawn Shack) / Leyndell"
 summary = "The prawn-seller with Rya's necklace."
 npc = "Boggart"
 npc_at = "grace:Boilprawn Shack"
-start = "talk:33100000-33109999"
+start = "talk:3310"
 [[quest.step]]
 text = "Meet Boggart at the Boilprawn Shack"
 at = "grace:Boilprawn Shack"
-done = "talk:33100000-33109999"
+done = "talk:3310"
 [[quest.step]]
 text = "Buy Rya's necklace from him (do not kill him) and some prawns"
 done = "item:Rya's Necklace | flag:400090"
@@ -417,30 +417,30 @@ region = "Limgrave / Liurnia (Rose Church) / Mohgwyn"
 summary = "Varré's path to the Lord of Blood."
 npc = "Varré"
 npc_at = "grace:The First Step"
-start = "talk:30100100-30101499"
+start = "talk:3010"
 [[quest.step]]
 text = "Meet Varré at The First Step"
 at = "grace:The First Step"
-done = "talk:30100100-30101499 | talk:30102000-30102799"
+done = "talk:3010"
 [[quest.step]]
 text = "Defeat any Shardbearer for a Great Rune (Godrick is the closest)"
 at = "boss:10000800"
-done = "boss:10000800 | talk:30102600-30102799"
+done = "boss:10000800"
 requires = "main_stormveil"
 [[quest.step]]
 text = "Go to the Roundtable Hold and talk to Enia (the Two Fingers' audience)"
 at = "grace:Table of Lost Grace"
-done = "talk:30103000-30103799 | flag:400030"
+done = "flag:400030"
 [[quest.step]]
 text = "Varré moves to the Rose Church (Liurnia). Read his message at his first spot by The First Step (missable), then talk to him there"
-done = "talk:30103000-30103799 | flag:400030"
+done = "flag:400030"
 npc_at = "grace:The First Step"
 [[quest.step]]
 text = "Use the Festering Bloody Finger three times, or defeat Magnus the Beast Claw in Writheblood Ruins"
-done = "flag:400036 | flag:400031 | flag:400033 | talk:30105100-30105199"
+done = "flag:400036 | flag:400031 | flag:400033"
 [[quest.step]]
 text = "Receive the Lord of Blood's Favor, soak it in a maiden's blood (Church of Inhibition), talk at the Rose Church"
-done = "flag:400032 | talk:30105400-30105699"
+done = "flag:400032"
 [[quest.step]]
 text = "Use the red summon sign near the Dynasty Mausoleum Midpoint grace and defeat Varré"
 at = "grace:Dynasty Mausoleum Midpoint"
@@ -453,10 +453,10 @@ kind = "NPC Quest"
 region = "Limgrave / Liurnia / Altus / Leyndell"
 summary = "The demi-human tailor who wants to be beautiful."
 npc = "Boc"
-start = "talk:22300000-22309999"
+start = "talk:2230"
 [[quest.step]]
 text = "Find Boc disguised as a bush in Limgrave (hit it), then talk in the Coastal Cave"
-done = "talk:22300000-22309999"
+done = "talk:223003115 | talk:223006000"
 [[quest.step]]
 text = "Defeat the Demi-Human Chiefs in the Coastal Cave and give him the Sewing Needle"
 at = "boss:31150800"
@@ -467,7 +467,7 @@ done = "manual"
 [[quest.step]]
 text = "Talk to him at the East Capital Rampart grace"
 at = "grace:East Capital Rampart"
-done = "manual"
+done = "talk:223001100"
 [[quest.step]]
 text = "Find the Gold Sewing Needle (Church of Vows), buy one Equipment of Champions from Enia, give him the needle"
 done = "manual"
@@ -482,11 +482,11 @@ kind = "NPC Quest"
 region = "Limgrave / Liurnia / Altus"
 summary = "Yura hunts the Bloody Fingers. Meet him before killing Flying Dragon Agheel."
 npc = "Yura"
-start = "talk:31800000-31809999"
+start = "talk:3180"
 [[quest.step]]
 text = "Meet Yura northeast of the Seaside Ruins grace (before killing Agheel)"
 at = "grace:Seaside Ruins"
-done = "talk:31800000-31809999"
+done = "talk:318006000"
 [[quest.step]]
 text = "Defeat Flying Dragon Agheel and learn about the Church of Dragon Communion"
 at = "boss:1043360800"
@@ -511,11 +511,11 @@ region = "Limgrave / Mt. Gelmir / Caelid / Raya Lucaria"
 summary = "The exiled sorceress and the Primeval Sorcerers."
 npc = "Sellen"
 npc_at = "boss:1044360800"
-start = "talk:31600000-31619999"
+start = "talk:3160"
 [[quest.step]]
 text = "Meet Sellen under the Waypoint Ruins (after the Mad Pumpkin Head)"
 at = "boss:1044360800"
-done = "flag:400100 | talk:31600000-31609999"
+done = "flag:400100 | talk:3160"
 [[quest.step]]
 text = "Find Primeval Sorcerer Azur on Mt. Gelmir"
 at = "boss:1037530800"
@@ -526,7 +526,7 @@ at = "grace:Sellia Hideaway"
 done = "flag:400430 | flag:400105"
 [[quest.step]]
 text = "Talk at the Waypoint Ruins, then at Witchbane Ruins: receive Sellen's Primal Glintstone"
-done = "item:Sellen's Primal Glintstone | talk:31610000-31619999"
+done = "item:Sellen's Primal Glintstone"
 [[quest.step]]
 text = "Give Sellen's Primal Glintstone to her puppet (Seluvis's Puppet Room)"
 done = "manual"
@@ -542,13 +542,13 @@ kind = "NPC Quest"
 region = "Caelid (Redmane Castle) / Liurnia"
 summary = "The Radahn Festival's organiser, and Sellen's hunter."
 npc = "Jerren"
-start = "talk:31200000-31289999"
+start = "talk:3120"
 [[quest.step]]
 text = "Meet Jerren at Redmane Castle before the festival (missable)"
-done = "talk:31200000-31209999"
+done = "manual"
 [[quest.step]]
 text = "At the festival, talk to him at Redmane Castle"
-done = "talk:31200000-31289999"
+done = "talk:3120"
 [[quest.step]]
 text = "Defeat Starscourge Radahn"
 at = "boss:1052380800"
@@ -567,10 +567,10 @@ kind = "NPC Quest"
 region = "Stormhill / Caelid / Liurnia / Mt. Gelmir / Farum Azula"
 summary = "The warrior jar on his way to greatness."
 npc = "Alexander"
-start = "talk:22000000-22089999"
+start = "talk:2200"
 [[quest.step]]
 text = "Free Alexander in Stormhill, then meet him in the Gael Tunnel (missable)"
-done = "talk:22000000-22009999"
+done = "talk:220003207"
 [[quest.step]]
 text = "Meet him at Redmane Castle for the Radahn Festival"
 done = "manual"
@@ -598,11 +598,11 @@ region = "Liurnia (Jarburg)"
 summary = "The little jar of Jarburg. Never break a jar there."
 npc = "Jar-Bairn"
 npc_at = "grace:Jarburg"
-start = "talk:22600000-22609999"
+start = "talk:2260"
 [[quest.step]]
 text = "Meet Jar-Bairn at Jarburg (talk, reload, talk again)"
 at = "grace:Jarburg"
-done = "talk:22600000-22609999"
+done = "talk:2260"
 [[quest.step]]
 text = "After reaching the Consecrated Snowfield, talk to him at Jarburg"
 done = "flag:400460"
@@ -618,16 +618,16 @@ region = "Roundtable Hold / Liurnia / Volcano Manor / Jarburg"
 summary = "The Hoslow knight. See him in Volcano Manor before you finish the Manor."
 npc = "Diallos"
 npc_at = "grace:Jarburg"
-start = "talk:31400000-31489999"
+start = "talk:3140"
 [[quest.step]]
 text = "Meet Diallos in the Roundtable Hold"
-done = "talk:31400000-31409999"
+done = "talk:314001110"
 [[quest.step]]
 text = "Talk to him west of the Academy Gate Town grace, then in the Roundtable Hold"
 done = "manual"
 [[quest.step]]
 text = "He moves to Volcano Manor: talk to him there twice"
-done = "manual"
+done = "talk:314001600"
 warn = "Talk to him in Volcano Manor before you complete the Manor (Rykard) - otherwise his questline fails."
 [[quest.step]]
 text = "He moves to Jarburg: talk to him there"
@@ -645,11 +645,11 @@ region = "Limgrave / Liurnia / Altus / Volcano Manor"
 summary = "Don't kill him in Murkwater Cave: stop at half health and accept his surrender."
 npc = "Patches"
 npc_at = "boss:31000800"
-start = "boss:31000800 | talk:30900000-30989999"
+start = "boss:31000800 | talk:3090"
 [[quest.step]]
 text = "Meet him in Murkwater Cave as a boss: stop at half health and accept his surrender"
 at = "boss:31000800"
-done = "talk:30900000-30989999"
+done = "talk:309003100"
 [[quest.step]]
 text = "Talk to him (reload, talk again)"
 done = "manual"
@@ -659,7 +659,7 @@ at = "grace:Scenic Isle"
 done = "manual"
 [[quest.step]]
 text = "Talk to him in Volcano Manor and receive the Letter to Patches"
-done = "flag:400180"
+done = "flag:400180 | talk:309001600"
 [[quest.step]]
 text = "Assassinate Great Horned Tragoth at the Ruin-Strewn Precipice Overlook, then talk to him"
 done = "manual"
@@ -676,27 +676,27 @@ region = "Liurnia / Altus / Volcano Manor"
 summary = "Rya's necklace and her true family. Talk to her before Tanith, and finish before Rykard."
 npc = "Rya"
 npc_at = "grace:Volcano Manor"
-start = "talk:31300000-31309999"
+start = "talk:3130"
 [[quest.step]]
 text = "Meet Rya in Liurnia under the pavilion and get her necklace back from Boggart"
-done = "talk:31300000-31300999"
+done = "talk:313006000"
 [[quest.step]]
 text = "Return the necklace and accept her invitation"
-done = "flag:400090 | talk:31301000-31301699"
+done = "flag:400090"
 [[quest.step]]
 text = "Reach Altus Plateau and talk to her at the Grand Lift of Dectus or the lower Lux Ruins"
 done = "manual"
 [[quest.step]]
 text = "Talk to her in Volcano Manor (snake form, then human form)"
 at = "grace:Volcano Manor"
-done = "talk:31302000-31304299"
+done = "talk:313001600"
 [[quest.step]]
 text = "Pass the illusory wall right of her room, reach the Prison Town Church grace, defeat the Godskin Noble"
 at = "boss:16000850"
 done = "boss:16000850"
 [[quest.step]]
 text = "Give her the Serpent's Amnion, then talk to her in the dungeon and make your choice"
-done = "talk:31305000-31306299"
+done = "manual"
 warn = "Do this before you defeat Rykard: killing him first ends Rya's questline."
 
 [[quest]]
@@ -707,11 +707,11 @@ region = "Volcano Manor"
 summary = "Tanith's assassination contracts and her Lord."
 npc = "Tanith"
 npc_at = "grace:Volcano Manor"
-start = "talk:30000000-30009999"
+start = "talk:3000"
 [[quest.step]]
 text = "Meet Tanith in Volcano Manor and agree to join"
 at = "grace:Volcano Manor"
-done = "flag:400072 | talk:30000000-30009999"
+done = "flag:400072 | talk:3000"
 [[quest.step]]
 text = "Assassinate Old Knight Istvan by the Divine Bridge in Stormhill; talk to her"
 done = "manual"
@@ -734,14 +734,14 @@ region = "Stormhill / Volcano Manor / Leyndell / Farum Azula"
 summary = "The Recusant. His Leyndell contract is missable once Rykard is dead."
 npc = "Bernahl"
 npc_at = "grace:Volcano Manor"
-start = "talk:32600000-32609999"
+start = "talk:3260"
 [[quest.step]]
 text = "Meet Bernahl in the Warmaster's Shack"
 at = "grace:Warmaster's Shack"
-done = "talk:32600000-32609999"
+done = "talk:326006000"
 [[quest.step]]
 text = "Talk to him in Volcano Manor (twice)"
-done = "flag:400290"
+done = "flag:400290 | talk:326001600"
 [[quest.step]]
 text = "Assassinate Vargram the Raging Wolf and Errant Sorcerer Wilhelm in Leyndell (missable)"
 done = "flag:400291 | flag:400295"
@@ -759,11 +759,11 @@ region = "Caelid (Gowry's Shack)"
 summary = "The sage of the Sellia backstreets."
 npc = "Gowry"
 npc_at = "grace:Sellia Backstreets"
-start = "talk:34900000-34909999"
+start = "talk:3490"
 [[quest.step]]
 text = "Meet Gowry at his shack"
 at = "grace:Sellia Backstreets"
-done = "flag:400310 | talk:34900000-34909999"
+done = "flag:400310 | talk:3490"
 [[quest.step]]
 text = "Defeat Commander O'Neil and give him the Unalloyed Gold Needle (reload)"
 at = "boss:1049380800"
@@ -783,10 +783,10 @@ region = "Caelid / Altus / Mountaintops / Haligtree"
 summary = "Cure Millicent's rot and follow her to the Haligtree."
 npc = "Millicent"
 npc_at = "grace:Erdtree-Gazing Hill"
-start = "talk:34800000-34809999"
+start = "talk:3480"
 [[quest.step]]
 text = "Meet Millicent at the Church of the Plague and give her the Unalloyed Gold Needle"
-done = "flag:400320 | talk:34800000-34809999"
+done = "flag:400320 | talk:3480"
 [[quest.step]]
 text = "Reload, then talk to her at Gowry's Shack"
 at = "grace:Sellia Backstreets"
@@ -805,7 +805,7 @@ done = "boss:1042550800"
 [[quest.step]]
 text = "Talk at the Windmill Heights, Ancient Snow Valley Ruins and Prayer Room graces"
 at = "grace:Prayer Room"
-done = "flag:400480 | flag:400324"
+done = "flag:400480 | flag:400324 | talk:348001500"
 [[quest.step]]
 text = "Defeat the Ulcerated Tree Spirit near the Drainage Channel grace, then choose: assist or challenge her"
 at = "grace:Drainage Channel"
@@ -823,20 +823,20 @@ region = "Roundtable Hold / Altus / Leyndell"
 summary = "Solve Goldmask's riddle before the Erdtree burns. Unlocks the Age of Order."
 npc = "Corhyn"
 npc_at = "grace:Altus Highway Junction"
-start = "talk:35100000-35109999"
+start = "talk:3510"
 [[quest.step]]
 text = "Meet Corhyn in the Roundtable Hold"
-done = "talk:35100000-35109999"
+done = "talk:351001110"
 [[quest.step]]
 text = "Reach Altus Plateau, then talk to him north of the Altus Highway Junction grace"
 at = "grace:Altus Highway Junction"
-done = "grace:Altus Highway Junction"
+done = "talk:351006000"
 [[quest.step]]
 text = "Find Noble Goldmask on the north section of the Forest-Spanning Great Bridge (south of East Windmill Pasture); talk to both"
 done = "manual"
 [[quest.step]]
 text = "With two Great Runes, reach Leyndell; talk to Corhyn near the Leyndell Colosseum"
-done = "manual"
+done = "talk:351001100"
 [[quest.step]]
 text = "Find the Golden Order Principia and buy the Law of Regression"
 done = "item:Law of Regression"
@@ -855,27 +855,27 @@ kind = "NPC Quest"
 region = "Liurnia / Subterranean Shunning-Grounds"
 summary = "Shabriri Grapes for Hyetta lead to the Three Fingers. Unlocks the Lord of the Frenzied Flame."
 npc = "Hyetta"
-start = "talk:31001000-31005999"
+start = "talk:310016000 | talk:310003500"
 [[quest.step]]
 text = "Find a Shabriri Grape and meet Hyetta near the Lake-Facing Cliffs grace; give it to her"
 at = "grace:Lake-Facing Cliffs"
-done = "talk:31001000-31001999"
+done = "talk:310016000"
 [[quest.step]]
 text = "Talk near the Purified Ruins; find and give another Shabriri Grape"
-done = "talk:31002000-31002999"
+done = "manual"
 [[quest.step]]
 text = "Talk north of the Gate Town Bridge; find and give another grape"
 done = "manual"
 [[quest.step]]
 text = "Talk near Bellum Church; defeat Festering Fingerprint Vyke at the Church of Inhibition; give her the Fingerprint Grape"
-done = "talk:31003000-31003999"
+done = "manual"
 [[quest.step]]
 text = "Defeat Mohg, the Omen, then talk to her at the Frenzied Flame Proscription"
 at = "boss:35000800"
-done = "talk:31004000-31004999"
+done = "talk:310003500"
 [[quest.step]]
 text = "Remove all armour and interact with the door (see the choice), then talk to her"
-done = "flag:400089 | talk:31005000-31005999"
+done = "flag:400089"
 
 [[quest]]
 id = "npc_irina_edgar"
@@ -884,11 +884,11 @@ kind = "NPC Quest"
 region = "Weeping Peninsula (Castle Morne)"
 summary = "Irina's letter for her father Edgar."
 npc = "Irina"
-start = "talk:31000000-31000999 | talk:31100000-31189999"
+start = "talk:310006000 | talk:3110"
 [[quest.step]]
 text = "Meet Irina beyond the Bridge of Sacrifice and take her letter"
 at = "grace:Bridge of Sacrifice"
-done = "talk:31000000-31000999"
+done = "talk:310006000"
 [[quest.step]]
 text = "Meet Edgar on top of Castle Morne, defeat the Leonine Misbegotten, talk to him again"
 at = "boss:1043300800"
@@ -920,7 +920,6 @@ result = "Blaidd's Mistwood steps, Iji, Seluvis, Jerren and Alexander's early me
 [[choice.option]]
 label = "Rest in Altus now"
 result = "The festival starts: Blaidd moves to Redmane Castle and Ranni disappears until Radahn is defeated. Their early steps are missed."
-detect = "talk:31200100-31289999"
 
 [[choice]]
 id = "rogier_ranni"
@@ -1006,7 +1005,7 @@ question = "Patches in Murkwater Cave: kill him or accept his surrender?"
 near = "boss:31000800"
 radius = 150.0
 always = true
-unless = "talk:30900000-30989999"
+unless = "talk:3090"
 [[choice.option]]
 label = "Stop at half health and accept his surrender"
 result = "He opens his shop and his questline continues."
@@ -1023,7 +1022,7 @@ question = "Fight Flying Dragon Agheel before meeting Yura?"
 near = "boss:1043360800"
 radius = 300.0
 always = true
-unless = "talk:31800000-31809999 | boss:1043360800"
+unless = "talk:3180 | boss:1043360800"
 [[choice.option]]
 label = "Meet Yura first (northeast of the Seaside Ruins grace)"
 result = "Yura's questline starts normally."
@@ -1097,6 +1096,7 @@ question = "Boc asks if he is beautiful. What do you do?"
 [[choice.option]]
 label = "Give him a Larval Tear"
 result = "He moves next to Rennala to be reborn."
+detect = "talk:223001400"
 [[choice.option]]
 label = "Use the \"You're beautiful\" Pratling Pate"
 result = "His questline completes."

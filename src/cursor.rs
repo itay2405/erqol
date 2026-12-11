@@ -52,10 +52,11 @@ pub fn install() {
     }
 }
 
-/// DirectInput keyboard/mouse reads return "nothing pressed" while the journal is open.
+/// DirectInput keyboard/mouse reads return "nothing pressed" while the journal is open, and can
+/// report one extra key as held (auto-continue).
 /// The device vtable is shared by every IDirectInputDevice8W, so we take it from a throwaway
 /// keyboard device of our own.
-mod dinput {
+pub mod dinput {
     use std::{ffi::c_void, sync::OnceLock};
     use retour::GenericDetour;
     use windows::{Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW}, core::{GUID, PCSTR, w}};
@@ -66,6 +67,8 @@ mod dinput {
     type GetData = extern "system" fn(*mut c_void, u32, *mut c_void, *mut u32, u32) -> i32;
 
     static STATE: OnceLock<&'static GenericDetour<GetState>> = OnceLock::new();
+    /// DIK scan code reported as held on the keyboard (auto-continue), 0 = none.
+    pub static INJECT_KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
     static DATA: OnceLock<&'static GenericDetour<GetData>> = OnceLock::new();
 
     const IID_DI8W: GUID = GUID::from_u128(0xBF798031_483A_4DA2_AA99_5D64ED369700);
@@ -74,6 +77,8 @@ mod dinput {
     extern "system" fn get_state(dev: *mut c_void, n: u32, buf: *mut c_void) -> i32 {
         let r = STATE.get().map(|d| d.call(dev, n, buf)).unwrap_or(-1);
         if r >= 0 && super::active() && !buf.is_null() { unsafe { std::ptr::write_bytes(buf as *mut u8, 0, n as usize) }; }
+        let k = INJECT_KEY.load(std::sync::atomic::Ordering::Relaxed);
+        if r >= 0 && k != 0 && n == 256 && !buf.is_null() { unsafe { *(buf as *mut u8).add(k as usize) = 0x80 }; }
         r
     }
 
