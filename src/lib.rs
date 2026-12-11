@@ -109,6 +109,7 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
                 guarded("frame", || {
                     let cfg = crate::cfg();
                     features::apply_params(cfg.no_fall_damage);
+                    features::apply_tweaks(cfg.fov_scale, cfg.stack_multiplier);
                     hotkeys::tick(&cfg);
                     menu::tick();
                     talk::tick();

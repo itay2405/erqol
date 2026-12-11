@@ -114,6 +114,45 @@ pub fn fall_tick(pit_depth: f32) {
     }
 }
 
+/// Camera field of view (LockCamParam) and stack sizes (EquipParamGoods), scaled from the
+/// originals so they can be changed live and turned off again. Returns true once params are loaded.
+pub fn apply_tweaks(fov_scale: f32, stacks: u32) -> bool {
+    use eldenring::cs::{EquipParamGoods, LockCamParam, SoloParamRepository};
+    use fromsoftware_shared::FromStatic;
+    struct Orig { fov: Vec<f32>, goods: Vec<(u32, i16, i16)> }
+    static ORIG: Mutex<Option<Orig>> = Mutex::new(None);
+    static APPLIED: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+    let Ok(repo) = (unsafe { SoloParamRepository::instance_mut() }) else { return false };
+    let mut orig = ORIG.lock().unwrap();
+    if orig.is_none() {
+        let fov: Vec<f32> = repo.rows_mut::<LockCamParam>().map(|(_, r)| r.cam_fov_y()).collect();
+        let goods: Vec<(u32, i16, i16)> = repo.rows_mut::<EquipParamGoods>().map(|(id, r)| (id, r.max_num(), r.max_repository_num())).collect();
+        if fov.is_empty() || goods.is_empty() { return false; }
+        *orig = Some(Orig { fov, goods });
+    }
+    let fov_scale = fov_scale.clamp(0.7, 1.6);
+    let key = (fov_scale.to_bits(), stacks.clamp(1, 99));
+    let mut applied = APPLIED.lock().unwrap();
+    if *applied == Some(key) { return true; }
+    let o = orig.as_ref().unwrap();
+    for (i, (_, r)) in repo.rows_mut::<LockCamParam>().enumerate() {
+        if let Some(f) = o.fov.get(i) { r.set_cam_fov_y((f * fov_scale).clamp(10.0, 120.0)); }
+    }
+    let m = key.1 as i32;
+    let mut n = 0;
+    for (i, (id, r)) in repo.rows_mut::<EquipParamGoods>().enumerate() {
+        let Some(&(oid, num, rep)) = o.goods.get(i) else { continue };
+        // Only stackables; never flasks / Physick (their charges are a separate system).
+        if oid != id || num <= 1 || matches!(id, 250..=251 | 1000..=1099) { continue; }
+        r.set_max_num((num as i32 * m).min(999) as i16);
+        if rep > 1 { r.set_max_repository_num((rep as i32 * m).min(999) as i16); }
+        n += 1;
+    }
+    crate::log!("[params] fov x{fov_scale:.2} on {} camera rows, stacks x{m} on {n} items", o.fov.len());
+    *applied = Some(key);
+    true
+}
+
 /// Floor materials' fall-damage switch; returns true once params are loaded. Originals are kept so
 /// the setting can be turned off again.
 pub fn apply_params(on: bool) -> bool {

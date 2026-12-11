@@ -87,7 +87,7 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
             if following { dl.add_rect([a[0] - 2.0, a[1] - 2.0], [b[0], b[1] + 2.0], c32([236, 214, 160], 0.12)).filled(true).rounding(4.0).build(); }
             let (stxt, scol) = if q.ended.is_some() { ("lost", [230, 110, 90]) } else if q.complete() { ("done", [120, 200, 120]) } else if q.started { ("in progress", [236, 214, 160]) } else { ("not started", [150, 145, 138]) };
             let name = wrap(&q.name, 28).into_iter().next().unwrap_or_default();
-            dl.add_text([a[0], a[1] + 2.0], c32(if hov { [255, 240, 200] } else { [225, 222, 215] }, 1.0), format!("{}{}", if following { "> " } else { "" }, name));
+            dl.add_text([a[0], a[1] + 2.0], c32(if hov { [255, 240, 200] } else { [225, 222, 215] }, 1.0), format!("{}{}", if following { "\u{25c6} " } else { "" }, name));
             dl.add_text([a[0], a[1] + lh + 6.0], c32(scol, 1.0), format!("{}/{}  {}", q.done, q.steps.len(), stxt));
             if hov {
                 hover_any = true;
@@ -122,7 +122,7 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
                         ui.text_wrapped(&t);
                         ui.text_disabled(st_txt);
                         if let Some(a) = &at { ui.text_disabled(format!("Where: {a}")); }
-                        if let Some(w) = &w { ui.text_colored(super::WARN, format!("! {w}")); }
+                        if let Some(w) = &w { ui.text_colored(super::WARN, format!("\u{26a0} {w}")); }
                         if has_at { ui.text_disabled("Click: put it on the map"); }
                     }));
                     if ui.is_mouse_clicked(MouseButton::Left) {

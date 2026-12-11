@@ -122,6 +122,12 @@ pub fn tick(cfg: &crate::config::Config) {
     }
     if pressed(vk(&cfg.pause_key)) { crate::menu::PAUSED.fetch_xor(true, Ordering::Relaxed); }
     if pressed(vk(&cfg.minimap_key)) { MINIMAP_ON.fetch_xor(true, Ordering::Relaxed); }
+    // Auto-run only in normal play: forward would move the cursor in menus.
+    let autorun = &crate::cursor::dinput::AUTORUN;
+    use fromsoftware_shared::FromStatic;
+    let playing = !journal_open() && unsafe { eldenring::cs::CSFeManImp::instance() }.is_ok_and(|f| f.hud_state == eldenring::cs::CSFeManHudState::Default);
+    if pressed(vk(&cfg.autorun_key)) && playing { autorun.fetch_xor(true, Ordering::Relaxed); }
+    if !playing { autorun.store(false, Ordering::Relaxed); }
     if !journal_open() {
         let shift = unsafe { GetAsyncKeyState(0x10) } as u16 & 0x8000 != 0;
         let step = if shift { &RESIZE } else { &ZOOM };

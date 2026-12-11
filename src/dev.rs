@@ -163,6 +163,21 @@ pub fn tick() {
                 set_journal(a[0] == "open");
                 out(dev, &cmd);
             }
+            // toast <head> | <body>
+            "toast" => {
+                let t = a[1..].join(" ");
+                let (h, b) = t.split_once('|').unwrap_or((&t, ""));
+                *crate::ui::DEV_TOAST.lock().unwrap() = Some((h.trim().into(), b.trim().into()));
+                out(dev, &cmd);
+            }
+            // wp [place name] : set (or clear) the waypoint; track <quest id> : follow/unfollow
+            "wp" => { *crate::ui::DEV_WP.lock().unwrap() = Some(a[1..].join(" ")); out(dev, &cmd); }
+            "track" => { *crate::ui::DEV_TRACK.lock().unwrap() = a.get(1).map(|s| s.to_string()); out(dev, &cmd); }
+            // demo : toggle sample enemy/boss bars
+            "demo" => {
+                crate::overlay::DEMO.fetch_xor(true, Ordering::Relaxed);
+                out(dev, &cmd);
+            }
             // search <text...> : fill the mod manager's search box
             "search" => {
                 *crate::ui::DEV_QUERY.lock().unwrap() = Some(a[1..].join(" "));
@@ -262,7 +277,9 @@ fn run(a: &[&str]) -> String {
             pgd.poison_resist, pgd.rot_resist, pgd.bleed_resist, pgd.death_resist, pgd.frost_resist, pgd.sleep_resist, pgd.madness_resist
         ),
         "hp" => {
-            let v: i32 = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            // hp [value]: the PLAYER's HP; no value = full.
+            let full = player.chr_ins.modules.data.max_hp;
+            let v: i32 = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(full).min(full);
             player.chr_ins.modules.data.hp = v;
             format!("hp set {v}")
         }

@@ -71,6 +71,8 @@ pub mod dinput {
     pub static INJECT_KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
     /// A real key or mouse button was down in a read (before our injection); auto-continue cancels on it.
     pub static USER_INPUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    /// Auto-run: hold forward (W) until the player presses W or S themselves.
+    pub static AUTORUN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     static DATA: OnceLock<&'static GenericDetour<GetData>> = OnceLock::new();
 
     const IID_DI8W: GUID = GUID::from_u128(0xBF798031_483A_4DA2_AA99_5D64ED369700);
@@ -84,6 +86,10 @@ pub mod dinput {
             // Keyboard: 256 key bytes. Mouse (DIMOUSESTATE/2): buttons after the three i32 axes.
             let real = match n { 256 => b.iter().any(|x| x & 0x80 != 0), 16 | 20 => b[12..].iter().any(|x| x & 0x80 != 0), _ => false };
             if real { USER_INPUT.store(true, std::sync::atomic::Ordering::Relaxed); }
+            if n == 256 && (b[0x11] | b[0x1F]) & 0x80 != 0 { AUTORUN.store(false, std::sync::atomic::Ordering::Relaxed); }
+        }
+        if n == 256 && r >= 0 && !buf.is_null() && AUTORUN.load(std::sync::atomic::Ordering::Relaxed) {
+            unsafe { *(buf as *mut u8).add(0x11) = 0x80 };
         }
         let k = INJECT_KEY.load(std::sync::atomic::Ordering::Relaxed);
         if r >= 0 && k != 0 && n == 256 && !buf.is_null() { unsafe { *(buf as *mut u8).add(k as usize) = 0x80 }; }

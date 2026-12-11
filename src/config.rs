@@ -42,6 +42,12 @@ pub struct Config {
     pub disable_camera_auto_rotate: bool,
     /// Lock-on with no target no longer snaps the camera forward.
     pub disable_camera_reset: bool,
+    /// Field of view, as a multiple of the game's own (1.0 = unchanged).
+    pub fov_scale: f32,
+    /// Carry this many times more of each stackable consumable (1 = the game's limits; capped at 999).
+    pub stack_multiplier: u32,
+    /// Toggle auto-run (keyboard: holds forward until you press it again, W or S).
+    pub autorun_key: String,
     /// Journal: quests, bosses, graces, item search, pins, respec/storage/level up.
     pub journal_key: String,
     /// Pause/unpause anywhere.
@@ -90,6 +96,9 @@ impl Default for Config {
             save_backups: 10,
             disable_camera_auto_rotate: true,
             disable_camera_reset: false,
+            fov_scale: 1.0,
+            stack_multiplier: 1,
+            autorun_key: "F11".into(),
             journal_key: "F5".into(),
             pause_key: "F9".into(),
             manager_key: "F6".into(),

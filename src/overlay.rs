@@ -4,6 +4,7 @@ use std::time::Instant;
 use hudhook::{ImguiRenderLoop, RenderContext, imgui::{self, Context, FontId, FontSource, ImColor32, Ui}};
 
 use crate::status::{Cam, Enemy, PopupKind, SNAPSHOT, STATUS_NAMES};
+use crate::ui::hud;
 
 pub const STATUS_COLORS: [[u8; 3]; 7] = [
     [111, 191, 64],  // poison
@@ -14,8 +15,11 @@ pub const STATUS_COLORS: [[u8; 3]; 7] = [
     [130, 146, 255], // sleep
     [255, 184, 40],  // madness
 ];
-const POSTURE: [u8; 3] = [236, 214, 160];
-const POSTURE_HOT: [u8; 3] = [255, 112, 60];
+const POSTURE: [u8; 3] = [214, 178, 96];
+const POSTURE_HOT: [u8; 3] = [236, 120, 56];
+
+/// Dev harness `demo`: draw sample enemy and boss bars.
+pub static DEMO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct Floating { at: [f32; 3], text: String, kind: PopupKind, born: Instant, jitter: f32 }
 
@@ -60,25 +64,27 @@ pub fn project(cam: &Cam, p: [f32; 3], w: f32, h: f32) -> Option<[f32; 2]> {
     Some([(nx + 1.0) * 0.5 * w, (1.0 - ny) * 0.5 * h])
 }
 
-fn load_font(ctx: &mut Context, size: f32) -> Option<FontId> {
-    for f in ["C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\arialbd.ttf"] {
-        if let Ok(bytes) = std::fs::read(f) {
-            let data: &'static [u8] = Box::leak(bytes.into_boxed_slice());
-            return Some(ctx.fonts().add_font(&[FontSource::TtfData { data, size_pixels: size, config: None }]));
-        }
-    }
-    None
+/// The game's text is a Garamond-style serif: use Garamond (installed with Office), else the closest
+/// serif Windows ships, else Segoe UI.
+const SERIF: [&str; 4] = ["GARA.TTF", "pala.ttf", "georgia.ttf", "segoeui.ttf"];
+const SERIF_BOLD: [&str; 4] = ["GARABD.TTF", "palab.ttf", "georgiab.ttf", "segoeuib.ttf"];
+
+/// Arrows, geometric shapes and check marks (from Segoe UI Symbol), merged into every font.
+static SYMBOLS: [u32; 9] = [0x2190, 0x21FF, 0x2500, 0x25FF, 0x2600, 0x26FF, 0x2700, 0x27BF, 0];
+
+fn read_font(f: &str) -> Option<&'static [u8]> {
+    std::fs::read(format!("C:\\Windows\\Fonts\\{f}")).ok().map(|b| &*Box::leak(b.into_boxed_slice()))
 }
 
-/// One labelled bar; returns the height used.
-fn bar(dl: &imgui::DrawListMut, x: f32, y: f32, w: f32, fill: f32, c: [u8; 3], s: f32, pulse: f32) -> f32 {
-    let h = 5.0 * s;
-    dl.add_rect([x - 1.0, y - 1.0], [x + w + 1.0, y + h + 1.0], col([12, 10, 8], 0.75)).filled(true).rounding(2.0).build();
-    if fill > 0.0 {
-        let a = 0.85 + 0.15 * pulse;
-        dl.add_rect([x, y], [x + w * fill.min(1.0), y + h], col(c, a)).filled(true).rounding(2.0).build();
+fn load_font(ctx: &mut Context, files: &[&str], size: f32) -> Option<FontId> {
+    let data = files.iter().find_map(|f| read_font(f))?;
+    let config = imgui::FontConfig { oversample_h: 3, oversample_v: 2, rasterizer_multiply: 1.15, ..Default::default() };
+    let mut src = vec![FontSource::TtfData { data, size_pixels: size, config: Some(config) }];
+    if let Some(sym) = read_font("seguisym.ttf") {
+        let glyph_ranges = imgui::FontGlyphRanges::from_slice(&SYMBOLS);
+        src.push(FontSource::TtfData { data: sym, size_pixels: size * 0.9, config: Some(imgui::FontConfig { glyph_ranges, oversample_h: 2, ..Default::default() }) });
     }
-    h
+    Some(ctx.fonts().add_font(&src))
 }
 
 /// The game's HP tag coordinates are in its 1920x1080 UI space. With the ultrawide patch the UI may
@@ -137,10 +143,10 @@ impl ImguiRenderLoop for Overlay {
     fn initialize<'a>(&'a mut self, ctx: &mut Context, _rc: &'a mut dyn RenderContext) {
         ctx.set_ini_filename(None);
         let h = 1080.0f32; // fonts are sized for 1080p and scaled per frame
-        let _ui_font = load_font(ctx, 19.0); // first font = imgui default (journal, tracker, minimap)
-        self.small = load_font(ctx, (h / 72.0).round());
+        let _ui_font = load_font(ctx, &SERIF, 21.0); // first font = imgui default (journal, tracker, minimap)
+        self.small = load_font(ctx, &SERIF, (h / 62.0).round());
         theme(ctx);
-        self.big = load_font(ctx, (h / 34.0).round());
+        self.big = load_font(ctx, &SERIF_BOLD, (h / 34.0).round());
     }
 
     fn before_render<'a>(&'a mut self, ctx: &mut Context, rc: &'a mut dyn RenderContext) {
@@ -200,6 +206,13 @@ impl ImguiRenderLoop for Overlay {
             let Some([cx, cy]) = anchor else { continue };
             draw_enemy(&dl, ui, e, cx, cy, s, pulse, &self.cfg);
         }
+        // Dev harness: sample bars to check their look without a fight.
+        if DEMO.load(std::sync::atomic::Ordering::Relaxed) {
+            let st = [Some(0.35), None, Some(0.86), None, Some(0.6), None, None];
+            let e = Enemy { head: [0.0; 3], posture: 0.55, status: st, boss_slot: Some(0), tag: None };
+            draw_enemy(&dl, ui, &Enemy { boss_slot: None, ..e.clone() }, w * 0.5, h * 0.42, s, pulse, &self.cfg);
+            draw_boss(&dl, ui, &e, w, h, s, pulse, &self.cfg);
+        }
         // Boss panels sit just above the game's boss bars (bottom centre, stacked upwards).
         for e in snap.enemies.iter().filter(|e| e.boss_slot.is_some()) {
             draw_boss(&dl, ui, e, w, h, s, pulse, &self.cfg);
@@ -224,7 +237,9 @@ impl ImguiRenderLoop for Overlay {
             let size = ui.calc_text_size(&f.text);
             let fx = x + f.jitter * 50.0 * s - size[0] * scale * 0.5;
             let fy = y - 30.0 * s - rise;
-            dl.add_text([fx + 2.0, fy + 2.0], col([0, 0, 0], alpha * 0.8), &f.text);
+            for (ox, oy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (1.5, 2.0)] {
+                dl.add_text([fx + ox, fy + oy], col([0, 0, 0], alpha * 0.6), &f.text);
+            }
             dl.add_text([fx, fy], col(c, alpha), &f.text);
         }
         drop(big);
@@ -232,21 +247,22 @@ impl ImguiRenderLoop for Overlay {
 }
 
 fn draw_enemy(dl: &imgui::DrawListMut, ui: &Ui, e: &Enemy, cx: f32, cy: f32, s: f32, pulse: f32, cfg: &crate::config::Config) {
+    let _ = ui;
     let bw = 132.0 * s; // the game's enemy HP bar width at 1080p
     let x = cx - bw * 0.5;
     let mut y = cy;
+    let hot = |v: f32| if v > 0.8 { pulse } else { 0.0 };
     if cfg.show_posture {
-        let hot = e.posture > 0.8;
-        y += bar(dl, x, y, bw, e.posture, if hot { POSTURE_HOT } else { POSTURE }, s, if hot { pulse } else { 0.0 }) + 3.0 * s;
+        hud::bar(dl, x, y, bw, 4.0 * s, e.posture, if e.posture > 0.8 { POSTURE_HOT } else { POSTURE }, hot(e.posture), false);
+        y += 4.0 * s + 4.0 * s;
     }
+    // Buildup: thinner bars, each marked by a diamond in its status colour (the game's own colours).
     for (i, st) in e.status.iter().enumerate() {
         let Some(v) = *st else { continue };
         if v < 0.01 { continue; }
-        let hot = v > 0.8;
-        let lbl = STATUS_NAMES[i];
-        let ts = ui.calc_text_size(lbl);
-        dl.add_text([x - ts[0] - 6.0 * s, y - ts[1] * 0.35], col(STATUS_COLORS[i], 0.95), lbl);
-        y += bar(dl, x, y, bw, v, STATUS_COLORS[i], s, if hot { pulse } else { 0.0 }) + 3.0 * s;
+        hud::diamond(dl, [x - 7.0 * s, y + 1.5 * s], 3.5 * s, hud::c(STATUS_COLORS[i], 1.0), true);
+        hud::bar(dl, x, y, bw, 3.0 * s, v, STATUS_COLORS[i], hot(v), false);
+        y += 3.0 * s + 4.0 * s;
     }
 }
 
@@ -255,20 +271,25 @@ fn draw_boss(dl: &imgui::DrawListMut, ui: &Ui, e: &Enemy, w: f32, h: f32, s: f32
     let bw = 0.5 * h * 16.0 / 9.0 * 0.62; // roughly the game's boss bar width
     let x = w * 0.5 - bw * 0.5;
     let mut y = h * cfg.boss_panel_y - slot * 0.065 * h;
-    let mut rows: Vec<(String, f32, [u8; 3])> = vec![];
+    let mut rows: Vec<(&str, f32, [u8; 3], f32)> = vec![];
     if cfg.show_posture {
-        rows.push(("Stance".into(), e.posture, if e.posture > 0.8 { POSTURE_HOT } else { POSTURE }));
+        rows.push(("Stance", e.posture, if e.posture > 0.8 { POSTURE_HOT } else { POSTURE }, 5.0));
     }
     for (i, st) in e.status.iter().enumerate() {
-        if let Some(v) = *st { if v >= 0.01 { rows.push((STATUS_NAMES[i].into(), v, STATUS_COLORS[i])); } }
+        if let Some(v) = *st { if v >= 0.01 { rows.push((STATUS_NAMES[i], v, STATUS_COLORS[i], 3.0)); } }
     }
-    // Draw upwards from the anchor so the panel never covers the boss bar.
-    for (label, v, c) in rows.iter().rev() {
-        let bh = 5.0 * s;
-        y -= bh + 4.0 * s;
-        bar(dl, x, y, bw, *v, *c, s, if *v > 0.8 { pulse } else { 0.0 });
-        let pct = format!("{}  {:>3.0}%", label, v * 100.0);
-        let ts = ui.calc_text_size(&pct);
-        dl.add_text([x - ts[0] - 8.0 * s, y - ts[1] * 0.35], col(*c, 0.95), &pct);
+    // Drawn upwards from the anchor so the panel never covers the boss bar. Labels sit at the left
+    // above each bar, like the boss name over the game's own bar.
+    let lh = ui.text_line_height();
+    for (label, v, c, th) in rows.iter().rev() {
+        let bh = th * s;
+        y -= bh + 10.0 * s;
+        hud::bar(dl, x, y, bw, bh, *v, *c, if *v > 0.8 { pulse } else { 0.0 }, *th > 4.0);
+        y -= lh + 2.0 * s;
+        hud::diamond(dl, [x + 5.0 * s, y + lh * 0.5], 3.5 * s, hud::c(*c, 1.0), true);
+        hud::text(dl, [x + 14.0 * s, y], hud::TEXT, 0.95, label);
+        let pct = format!("{:.0}%", v * 100.0);
+        let pw = ui.calc_text_size(&pct)[0];
+        hud::text(dl, [x + bw - pw, y], hud::DIM, 0.9, &pct);
     }
 }

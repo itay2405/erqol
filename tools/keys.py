@@ -5,9 +5,9 @@ from ctypes import wintypes as w
 u = ctypes.windll.user32
 SC = {'esc':1,'1':2,'2':3,'3':4,'4':5,'q':16,'w':17,'e':18,'r':19,'t':20,'y':21,'u':22,'i':23,'o':24,'p':25,'enter':28,'ctrl':29,
       'a':30,'s':31,'d':32,'f':33,'g':34,'h':35,'j':36,'k':37,'l':38,'shift':42,'z':44,'x':45,'c':46,'v':47,'b':48,'n':49,'m':50,
-      'space':57,'f1':59,'f2':60,'f3':61,'f4':62,'f5':63,'f6':64,'f7':65,'f8':66,'f9':67,'f10':68,'minus':12,'equals':13,'tab':15,
+      'space':57,'f1':59,'f2':60,'f3':61,'f4':62,'f5':63,'f6':64,'f7':65,'f8':66,'f9':67,'f10':68,'f11':87,'f12':88,'minus':12,'equals':13,'tab':15,
       'up':(72,1),'down':(80,1),'left':(75,1),'right':(77,1),'backspace':14}
-VK = {'f5':0x74,'f6':0x75,'f7':0x76,'f8':0x77}
+VK = {'f5':0x74,'f6':0x75,'f7':0x76,'f8':0x77,'f11':0x7A,'f12':0x7B}
 class KI(ctypes.Structure): _fields_=[('wVk',w.WORD),('wScan',w.WORD),('dwFlags',w.DWORD),('time',w.DWORD),('extra',ctypes.c_size_t)]
 class MI(ctypes.Structure): _fields_=[('dx',w.LONG),('dy',w.LONG),('data',w.DWORD),('dwFlags',w.DWORD),('time',w.DWORD),('extra',ctypes.c_size_t)]
 class U_(ctypes.Union): _fields_=[('ki',KI),('mi',MI),('pad',ctypes.c_byte*32)]

@@ -67,12 +67,18 @@ straight from launch into your save · automatic save backups · and many small 
 ### Navigation
 - **Compass bar** with turn-by-turn direction ("Turn right 40° · 320 m · 12 m up") to the followed quest, a waypoint, item or boss.
 - **Minimap** (`F7`) with graces, bosses, pins, the quest target and your route. Zoom with `-` / `=`.
-- **Quest tracker** under the minimap that follows the quest you are working on.
+- **Quest tracker** under the minimap that follows the quests you are working on. For each quest it shows the current step, a live direction arrow and distance, height, fast-travel hints, when to return to an NPC, and warnings before a choice.
+- **Notifications** when a quest step ticks itself, in the style of the game's own notices.
 - Runes still needed for your next level.
 
 ### Combat & HUD (`F8`)
-- **Stance (posture) and status buildup bars** under the game's enemy HP bars, and a boss panel.
+- **Stance (posture) and status buildup bars** under the game's enemy HP bars, and a boss panel over the boss bar.
+  They are drawn in the game's own style: a dark trough with no box, a silver rule underneath, and the game's status colours.
 - Popups when a status procs or a stance breaks, and damage numbers.
+- Everything erqol draws uses a Garamond serif and the game's notice style: dark bands that fade at the ends, with thin gold rules.
+  Garamond comes with Office; without it, erqol falls back to Palatino or Georgia.
+
+<div align="center"><img src="docs/settings.jpg" width="80%" alt="Mod manager settings"></div>
 
 ### Gameplay tweaks
 | Tweak | Default |
@@ -84,6 +90,9 @@ straight from launch into your save · automatic save backups · and many small 
 | FPS limit | 144 |
 | Full refresh rate in exclusive fullscreen | on |
 | No camera auto-rotate while moving | on |
+| Field of view (×0.8 to ×1.5, live) | ×1.00 |
+| Stack size multiplier for consumables (flasks excluded, capped at 999) | ×1 (off) |
+| Auto-run (`F11`; press `W` or `S` to stop) | |
 | Pause anywhere (`F9`) | |
 
 ---
@@ -127,6 +136,7 @@ Settings are saved to `Game\erqol\erqol.toml` the first time you change somethin
 | `-` / `=` | Minimap zoom |
 | `F8` | Enemy bars on/off |
 | `F9` | Pause |
+| `F11` | Auto-run (keyboard): holds forward until you press it again, `W` or `S` |
 
 Change any of them in **F6 → Keys**.
 
@@ -153,6 +163,9 @@ Every option is in **F6 → Mods**. Changes apply live and are saved to `erqol.t
 | `save_backups` | `10` | `0` turns backups off |
 | `disable_camera_auto_rotate` | `true` | |
 | `disable_camera_reset` | `false` | lock-on with no target doesn't reset the camera |
+| `fov_scale` | `1.0` | 0.8 to 1.5 |
+| `stack_multiplier` | `1` | 1 to 10 |
+| `autorun_key` | `F11` | |
 | `status_overlay`, `show_posture`, `damage_numbers` | `true` | |
 | `overlay_range` | `40.0` | metres |
 | `boss_panel_y` | `0.80` | fraction of the screen height |

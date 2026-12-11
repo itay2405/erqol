@@ -44,6 +44,15 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
         section(ui, "Camera");
         ui.checkbox("No camera auto-rotate while moving", &mut c.disable_camera_auto_rotate);
         ui.checkbox("Lock-on with no target doesn't reset the camera", &mut c.disable_camera_reset);
+        ui.set_next_item_width(260.0);
+        ui.slider_config("Field of view", 0.8, 1.5).display_format("x%.2f").build(&mut c.fov_scale);
+        note(ui, "1.00 = the game's own. Applies live.");
+
+        section(ui, "Items");
+        let mut m = c.stack_multiplier as i32;
+        ui.set_next_item_width(260.0);
+        if ui.slider("Stack size multiplier (1 = off)", 1, 10, &mut m) { c.stack_multiplier = m as u32; }
+        note(ui, "Carry more of each consumable (up to 999). Flasks are not affected. Turning it back down keeps what you hold.");
 
         section(ui, "Enemy bars & damage numbers");
         ui.checkbox("Status / stance bars on enemies and bosses", &mut c.status_overlay);
@@ -72,9 +81,9 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
 
         section(ui, "");
         if ui.button("Reset all settings to defaults") {
-            let keep = (c.manager_key.clone(), c.journal_key.clone(), c.map_key.clone(), c.minimap_key.clone(), c.overlay_toggle_key.clone(), c.pause_key.clone());
+            let keep = (c.manager_key.clone(), c.journal_key.clone(), c.map_key.clone(), c.minimap_key.clone(), c.overlay_toggle_key.clone(), c.pause_key.clone(), c.autorun_key.clone());
             c = Config::default();
-            (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key) = keep;
+            (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key, c.autorun_key) = keep;
         }
         note(ui, "Changes apply immediately and are saved to erqol.toml.");
     });
@@ -94,7 +103,7 @@ fn note(ui: &Ui, t: &str) {
 }
 
 /// (label, accessor) for every rebindable key.
-fn bindings() -> [(&'static str, fn(&mut Config) -> &mut String); 6] {
+fn bindings() -> [(&'static str, fn(&mut Config) -> &mut String); 7] {
     [
         ("Mod manager (this window, frees the mouse)", |c| &mut c.manager_key),
         ("Journal (quests)", |c| &mut c.journal_key),
@@ -102,6 +111,7 @@ fn bindings() -> [(&'static str, fn(&mut Config) -> &mut String); 6] {
         ("Minimap on/off", |c| &mut c.minimap_key),
         ("Enemy bars on/off", |c| &mut c.overlay_toggle_key),
         ("Pause anywhere", |c| &mut c.pause_key),
+        ("Auto-run (W or S stops it)", |c| &mut c.autorun_key),
     ]
 }
 
@@ -151,8 +161,8 @@ pub(super) fn keys_tab(ui: &Ui, st: &mut UiState) {
     ui.text_colored(DIM, "Avoid keys the game uses (WASD, E, Q, R, F, M, G...): both would react.");
     if ui.button("Reset key bindings") {
         let d = Config::default();
-        (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key) =
-            (d.manager_key, d.journal_key, d.map_key, d.minimap_key, d.overlay_toggle_key, d.pause_key);
+        (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key, c.autorun_key) =
+            (d.manager_key, d.journal_key, d.map_key, d.minimap_key, d.overlay_toggle_key, d.pause_key, d.autorun_key);
         crate::set_cfg(c);
     }
 }
