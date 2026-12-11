@@ -1,1 +1,4 @@
 target/
+save_backups/
+__pycache__/
+*.pyc
