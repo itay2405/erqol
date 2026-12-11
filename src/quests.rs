@@ -1,4 +1,4 @@
-//! Quest database (data/quests.toml, embedded) and progress evaluation against live game state.
+//! Quest database (data/quests.toml + data/npcs.toml, embedded) and progress evaluation against live game state.
 //! Conditions: `boss:<GameAreaParam id>`, `grace:<Site of Grace name>`, `item:<item name>`,
 //! `flag:<event flag>`, `talk:<TalkParam id or range>` (a line the NPC said to you), `manual`;
 //! alternatives separated by " | ". Choices (split points) live in [[choice]] blocks.
@@ -27,13 +27,19 @@ pub struct Choice {
     pub near: String,
     #[serde(default = "radius")]
     pub radius: f32,
+    /// Warn even if the player hasn't started that questline (the action locks out its start).
+    #[serde(default)]
+    pub always: bool,
+    /// No warning once this holds (the moment has passed or it no longer matters).
+    #[serde(default)]
+    pub unless: String,
     pub option: Vec<ChoiceOption>,
 }
 fn radius() -> f32 { 200.0 }
 
 /// A choice to warn about right now's inputs: alert condition holds, and the near place's position.
 #[derive(Clone)]
-pub struct Alert { pub id: String, pub cond: bool, pub near: Option<GPos> }
+pub struct Alert { pub id: String, pub cond: bool, pub near: Vec<GPos> }
 
 #[derive(Deserialize, Clone)]
 pub struct ChoiceOption {
@@ -129,10 +135,22 @@ impl QuestView {
     pub fn next_index(&self) -> Option<usize> { self.steps.iter().position(|s| !s.done) }
 }
 
+const FILES: [(&str, &str); 2] = [("quests.toml", include_str!("../data/quests.toml")), ("npcs.toml", include_str!("../data/npcs.toml"))];
+
+fn load() -> Result<Db, String> {
+    let mut db = Db { quest: vec![], choice: vec![] };
+    for (name, text) in FILES {
+        let d: Db = toml::from_str(text).map_err(|e| format!("data/{name} invalid: {e}"))?;
+        db.quest.extend(d.quest);
+        db.choice.extend(d.choice);
+    }
+    Ok(db)
+}
+
 fn db() -> &'static Db {
     static DB: OnceLock<Db> = OnceLock::new();
-    DB.get_or_init(|| toml::from_str(include_str!("../data/quests.toml")).unwrap_or_else(|e| {
-        crate::log!("[quests] data/quests.toml invalid: {e}");
+    DB.get_or_init(|| load().unwrap_or_else(|e| {
+        crate::log!("[quests] {e}");
         Db { quest: vec![], choice: vec![] }
     }))
 }
@@ -211,12 +229,17 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
             made.insert(c.id.clone(), i);
         }
     }
-    let alerts = db().choice.iter().filter(|c| !made.contains_key(&c.id)).map(|c| {
-        let cond = !c.alert.is_empty() && cond(places, has_item, char_name, &c.alert, &mut unresolved) == Some(true);
-        let near = (!c.near.is_empty()).then(|| find_place(places, &c.near)).flatten().and_then(|p| p.pos);
-        if !c.near.is_empty() && near.is_none() { unresolved.push(c.near.clone()); }
-        Alert { id: c.id.clone(), cond, near }
-    }).collect();
+    let alerts = db().choice.iter().filter(|c| !made.contains_key(&c.id))
+        .filter_map(|c| {
+            if !c.unless.is_empty() && cond(places, has_item, char_name, &c.unless, &mut unresolved) == Some(true) { return None; }
+            let cond = !c.alert.is_empty() && cond(places, has_item, char_name, &c.alert, &mut unresolved) == Some(true);
+            let near = c.near.split(" | ").filter(|n| !n.trim().is_empty()).filter_map(|n| {
+                let p = find_place(places, n).and_then(|p| p.pos);
+                if p.is_none() { unresolved.push(n.trim().to_string()); }
+                p
+            }).collect();
+            Some(Alert { id: c.id.clone(), cond, near })
+        }).collect();
     for q in &db().quest {
         let mut steps: Vec<StepView> = q.step.iter().enumerate().map(|(i, s)| {
             let key = format!("{}#{}", q.id, i);
@@ -272,8 +295,17 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
 mod tests {
     #[test]
     fn data_is_consistent() {
-        let db: super::Db = toml::from_str(include_str!("../data/quests.toml")).expect("quests.toml parses");
+        let db = super::load().unwrap();
         let ids: Vec<&str> = db.quest.iter().map(|q| q.id.as_str()).collect();
+        let mut uniq = ids.clone();
+        uniq.sort();
+        uniq.dedup();
+        assert_eq!(uniq.len(), ids.len(), "duplicate quest ids");
+        let mut cids: Vec<&str> = db.choice.iter().map(|c| c.id.as_str()).collect();
+        cids.sort();
+        let n = cids.len();
+        cids.dedup();
+        assert_eq!(n, cids.len(), "duplicate choice ids");
         for q in &db.quest {
             for s in &q.step { assert!(s.requires.is_empty() || ids.contains(&s.requires.as_str()), "{}: requires {}", q.id, s.requires); }
         }

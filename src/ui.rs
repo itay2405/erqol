@@ -264,14 +264,14 @@ fn announce_progress(st: &mut UiState, d: &UiData, now: f64) {
 /// Split point ahead: a warning box while you carry the trigger item or stand near the spot,
 /// before the choice is made. Shows every option's outcome and what it ends, plus your plan.
 fn choice_banner(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, s: f32) {
-    let Some(a) = d.alerts.iter().find(|a| a.cond || a.near.zip(d.player).is_some_and(|(n, p)| {
-        let c = crate::quests::choices().iter().find(|c| c.id == a.id);
-        n.world == p.world && n.dist2d(&p) < c.map_or(200.0, |c| c.radius)
-    })) else { return };
-    let Some(c) = crate::quests::choices().iter().find(|c| c.id == a.id) else { return };
-    // Only when it matters to you: the choice's questline, or one it would end, is under way.
-    let live = |id: &str| d.quests.iter().any(|q| q.id == id && q.started && !q.complete() && q.ended.is_none());
-    if !live(&c.quest) && !c.option.iter().any(|o| o.ends.iter().any(|e| live(e))) { return; }
+    // Only when it matters to you: the choice's questline, or one it would end, is under way
+    // (or, for `always` choices, could still be).
+    let live = |id: &str, always: bool| d.quests.iter().any(|q| q.id == id && (q.started || always) && !q.complete() && q.ended.is_none());
+    let Some(c) = d.alerts.iter().filter(|a| a.cond || d.player.is_some_and(|p| {
+        let r = crate::quests::choices().iter().find(|c| c.id == a.id).map_or(200.0, |c| c.radius);
+        a.near.iter().any(|n| n.world == p.world && n.dist2d(&p) < r)
+    })).filter_map(|a| crate::quests::choices().iter().find(|c| c.id == a.id))
+        .find(|c| live(&c.quest, c.always) || c.option.iter().any(|o| o.ends.iter().any(|e| live(e, c.always)))) else { return };
     let plan = st.plans().get(&c.id).copied();
     let mut lines: Vec<(String, [u8; 3])> = vec![(format!("WARNING - choice ahead: {}", c.question), [255, 170, 90])];
     let since = *st.banner_since.entry(c.id.clone()).or_insert(ui.time());

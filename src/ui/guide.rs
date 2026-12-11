@@ -68,8 +68,9 @@ pub fn threats<'a>(st: &UiState, d: &UiData, q: &QuestView) -> Vec<(&'static Cho
 mod tests {
     #[test]
     fn main_chain_is_known() {
-        let ids: Vec<String> = toml::from_str::<toml::Value>(include_str!("../../data/quests.toml")).unwrap()["quest"]
-            .as_array().unwrap().iter().map(|q| q["id"].as_str().unwrap().to_string()).collect();
+        let ids: Vec<String> = [include_str!("../../data/quests.toml"), include_str!("../../data/npcs.toml")].iter()
+            .flat_map(|t| toml::from_str::<toml::Value>(t).unwrap()["quest"].as_array().unwrap().clone())
+            .map(|q| q["id"].as_str().unwrap().to_string()).collect();
         for m in super::MAIN { assert!(ids.iter().any(|i| i == m), "{m}"); }
     }
 }

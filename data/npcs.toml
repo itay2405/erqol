@@ -1,0 +1,1150 @@
+# Base-game NPC questlines and every split point, following r/Saicomantis's
+# "Elden Ring NPC Quests & Endings Guide" (both pages), plus game data:
+#   talk:<TalkParam ids>  lines the NPC said to you (first 4 digits = speaker, see tools/mapx/speakers.txt)
+#   flag/item/boss/grace  as in quests.toml. Steps without a detectable condition are "manual";
+#   they still tick themselves once any later step is done.
+# `fail` = condition that ends the questline early. Choices are at the bottom.
+
+# ---------------------------------------------------------------- Ranni's circle
+[[quest]]
+id = "npc_ranni"
+name = "Ranni the Witch"
+kind = "NPC Quest"
+region = "Limgrave / Liurnia / Ainsel River / Lake of Rot"
+summary = "Serve Ranni, find the Fingerslayer Blade and the Dark Moon Ring. Unlocks the Age of the Stars."
+npc = "Ranni"
+npc_at = "grace:Ranni's Rise"
+start = "talk:10600000-10639999"
+[[quest.step]]
+text = "Meet Renna at the Church of Elleh at night after getting Torrent (Spirit Calling Bell)"
+at = "grace:Church of Elleh"
+done = "flag:400390 | item:Spirit Calling Bell | talk:10600000-10609999"
+[[quest.step]]
+text = "Defeat Royal Knight Loretta at Caria Manor"
+at = "boss:1035500800"
+done = "boss:1035500800"
+[[quest.step]]
+text = "Talk to Ranni at the Three Sisters (Ranni's Rise) and accept to serve her"
+at = "grace:Ranni's Rise"
+done = "talk:10610000-10629999 | grace:Ranni's Rise"
+warn = "Talking to Ranni here ends Rogier's questline if you haven't finished it (Black Knifeprint, his letter)."
+[[quest.step]]
+text = "Defeat Starscourge Radahn so the star falls and opens Nokron"
+at = "boss:1052380800"
+done = "boss:1052380800"
+[[quest.step]]
+text = "Find the Fingerslayer Blade in Nokron, Eternal City"
+at = "boss:12020850"
+done = "item:Fingerslayer Blade"
+[[quest.step]]
+text = "Give Ranni the Fingerslayer Blade"
+at = "grace:Ranni's Rise"
+done = "flag:400391"
+warn = "Giving her the blade ends Seluvis's questline. Finish his Amber Starlight step first if you want it."
+[[quest.step]]
+text = "Find Miniature Ranni at Ainsel River Main and talk to her 3 times while resting there"
+at = "grace:Ainsel River Main"
+done = "item:Miniature Ranni | flag:400394"
+[[quest.step]]
+text = "Defeat the Baleful Shadow invader in Nokstella"
+at = "boss:12010800"
+done = "flag:400394"
+[[quest.step]]
+text = "Use the Discarded Palace Key on the chest in Raya Lucaria Grand Library: Dark Moon Ring"
+done = "item:Dark Moon Ring"
+[[quest.step]]
+text = "Defeat Astel, Naturalborn of the Void (Lake of Rot)"
+at = "boss:12040800"
+done = "boss:12040800"
+[[quest.step]]
+text = "Interact with Ranni's doll body in the Cathedral of Manus Celes (Moonlight Altar)"
+at = "boss:1033420800"
+done = "flag:400393"
+
+[[quest]]
+id = "npc_blaidd"
+name = "Blaidd the Half-Wolf"
+kind = "NPC Quest"
+region = "Limgrave / Caelid / Liurnia"
+summary = "Ranni's shadow. Meet him before the Radahn Festival starts, or his early part is missed."
+npc = "Blaidd"
+npc_at = "grace:Mistwood Outskirts"
+start = "talk:21600000-21619999"
+[[quest.step]]
+text = "Hear the howl in the Mistwood and get the Finger Snap gesture from Merchant Kalé"
+at = "grace:Mistwood Outskirts"
+done = "talk:21600000-21609999"
+[[quest.step]]
+text = "Meet Blaidd in the Mistwood Ruins"
+at = "grace:Mistwood Outskirts"
+done = "talk:21600000-21619999"
+[[quest.step]]
+text = "Defeat Bloodhound Knight Darriwil in the Forlorn Hound Evergaol, then talk to Blaidd there"
+at = "boss:1044350800"
+done = "boss:1044350800"
+[[quest.step]]
+text = "Talk to Blaidd at Ranni's Rise, then at the Siofra River"
+at = "grace:Ranni's Rise"
+done = "manual"
+[[quest.step]]
+text = "Defeat Starscourge Radahn"
+at = "boss:1052380800"
+done = "boss:1052380800"
+[[quest.step]]
+text = "Talk to Blaidd at the Wailing Dunes (Radahn's arena)"
+done = "manual"
+[[quest.step]]
+text = "Iji traps him in an evergaol (free him or not - same result)"
+done = "manual"
+[[quest.step]]
+text = "After Ranni's questline, defeat Blaidd at Ranni's Rise (Royal Greatsword, his armour)"
+at = "grace:Ranni's Rise"
+done = "flag:400158"
+
+[[quest]]
+id = "npc_iji"
+name = "War Counselor Iji"
+kind = "NPC Quest"
+region = "Liurnia (Road to the Manor)"
+summary = "Ranni's smith on the road to Caria Manor."
+npc = "Iji"
+npc_at = "grace:Road to the Manor"
+start = "talk:22400000-22419999"
+[[quest.step]]
+text = "Meet Iji at the Road to the Manor grace"
+at = "grace:Road to the Manor"
+done = "talk:22400000-22419999"
+[[quest.step]]
+text = "Talk to him in Ranni's Rise"
+at = "grace:Ranni's Rise"
+done = "manual"
+[[quest.step]]
+text = "After Radahn, talk to him in Ranni's Rise again"
+done = "talk:22410000-22419999"
+[[quest.step]]
+text = "After Blaidd is defeated, talk to him at the Road to the Manor grace (reload the area)"
+at = "grace:Road to the Manor"
+done = "manual"
+
+[[quest]]
+id = "npc_seluvis"
+name = "Preceptor Seluvis"
+kind = "NPC Quest"
+region = "Liurnia (Seluvis's Rise / Three Sisters)"
+summary = "Ranni's preceptor, his potion and his secret puppet room."
+npc = "Seluvis"
+npc_at = "grace:Ranni's Rise"
+start = "talk:30700000-30729999"
+fail = "flag:400391"
+[[quest.step]]
+text = "Meet Seluvis in Ranni's Rise and ask him about Nokron"
+at = "grace:Ranni's Rise"
+done = "talk:30700000-30729999"
+[[quest.step]]
+text = "After Radahn, meet him again and talk at Seluvis's Rise: receive his potion"
+done = "item:Seluvis's Potion | flag:400140"
+[[quest.step]]
+text = "Decide who gets the potion (see the choice)"
+done = "item:Nepheli Loux Puppet | item:Dung Eater Puppet | manual"
+[[quest.step]]
+text = "Find his secret Puppet Room under the illusory floor in the Three Sisters, then ask him about it"
+done = "manual"
+[[quest.step]]
+text = "Find 3 Starlight Shards, buy all his sorceries and 2 puppets, learn his plot"
+done = "manual"
+[[quest.step]]
+text = "Find the Amber Starlight (Altus) and give it to him (Magic Scorpion Charm)"
+done = "flag:400148 | flag:400149"
+
+[[quest]]
+id = "npc_rogier"
+name = "Sorcerer Rogier"
+kind = "NPC Quest"
+region = "Stormveil / Roundtable Hold"
+summary = "Rogier's investigation into the Night of the Black Knives. Finish it before speaking to Ranni at the Three Sisters."
+npc = "Rogier"
+npc_at = "grace:Table of Lost Grace"
+start = "talk:32500000-32529999"
+[[quest.step]]
+text = "Meet Rogier in Stormveil Castle"
+done = "talk:32500000-32509999"
+[[quest.step]]
+text = "Defeat Godrick, then talk to him in the Roundtable Hold"
+at = "boss:10000800"
+done = "flag:400356"
+requires = "main_stormveil"
+[[quest.step]]
+text = "Find the misshapen corpse under Stormveil Castle, then ask him about the Night of the Black Knives"
+done = "manual"
+[[quest.step]]
+text = "Find the Black Knifeprint in the Black Knife Catacombs and give it to him"
+at = "boss:30050850"
+done = "flag:400357 | item:Black Knifeprint"
+[[quest.step]]
+text = "He suggests you serve Ranni: receive Rogier's Letter, then reload until his end (Rogier's set)"
+done = "flag:400359"
+
+[[quest]]
+id = "npc_fia"
+name = "Fia, the Deathbed Companion"
+kind = "NPC Quest"
+region = "Roundtable Hold / Deeproot Depths"
+summary = "Fia's path to the Prince of Death. Unlocks the Age of the Duskborn."
+npc = "Fia"
+npc_at = "grace:Table of Lost Grace"
+start = "talk:32200000-32229999"
+[[quest.step]]
+text = "Meet Fia in the Roundtable Hold (accept her embrace: Baldachin's Blessing)"
+at = "grace:Table of Lost Grace"
+done = "talk:32200000-32209999 | item:Baldachin's Blessing"
+[[quest.step]]
+text = "Get the Knifeprint clue from Rogier, then receive Fia's Weathered Dagger"
+done = "item:Weathered Dagger | flag:400331"
+[[quest.step]]
+text = "Give the Weathered Dagger to D, Hunter of the Dead"
+done = "flag:400331"
+[[quest.step]]
+text = "Fia moves to Deeproot Depths: defeat Fia's Champions"
+at = "boss:12030800"
+done = "boss:12030800"
+[[quest.step]]
+text = "Talk to her at the Prince of Death's Throne and let her hold you"
+at = "grace:Prince of Death's Throne"
+done = "grace:Prince of Death's Throne"
+[[quest.step]]
+text = "Find the Cursemark of Death (top of the Divine Tower of Liurnia, Ranni's quest) and give it to her"
+done = "item:Cursemark of Death"
+[[quest.step]]
+text = "Defeat Lichdragon Fortissax and take the Mending Rune of the Death-Prince"
+at = "boss:12030850"
+done = "item:Mending Rune of the Death-Prince"
+
+[[quest]]
+id = "npc_d"
+name = "D, Hunter of the Dead (and his twin)"
+kind = "NPC Quest"
+region = "Stormhill / Roundtable Hold / Siofra / Deeproot"
+summary = "D hunts Those Who Live in Death; his twin waits in the Siofra Aqueduct."
+npc = "D"
+npc_at = "grace:Table of Lost Grace"
+start = "talk:31910000-31919999"
+[[quest.step]]
+text = "Meet D in Stormhill (missable)"
+done = "talk:31910000-31919999"
+[[quest.step]]
+text = "Talk to him in the Roundtable Hold, then give him Fia's Weathered Dagger"
+at = "grace:Table of Lost Grace"
+done = "flag:400331"
+[[quest.step]]
+text = "Reload: loot his armour (D's set) at the Roundtable"
+done = "flag:400348 | flag:400349"
+[[quest.step]]
+text = "Meet D, Beholder of Death in the Siofra Aqueduct and give him the Twinned set"
+done = "talk:31900000-31909999"
+[[quest.step]]
+text = "Talk to the Beholder of Death in Deeproot Depths"
+done = "manual"
+
+# ---------------------------------------------------------------- Stormveil & the Roundtable
+[[quest]]
+id = "npc_nepheli"
+name = "Nepheli Loux"
+kind = "NPC Quest"
+region = "Stormveil / Liurnia / Roundtable Hold"
+summary = "Nepheli becomes the ruler of Stormveil for Kenneth Haight."
+npc = "Nepheli"
+npc_at = "grace:Table of Lost Grace"
+start = "talk:33400000-33429999"
+[[quest.step]]
+text = "Meet Nepheli in Stormveil Castle"
+done = "talk:33400000-33409999"
+[[quest.step]]
+text = "Defeat Godrick the Grafted"
+at = "boss:10000800"
+done = "boss:10000800"
+requires = "main_stormveil"
+[[quest.step]]
+text = "Talk to her in the Roundtable Hold"
+at = "grace:Table of Lost Grace"
+done = "flag:400420"
+[[quest.step]]
+text = "Talk to her at the Village of the Albinaurics, defeat the Omenkiller"
+at = "boss:1035420800"
+done = "boss:1035420800"
+[[quest.step]]
+text = "Talk to her in the Roundtable Hold"
+done = "manual"
+[[quest.step]]
+text = "Defeat the Grafted Scion (Chapel of Anticipation) and find The Stormhawk King"
+done = "item:The Stormhawk King"
+[[quest.step]]
+text = "Give her The Stormhawk King"
+done = "flag:400421"
+[[quest.step]]
+text = "Defeat Morgott, then talk to her in Stormveil's throne room (Stormhawk Axe)"
+at = "boss:11000800"
+done = "flag:400422"
+warn = "Finish this before you speak to Melina at the Forge of the Giants: that fails Nepheli's questline."
+
+[[quest]]
+id = "npc_kenneth"
+name = "Kenneth Haight"
+kind = "NPC Quest"
+region = "Limgrave (Mistwood / Fort Haight) / Stormveil"
+summary = "Clear Fort Haight for Kenneth; Nepheli becomes his lord."
+npc = "Kenneth Haight"
+npc_at = "grace:Mistwood Outskirts"
+start = "talk:32100000-32109999"
+[[quest.step]]
+text = "Meet Kenneth Haight in the Mistwood"
+at = "grace:Mistwood Outskirts"
+done = "talk:32100000-32109999"
+[[quest.step]]
+text = "Clear Fort Haight (Bloodhound Knight on the tower) and talk to him there"
+at = "grace:Fort Haight West"
+done = "item:Dectus Medallion (Left)"
+[[quest.step]]
+text = "After Morgott, with Nepheli on the throne, talk to him in Stormveil's throne room"
+done = "flag:400422"
+
+[[quest]]
+id = "npc_gideon"
+name = "Sir Gideon Ofnir"
+kind = "NPC Quest"
+region = "Roundtable Hold / Leyndell, Ashen Capital"
+summary = "The All-Knowing of the Roundtable Hold."
+npc = "Gideon"
+npc_at = "grace:Table of Lost Grace"
+start = "talk:32400000-32419999"
+[[quest.step]]
+text = "Meet Gideon in the Roundtable Hold"
+at = "grace:Table of Lost Grace"
+done = "talk:32400000-32419999"
+[[quest.step]]
+text = "Defeat Maliketh"
+at = "boss:13000800"
+done = "boss:13000800"
+[[quest.step]]
+text = "Defeat Sir Gideon Ofnir in the Ashen Capital"
+at = "boss:11050850"
+done = "boss:11050850"
+
+[[quest]]
+id = "npc_melina"
+name = "Melina"
+kind = "NPC Quest"
+region = "Lands Between"
+summary = "Your maiden, all the way to the Forge of the Giants."
+[[quest.step]]
+text = "Meet Melina after resting at the right Sites of Grace and receive Torrent"
+done = "item:Spectral Steed Whistle"
+[[quest.step]]
+text = "Defeat Morgott, the Omen King"
+at = "boss:11000800"
+done = "boss:11000800"
+[[quest.step]]
+text = "Talk to her at the Elden Throne grace (Rold Medallion)"
+done = "flag:400001 | item:Rold Medallion"
+[[quest.step]]
+text = "Defeat the Fire Giant"
+at = "boss:1052520800"
+done = "boss:1052520800"
+[[quest.step]]
+text = "Talk to her at the Forge of the Giants grace"
+at = "grace:Forge of the Giants"
+done = "boss:13000850 | boss:13000800"
+
+[[quest]]
+id = "npc_dungeater"
+name = "The Dung Eater"
+kind = "NPC Quest"
+region = "Roundtable Hold / Leyndell"
+summary = "Free the Dung Eater and feed him Seedbed Curses. Unlocks the Blessing of Despair."
+npc = "the Dung Eater"
+npc_at = "grace:Table of Lost Grace"
+start = "talk:32300000-32329999"
+[[quest.step]]
+text = "Meet the Dung Eater in the Roundtable Hold"
+done = "talk:32300000-32309999"
+[[quest.step]]
+text = "Find at least one Seedbed Curse"
+done = "item:Seedbed Curse"
+[[quest.step]]
+text = "Talk to him in the Roundtable Hold: receive the Sewer-Gaol Key"
+done = "item:Sewer-Gaol Key"
+[[quest.step]]
+text = "Release him from his cell in the Subterranean Shunning-Grounds and tell him he's free to go"
+done = "manual"
+[[quest.step]]
+text = "Find his message in his Roundtable room; defeat the Dung Eater invader at the outer moat"
+done = "manual"
+[[quest.step]]
+text = "Find 5 Seedbed Curses and feed them to him at his cell (Mending Rune of the Fell Curse)"
+done = "flag:400382 | item:Mending Rune of the Fell Curse"
+
+[[quest]]
+id = "npc_boggart"
+name = "Blackguard Big Boggart"
+kind = "NPC Quest"
+region = "Liurnia (Boilprawn Shack) / Leyndell"
+summary = "The prawn-seller with Rya's necklace."
+npc = "Boggart"
+npc_at = "grace:Boilprawn Shack"
+start = "talk:33100000-33109999"
+[[quest.step]]
+text = "Meet Boggart at the Boilprawn Shack"
+at = "grace:Boilprawn Shack"
+done = "talk:33100000-33109999"
+[[quest.step]]
+text = "Buy Rya's necklace from him (do not kill him) and some prawns"
+done = "item:Rya's Necklace | flag:400090"
+warn = "Talk to Rya before you speak to Tanith in Volcano Manor - otherwise Boggart's questline fails."
+[[quest.step]]
+text = "Talk to him at the outer moat near the Capital Rampart grace"
+done = "manual"
+[[quest.step]]
+text = "After the Dung Eater is freed, talk to him at the outer moat twice"
+done = "manual"
+[[quest.step]]
+text = "Defeat the Dung Eater invader at the outer moat"
+done = "manual"
+
+[[quest]]
+id = "npc_varre"
+name = "White Mask Varré"
+kind = "NPC Quest"
+region = "Limgrave / Liurnia (Rose Church) / Mohgwyn"
+summary = "Varré's path to the Lord of Blood."
+npc = "Varré"
+npc_at = "grace:The First Step"
+start = "talk:30100100-30101499"
+[[quest.step]]
+text = "Meet Varré at The First Step"
+at = "grace:The First Step"
+done = "talk:30100100-30101499 | talk:30102000-30102799"
+[[quest.step]]
+text = "Defeat any Shardbearer for a Great Rune (Godrick is the closest)"
+at = "boss:10000800"
+done = "boss:10000800 | talk:30102600-30102799"
+requires = "main_stormveil"
+[[quest.step]]
+text = "Go to the Roundtable Hold and talk to Enia (the Two Fingers' audience)"
+at = "grace:Table of Lost Grace"
+done = "talk:30103000-30103799 | flag:400030"
+[[quest.step]]
+text = "Varré moves to the Rose Church (Liurnia). Read his message at his first spot by The First Step (missable), then talk to him there"
+done = "talk:30103000-30103799 | flag:400030"
+npc_at = "grace:The First Step"
+[[quest.step]]
+text = "Use the Festering Bloody Finger three times, or defeat Magnus the Beast Claw in Writheblood Ruins"
+done = "flag:400036 | flag:400031 | flag:400033 | talk:30105100-30105199"
+[[quest.step]]
+text = "Receive the Lord of Blood's Favor, soak it in a maiden's blood (Church of Inhibition), talk at the Rose Church"
+done = "flag:400032 | talk:30105400-30105699"
+[[quest.step]]
+text = "Use the red summon sign near the Dynasty Mausoleum Midpoint grace and defeat Varré"
+at = "grace:Dynasty Mausoleum Midpoint"
+done = "flag:400037"
+
+[[quest]]
+id = "npc_boc"
+name = "Boc the Seamster"
+kind = "NPC Quest"
+region = "Limgrave / Liurnia / Altus / Leyndell"
+summary = "The demi-human tailor who wants to be beautiful."
+npc = "Boc"
+start = "talk:22300000-22309999"
+[[quest.step]]
+text = "Find Boc disguised as a bush in Limgrave (hit it), then talk in the Coastal Cave"
+done = "talk:22300000-22309999"
+[[quest.step]]
+text = "Defeat the Demi-Human Chiefs in the Coastal Cave and give him the Sewing Needle"
+at = "boss:31150800"
+done = "boss:31150800"
+[[quest.step]]
+text = "Talk to him at Lake-Facing Cliffs, East Raya Lucaria Gate and Altus Highway Junction graces (missable)"
+done = "manual"
+[[quest.step]]
+text = "Talk to him at the East Capital Rampart grace"
+at = "grace:East Capital Rampart"
+done = "manual"
+[[quest.step]]
+text = "Find the Gold Sewing Needle (Church of Vows), buy one Equipment of Champions from Enia, give him the needle"
+done = "manual"
+[[quest.step]]
+text = "Find the \"You're beautiful\" Pratling Pate in Hermit Village, then make your choice"
+done = "manual"
+
+[[quest]]
+id = "npc_yura"
+name = "Bloody Finger Hunter Yura"
+kind = "NPC Quest"
+region = "Limgrave / Liurnia / Altus"
+summary = "Yura hunts the Bloody Fingers. Meet him before killing Flying Dragon Agheel."
+npc = "Yura"
+start = "talk:31800000-31809999"
+[[quest.step]]
+text = "Meet Yura northeast of the Seaside Ruins grace (before killing Agheel)"
+at = "grace:Seaside Ruins"
+done = "talk:31800000-31809999"
+[[quest.step]]
+text = "Defeat Flying Dragon Agheel and learn about the Church of Dragon Communion"
+at = "boss:1043360800"
+done = "boss:1043360800"
+[[quest.step]]
+text = "Defeat the invader Bloody Finger Nerijus, talk to Yura north of Murkwater Cave"
+done = "manual"
+[[quest.step]]
+text = "Use his red summon sign north of the Main Academy Gate grace: defeat the Ravenmount Assassin"
+at = "grace:Main Academy Gate"
+done = "manual"
+[[quest.step]]
+text = "Talk at the Second Church of Marika (Altus Plateau), then defeat Eleonora, Violet Bloody Finger"
+done = "manual"
+
+# ---------------------------------------------------------------- Liurnia sorcerers
+[[quest]]
+id = "npc_sellen"
+name = "Sorceress Sellen"
+kind = "NPC Quest"
+region = "Limgrave / Mt. Gelmir / Caelid / Raya Lucaria"
+summary = "The exiled sorceress and the Primeval Sorcerers."
+npc = "Sellen"
+npc_at = "boss:1044360800"
+start = "talk:31600000-31619999"
+[[quest.step]]
+text = "Meet Sellen under the Waypoint Ruins (after the Mad Pumpkin Head)"
+at = "boss:1044360800"
+done = "flag:400100 | talk:31600000-31609999"
+[[quest.step]]
+text = "Find Primeval Sorcerer Azur on Mt. Gelmir"
+at = "boss:1037530800"
+done = "flag:400440 | flag:400104"
+[[quest.step]]
+text = "Receive the Sellian Sealbreaker and find Master Lusat in the Sellia Hideaway"
+at = "grace:Sellia Hideaway"
+done = "flag:400430 | flag:400105"
+[[quest.step]]
+text = "Talk at the Waypoint Ruins, then at Witchbane Ruins: receive Sellen's Primal Glintstone"
+done = "item:Sellen's Primal Glintstone | talk:31610000-31619999"
+[[quest.step]]
+text = "Give Sellen's Primal Glintstone to her puppet (Seluvis's Puppet Room)"
+done = "manual"
+[[quest.step]]
+text = "Defeat Rennala, then side with Sellen or with Jerren in the Grand Library"
+at = "boss:14000800"
+done = "flag:400107 | flag:400106"
+
+[[quest]]
+id = "npc_jerren"
+name = "Witch-Hunter Jerren"
+kind = "NPC Quest"
+region = "Caelid (Redmane Castle) / Liurnia"
+summary = "The Radahn Festival's organiser, and Sellen's hunter."
+npc = "Jerren"
+start = "talk:31200000-31289999"
+[[quest.step]]
+text = "Meet Jerren at Redmane Castle before the festival (missable)"
+done = "talk:31200000-31209999"
+[[quest.step]]
+text = "At the festival, talk to him at Redmane Castle"
+done = "talk:31200000-31289999"
+[[quest.step]]
+text = "Defeat Starscourge Radahn"
+at = "boss:1052380800"
+done = "boss:1052380800"
+[[quest.step]]
+text = "Talk to him at Witchbane Ruins"
+done = "manual"
+[[quest.step]]
+text = "Side with Jerren or with Sellen in the Grand Library (both complete his questline)"
+done = "flag:400107 | flag:400106"
+
+[[quest]]
+id = "npc_alexander"
+name = "Iron Fist Alexander"
+kind = "NPC Quest"
+region = "Stormhill / Caelid / Liurnia / Mt. Gelmir / Farum Azula"
+summary = "The warrior jar on his way to greatness."
+npc = "Alexander"
+start = "talk:22000000-22089999"
+[[quest.step]]
+text = "Free Alexander in Stormhill, then meet him in the Gael Tunnel (missable)"
+done = "talk:22000000-22009999"
+[[quest.step]]
+text = "Meet him at Redmane Castle for the Radahn Festival"
+done = "manual"
+[[quest.step]]
+text = "Defeat Starscourge Radahn"
+at = "boss:1052380800"
+done = "boss:1052380800"
+[[quest.step]]
+text = "Talk to him at the Wailing Dunes, then south of the Carian Study Hall (missable)"
+done = "manual"
+[[quest.step]]
+text = "Free him on Mt. Gelmir, behind the Magma Wyrm"
+at = "boss:1035530800"
+done = "manual"
+[[quest.step]]
+text = "Talk to him in Crumbling Farum Azula and defeat him in a duel (Alexander's Innards)"
+at = "boss:13000850"
+done = "item:Alexander's Innards"
+
+[[quest]]
+id = "npc_jarbairn"
+name = "Jar-Bairn"
+kind = "NPC Quest"
+region = "Liurnia (Jarburg)"
+summary = "The little jar of Jarburg. Never break a jar there."
+npc = "Jar-Bairn"
+npc_at = "grace:Jarburg"
+start = "talk:22600000-22609999"
+[[quest.step]]
+text = "Meet Jar-Bairn at Jarburg (talk, reload, talk again)"
+at = "grace:Jarburg"
+done = "talk:22600000-22609999"
+[[quest.step]]
+text = "After reaching the Consecrated Snowfield, talk to him at Jarburg"
+done = "flag:400460"
+[[quest.step]]
+text = "Give him Alexander's Innards (reload) - Companion Jar"
+done = "flag:400470"
+
+[[quest]]
+id = "npc_diallos"
+name = "Diallos"
+kind = "NPC Quest"
+region = "Roundtable Hold / Liurnia / Volcano Manor / Jarburg"
+summary = "The Hoslow knight. See him in Volcano Manor before you finish the Manor."
+npc = "Diallos"
+npc_at = "grace:Jarburg"
+start = "talk:31400000-31489999"
+[[quest.step]]
+text = "Meet Diallos in the Roundtable Hold"
+done = "talk:31400000-31409999"
+[[quest.step]]
+text = "Talk to him west of the Academy Gate Town grace, then in the Roundtable Hold"
+done = "manual"
+[[quest.step]]
+text = "He moves to Volcano Manor: talk to him there twice"
+done = "manual"
+warn = "Talk to him in Volcano Manor before you complete the Manor (Rykard) - otherwise his questline fails."
+[[quest.step]]
+text = "He moves to Jarburg: talk to him there"
+at = "grace:Jarburg"
+done = "grace:Jarburg"
+[[quest.step]]
+text = "After reaching the Consecrated Snowfield, talk to him at Jarburg (Hoslow's Petal Whip)"
+done = "flag:400451"
+
+[[quest]]
+id = "npc_patches"
+name = "Patches"
+kind = "NPC Quest"
+region = "Limgrave / Liurnia / Altus / Volcano Manor"
+summary = "Don't kill him in Murkwater Cave: stop at half health and accept his surrender."
+npc = "Patches"
+npc_at = "boss:31000800"
+start = "boss:31000800 | talk:30900000-30989999"
+[[quest.step]]
+text = "Meet him in Murkwater Cave as a boss: stop at half health and accept his surrender"
+at = "boss:31000800"
+done = "talk:30900000-30989999"
+[[quest.step]]
+text = "Talk to him (reload, talk again)"
+done = "manual"
+[[quest.step]]
+text = "Reach Liurnia: talk at the Scenic Isle grace; reach Altus, talk there again, follow the glowing stones (missable)"
+at = "grace:Scenic Isle"
+done = "manual"
+[[quest.step]]
+text = "Talk to him in Volcano Manor and receive the Letter to Patches"
+done = "flag:400180"
+[[quest.step]]
+text = "Assassinate Great Horned Tragoth at the Ruin-Strewn Precipice Overlook, then talk to him"
+done = "manual"
+[[quest.step]]
+text = "Talk at the Shaded Castle; he moves back to Murkwater Cave as a boss - accept his surrender (Dancer's Castanets)"
+done = "flag:400181"
+
+# ---------------------------------------------------------------- Volcano Manor
+[[quest]]
+id = "npc_rya"
+name = "Rya (Zorayas)"
+kind = "NPC Quest"
+region = "Liurnia / Altus / Volcano Manor"
+summary = "Rya's necklace and her true family. Talk to her before Tanith, and finish before Rykard."
+npc = "Rya"
+npc_at = "grace:Volcano Manor"
+start = "talk:31300000-31309999"
+[[quest.step]]
+text = "Meet Rya in Liurnia under the pavilion and get her necklace back from Boggart"
+done = "talk:31300000-31300999"
+[[quest.step]]
+text = "Return the necklace and accept her invitation"
+done = "flag:400090 | talk:31301000-31301699"
+[[quest.step]]
+text = "Reach Altus Plateau and talk to her at the Grand Lift of Dectus or the lower Lux Ruins"
+done = "manual"
+[[quest.step]]
+text = "Talk to her in Volcano Manor (snake form, then human form)"
+at = "grace:Volcano Manor"
+done = "talk:31302000-31304299"
+[[quest.step]]
+text = "Pass the illusory wall right of her room, reach the Prison Town Church grace, defeat the Godskin Noble"
+at = "boss:16000850"
+done = "boss:16000850"
+[[quest.step]]
+text = "Give her the Serpent's Amnion, then talk to her in the dungeon and make your choice"
+done = "talk:31305000-31306299"
+warn = "Do this before you defeat Rykard: killing him first ends Rya's questline."
+
+[[quest]]
+id = "npc_tanith"
+name = "Tanith & the Volcano Manor"
+kind = "NPC Quest"
+region = "Volcano Manor"
+summary = "Tanith's assassination contracts and her Lord."
+npc = "Tanith"
+npc_at = "grace:Volcano Manor"
+start = "talk:30000000-30009999"
+[[quest.step]]
+text = "Meet Tanith in Volcano Manor and agree to join"
+at = "grace:Volcano Manor"
+done = "flag:400072 | talk:30000000-30009999"
+[[quest.step]]
+text = "Assassinate Old Knight Istvan by the Divine Bridge in Stormhill; talk to her"
+done = "manual"
+[[quest.step]]
+text = "Assassinate Rileigh the Idle in Altus Plateau; talk to her"
+done = "manual"
+[[quest.step]]
+text = "Assassinate Juno Hoslow in the Mountaintops of the Giants; talk to her (an offer to meet her Lord)"
+done = "flag:400075"
+[[quest.step]]
+text = "Defeat Rykard, Lord of Blasphemy, then talk to her (reload)"
+at = "boss:16000800"
+done = "boss:16000800"
+
+[[quest]]
+id = "npc_bernahl"
+name = "Knight Bernahl"
+kind = "NPC Quest"
+region = "Stormhill / Volcano Manor / Leyndell / Farum Azula"
+summary = "The Recusant. His Leyndell contract is missable once Rykard is dead."
+npc = "Bernahl"
+npc_at = "grace:Volcano Manor"
+start = "talk:32600000-32609999"
+[[quest.step]]
+text = "Meet Bernahl in the Warmaster's Shack"
+at = "grace:Warmaster's Shack"
+done = "talk:32600000-32609999"
+[[quest.step]]
+text = "Talk to him in Volcano Manor (twice)"
+done = "flag:400290"
+[[quest.step]]
+text = "Assassinate Vargram the Raging Wolf and Errant Sorcerer Wilhelm in Leyndell (missable)"
+done = "flag:400291 | flag:400295"
+warn = "Do this before you defeat Rykard."
+[[quest.step]]
+text = "Defeat Recusant Bernahl in Crumbling Farum Azula"
+done = "flag:400294"
+
+# ---------------------------------------------------------------- Caelid & the Haligtree
+[[quest]]
+id = "npc_gowry"
+name = "Gowry"
+kind = "NPC Quest"
+region = "Caelid (Gowry's Shack)"
+summary = "The sage of the Sellia backstreets."
+npc = "Gowry"
+npc_at = "grace:Sellia Backstreets"
+start = "talk:34900000-34909999"
+[[quest.step]]
+text = "Meet Gowry at his shack"
+at = "grace:Sellia Backstreets"
+done = "flag:400310 | talk:34900000-34909999"
+[[quest.step]]
+text = "Defeat Commander O'Neil and give him the Unalloyed Gold Needle (reload)"
+at = "boss:1049380800"
+done = "flag:400320"
+[[quest.step]]
+text = "Receive the repaired needle; Gowry leaves while Millicent recovers, then returns"
+done = "manual"
+[[quest.step]]
+text = "After Millicent's questline, talk to him (Flock's Canvas Talisman, his Bell Bearing)"
+done = "manual"
+
+[[quest]]
+id = "npc_millicent"
+name = "Millicent"
+kind = "NPC Quest"
+region = "Caelid / Altus / Mountaintops / Haligtree"
+summary = "Cure Millicent's rot and follow her to the Haligtree."
+npc = "Millicent"
+npc_at = "grace:Erdtree-Gazing Hill"
+start = "talk:34800000-34809999"
+[[quest.step]]
+text = "Meet Millicent at the Church of the Plague and give her the Unalloyed Gold Needle"
+done = "flag:400320 | talk:34800000-34809999"
+[[quest.step]]
+text = "Reload, then talk to her at Gowry's Shack"
+at = "grace:Sellia Backstreets"
+done = "manual"
+[[quest.step]]
+text = "Talk at the Erdtree-Gazing Hill grace"
+at = "grace:Erdtree-Gazing Hill"
+done = "manual"
+[[quest.step]]
+text = "Find Valkyrie's Prosthesis in the Shaded Castle and give it to her at Erdtree-Gazing Hill"
+done = "item:Valkyrie's Prosthesis"
+[[quest.step]]
+text = "Defeat the Godskin Apostle at Windmill Heights (summon her)"
+at = "boss:1042550800"
+done = "boss:1042550800"
+[[quest.step]]
+text = "Talk at the Windmill Heights, Ancient Snow Valley Ruins and Prayer Room graces"
+at = "grace:Prayer Room"
+done = "flag:400480 | flag:400324"
+[[quest.step]]
+text = "Defeat the Ulcerated Tree Spirit near the Drainage Channel grace, then choose: assist or challenge her"
+at = "grace:Drainage Channel"
+done = "item:Rotten Winged Sword Insignia | item:Millicent's Prosthesis"
+[[quest.step]]
+text = "Talk to her, loot her body after Malenia (reload) - the needle that can undo the Frenzied Flame"
+done = "manual"
+
+# ---------------------------------------------------------------- Order, frenzy, Morne
+[[quest]]
+id = "npc_corhyn"
+name = "Brother Corhyn & Goldmask"
+kind = "NPC Quest"
+region = "Roundtable Hold / Altus / Leyndell"
+summary = "Solve Goldmask's riddle before the Erdtree burns. Unlocks the Age of Order."
+npc = "Corhyn"
+npc_at = "grace:Altus Highway Junction"
+start = "talk:35100000-35109999"
+[[quest.step]]
+text = "Meet Corhyn in the Roundtable Hold"
+done = "talk:35100000-35109999"
+[[quest.step]]
+text = "Reach Altus Plateau, then talk to him north of the Altus Highway Junction grace"
+at = "grace:Altus Highway Junction"
+done = "grace:Altus Highway Junction"
+[[quest.step]]
+text = "Find Noble Goldmask on the north section of the Forest-Spanning Great Bridge (south of East Windmill Pasture); talk to both"
+done = "manual"
+[[quest.step]]
+text = "With two Great Runes, reach Leyndell; talk to Corhyn near the Leyndell Colosseum"
+done = "manual"
+[[quest.step]]
+text = "Find the Golden Order Principia and buy the Law of Regression"
+done = "item:Law of Regression"
+[[quest.step]]
+text = "Cast the Law of Regression at Radagon's statue to solve his riddle; tell Goldmask, then Corhyn"
+done = "manual"
+warn = "Do this before you burn the Erdtree - afterwards Corhyn's questline fails and the Age of Order is lost."
+[[quest.step]]
+text = "Defeat Maliketh, find Goldmask in Leyndell, Ashen Capital (Mending Rune of Perfect Order)"
+done = "item:Mending Rune of Perfect Order"
+
+[[quest]]
+id = "npc_hyetta"
+name = "Hyetta"
+kind = "NPC Quest"
+region = "Liurnia / Subterranean Shunning-Grounds"
+summary = "Shabriri Grapes for Hyetta lead to the Three Fingers. Unlocks the Lord of the Frenzied Flame."
+npc = "Hyetta"
+start = "talk:31001000-31005999"
+[[quest.step]]
+text = "Find a Shabriri Grape and meet Hyetta near the Lake-Facing Cliffs grace; give it to her"
+at = "grace:Lake-Facing Cliffs"
+done = "talk:31001000-31001999"
+[[quest.step]]
+text = "Talk near the Purified Ruins; find and give another Shabriri Grape"
+done = "talk:31002000-31002999"
+[[quest.step]]
+text = "Talk north of the Gate Town Bridge; find and give another grape"
+done = "manual"
+[[quest.step]]
+text = "Talk near Bellum Church; defeat Festering Fingerprint Vyke at the Church of Inhibition; give her the Fingerprint Grape"
+done = "talk:31003000-31003999"
+[[quest.step]]
+text = "Defeat Mohg, the Omen, then talk to her at the Frenzied Flame Proscription"
+at = "boss:35000800"
+done = "talk:31004000-31004999"
+[[quest.step]]
+text = "Remove all armour and interact with the door (see the choice), then talk to her"
+done = "flag:400089 | talk:31005000-31005999"
+
+[[quest]]
+id = "npc_irina_edgar"
+name = "Irina & Edgar"
+kind = "NPC Quest"
+region = "Weeping Peninsula (Castle Morne)"
+summary = "Irina's letter for her father Edgar."
+npc = "Irina"
+start = "talk:31000000-31000999 | talk:31100000-31189999"
+[[quest.step]]
+text = "Meet Irina beyond the Bridge of Sacrifice and take her letter"
+at = "grace:Bridge of Sacrifice"
+done = "talk:31000000-31000999"
+[[quest.step]]
+text = "Meet Edgar on top of Castle Morne, defeat the Leonine Misbegotten, talk to him again"
+at = "boss:1043300800"
+done = "boss:1043300800"
+[[quest.step]]
+text = "Find them at Irina's spot"
+done = "manual"
+[[quest.step]]
+text = "Defeat Edgar when he invades at Revenger's Shack (Liurnia)"
+done = "manual"
+
+# ================================================================ Split points
+# Shown while `quest` step `step` (0-based) is next, plus a warning box before the action when
+# `alert` holds or you come within `radius` m of `near` (and the choice matters to you).
+# `always = true`: warn even if you haven't started that questline (it locks out its start).
+
+[[choice]]
+id = "radahn_festival"
+quest = "npc_blaidd"
+step = 0
+question = "Rest at a Site of Grace in Altus Plateau? It starts the Radahn Festival."
+near = "grace:Grand Lift of Dectus | grace:Ruin-Strewn Precipice Overlook"
+radius = 250.0
+always = true
+unless = "boss:1052380800"
+[[choice.option]]
+label = "Not yet - finish Limgrave and Liurnia NPCs first"
+result = "Blaidd's Mistwood steps, Iji, Seluvis, Jerren and Alexander's early meetings and Sellen's early steps stay available."
+[[choice.option]]
+label = "Rest in Altus now"
+result = "The festival starts: Blaidd moves to Redmane Castle and Ranni disappears until Radahn is defeated. Their early steps are missed."
+detect = "talk:31200100-31289999"
+
+[[choice]]
+id = "rogier_ranni"
+quest = "npc_rogier"
+step = 1
+question = "Speak to Ranni at the Three Sisters before finishing Rogier?"
+near = "grace:Ranni's Rise"
+radius = 120.0
+unless = "flag:400359"
+[[choice.option]]
+label = "Finish Rogier first"
+result = "Give him the Black Knifeprint and get his letter, then go to Ranni."
+[[choice.option]]
+label = "Talk to Ranni now"
+result = "Rogier's questline ends (he never wakes)."
+ends = ["npc_rogier"]
+
+[[choice]]
+id = "seluvis_potion"
+quest = "npc_seluvis"
+step = 2
+question = "Who gets Seluvis's potion?"
+alert = "item:Seluvis's Potion"
+[[choice.option]]
+label = "Gideon Ofnir, or keep it"
+result = "Nobody is harmed and every questline stays open."
+[[choice.option]]
+label = "Nepheli"
+result = "Nepheli becomes Seluvis's puppet: her questline ends (and Kenneth's reward with it)."
+ends = ["npc_nepheli", "npc_kenneth"]
+detect = "item:Nepheli Loux Puppet"
+[[choice.option]]
+label = "The Dung Eater"
+result = "The Dung Eater becomes a puppet: his questline ends and the Blessing of Despair ending is lost."
+ends = ["npc_dungeater", "end_despair"]
+detect = "item:Dung Eater Puppet"
+
+[[choice]]
+id = "fingerslayer"
+quest = "npc_ranni"
+step = 5
+question = "Give Ranni the Fingerslayer Blade?"
+alert = "item:Fingerslayer Blade"
+[[choice.option]]
+label = "Finish Seluvis first"
+result = "Give Seluvis the Amber Starlight (Magic Scorpion Charm), then hand Ranni the blade."
+[[choice.option]]
+label = "Give it now"
+result = "Ranni's questline continues, but Seluvis's ends."
+ends = ["npc_seluvis"]
+detect = "flag:400391"
+
+[[choice]]
+id = "blaidd_evergaol"
+quest = "npc_blaidd"
+step = 6
+question = "Free Blaidd from Iji's evergaol?"
+[[choice.option]]
+label = "Free him"
+result = "Same outcome as leaving him - the questline goes on to Ranni's Rise."
+[[choice.option]]
+label = "Don't free him"
+result = "Same outcome - the questline goes on to Ranni's Rise."
+
+[[choice]]
+id = "sellen_jerren"
+quest = "npc_sellen"
+step = 5
+question = "In the Grand Library, side with Sellen or with Jerren?"
+near = "grace:Schoolhouse Classroom"
+[[choice.option]]
+label = "Side with Sellen (white sign)"
+result = "Sellen lives on in her new body. Both questlines complete."
+[[choice.option]]
+label = "Side with Jerren (red sign)"
+result = "Sellen dies. Both questlines complete; Jerren rewards you."
+
+[[choice]]
+id = "patches_cave"
+quest = "npc_patches"
+step = 0
+question = "Patches in Murkwater Cave: kill him or accept his surrender?"
+near = "boss:31000800"
+radius = 150.0
+always = true
+unless = "talk:30900000-30989999"
+[[choice.option]]
+label = "Stop at half health and accept his surrender"
+result = "He opens his shop and his questline continues."
+[[choice.option]]
+label = "Kill him"
+result = "Patches' questline fails for this playthrough."
+ends = ["npc_patches"]
+
+[[choice]]
+id = "yura_agheel"
+quest = "npc_yura"
+step = 0
+question = "Fight Flying Dragon Agheel before meeting Yura?"
+near = "boss:1043360800"
+radius = 300.0
+always = true
+unless = "talk:31800000-31809999 | boss:1043360800"
+[[choice.option]]
+label = "Meet Yura first (northeast of the Seaside Ruins grace)"
+result = "Yura's questline starts normally."
+[[choice.option]]
+label = "Kill Agheel now"
+result = "Yura's first meeting is missed."
+
+[[choice]]
+id = "tanith_rya"
+quest = "npc_boggart"
+step = 1
+question = "Speak to Tanith before talking to Rya?"
+near = "grace:Volcano Manor"
+radius = 150.0
+[[choice.option]]
+label = "Talk to Rya first"
+result = "Boggart's questline continues."
+[[choice.option]]
+label = "Speak to Tanith now"
+result = "Boggart's questline fails."
+ends = ["npc_boggart"]
+
+[[choice]]
+id = "rya_fate"
+quest = "npc_rya"
+step = 5
+question = "Rya asks for death after learning the truth. What do you do?"
+[[choice.option]]
+label = "Kill her"
+result = "Her questline completes; Daedicar's Woe."
+[[choice.option]]
+label = "Spare her"
+result = "Her questline completes."
+[[choice.option]]
+label = "Give her the Tonic of Forgetfulness"
+result = "She forgets and moves back into the Manor; talk to her after Rykard."
+
+[[choice]]
+id = "rykard"
+quest = "npc_tanith"
+step = 4
+question = "Defeat Rykard now? (completes Volcano Manor)"
+near = "boss:16000800"
+radius = 200.0
+[[choice.option]]
+label = "Not yet - finish the Manor NPCs"
+result = "Give Rya the Serpent's Amnion, do Bernahl's Leyndell contract, and see Diallos in the Manor first."
+[[choice.option]]
+label = "Defeat Rykard now"
+result = "Unfinished Volcano Manor questlines are cut short."
+ends = ["npc_rya", "npc_diallos"]
+detect = "boss:16000800"
+
+[[choice]]
+id = "varre_favor"
+quest = "npc_varre"
+step = 4
+question = "How do you earn the Lord of Blood's Favor?"
+[[choice.option]]
+label = "Use the Festering Bloody Finger three times (online)"
+result = "Varré gives you the Lord of Blood's Favor."
+[[choice.option]]
+label = "Defeat Magnus the Beast Claw in Writheblood Ruins (offline)"
+result = "Varré gives you the Lord of Blood's Favor."
+
+[[choice]]
+id = "boc_beauty"
+quest = "npc_boc"
+step = 5
+question = "Boc asks if he is beautiful. What do you do?"
+[[choice.option]]
+label = "Give him a Larval Tear"
+result = "He moves next to Rennala to be reborn."
+[[choice.option]]
+label = "Use the \"You're beautiful\" Pratling Pate"
+result = "His questline completes."
+
+[[choice]]
+id = "millicent_haligtree"
+quest = "npc_millicent"
+step = 6
+question = "At the Haligtree, Millicent leaves two signs: assist her or challenge her?"
+near = "grace:Drainage Channel"
+radius = 300.0
+[[choice.option]]
+label = "Assist her against her sisters (gold sign)"
+result = "Rotten Winged Sword Insignia. Her questline completes."
+detect = "item:Rotten Winged Sword Insignia"
+[[choice.option]]
+label = "Challenge her (red sign)"
+result = "Millicent's Prosthesis. Her questline completes."
+detect = "item:Millicent's Prosthesis"
+
+[[choice]]
+id = "frenzied_flame"
+quest = "npc_hyetta"
+step = 5
+question = "Remove your armour and open the door to the Three Fingers?"
+near = "grace:Frenzied Flame Proscription"
+always = true
+[[choice.option]]
+label = "Walk away"
+result = "All other endings stay possible."
+[[choice.option]]
+label = "Embrace the Frenzied Flame"
+result = "Locks in the Lord of the Frenzied Flame and Melina leaves you. Only Miquella's Needle, used at Dragonlord Placidusax's arena, can undo it."
+ends = ["end_fracture", "end_stars", "end_duskborn", "end_order", "end_despair", "npc_melina"]
+detect = "flag:400089"
+
+[[choice]]
+id = "burn_erdtree"
+quest = "npc_melina"
+step = 4
+question = "Speak to Melina at the Forge of the Giants and burn the Erdtree?"
+near = "grace:Forge of the Giants"
+always = true
+[[choice.option]]
+label = "Not yet - finish Leyndell first"
+result = "Solve Goldmask's riddle, finish Nepheli in Stormveil, and anything else in the Royal Capital first."
+[[choice.option]]
+label = "Burn it now"
+result = "Point of no return: Leyndell becomes the Ashen Capital. Nepheli's and Corhyn's unfinished questlines fail; the Age of Order is lost if the riddle isn't solved."
+ends = ["npc_nepheli", "npc_corhyn", "end_order"]
+detect = "boss:13000850 | boss:13000800"

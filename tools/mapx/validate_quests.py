@@ -28,7 +28,7 @@ def refdata():
     pickle.dump(data, open(CACHE, 'wb'))
     return data
 
-def main(path):
+def main(*paths):
     items, graces, bosses = refdata()
     talk_ids = [int(l.split('\t')[0]) for l in open(Path(__file__).with_name('talk.txt'), encoding='utf-8')] if Path(__file__).with_name('talk.txt').exists() else []
     def talk_ok(v):
@@ -37,7 +37,10 @@ def main(path):
         return any(lo <= t <= hi for t in talk_ids)
     from itemflags import item_flags
     lotflags = set().union(*item_flags().values())
-    db = tomllib.load(open(path, 'rb'))
+    db = {'quest': [], 'choice': []}
+    for path in paths:
+        d = tomllib.load(open(path, 'rb'))
+        db['quest'] += d.get('quest', []); db['choice'] += d.get('choice', [])
     def check(qid, specs):
         for where, spec in specs:
             for alt in filter(None, (x.strip() for x in spec.split(' | '))):
@@ -55,11 +58,11 @@ def main(path):
         specs = [('start', q.get('start', '')), ('npc_at', q.get('npc_at', '')), ('fail', q.get('fail', ''))] + [(f"step {i}", s.get(k, '')) for i, s in enumerate(q['step']) for k in ('done', 'at', 'npc_at')]
         check(q['id'], specs)
     for c in db.get('choice', []):
-        check(c['id'], [('alert', c.get('alert', '')), ('near', c.get('near', ''))] + [(f"option {i}", o.get('detect', '')) for i, o in enumerate(c['option'])])
+        check(c['id'], [('alert', c.get('alert', '')), ('near', c.get('near', '')), ('unless', c.get('unless', ''))] + [(f"option {i}", o.get('detect', '')) for i, o in enumerate(c['option'])])
     manual = sum(1 for q in db['quest'] for s in q['step'] if s.get('done', 'manual') == 'manual')
     print(f"{len(db['quest'])} quests, {sum(len(q['step']) for q in db['quest'])} steps, {manual} manual-only")
     for b in bad: print('BAD', b)
     return not bad
 
 if __name__ == '__main__':
-    sys.exit(0 if main(sys.argv[1]) else 1)
+    sys.exit(0 if main(*sys.argv[1:]) else 1)
