@@ -22,7 +22,7 @@ impl GPos {
 struct Conv { src: (u8, u8, u8), src_pos: [f32; 3], dst: (u8, u8, u8), dst_pos: [f32; 3] }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Kind { Grace, Boss }
+pub enum Kind { Grace, Boss, Item }
 
 #[derive(Clone)]
 pub struct Place {
@@ -161,6 +161,16 @@ fn build_static() -> Option<Static> {
         let (name, region) = names.get(&id).cloned().unwrap_or_else(|| (format!("Boss {id}"), String::new()));
         let pos = to_global(&conv, r.boss_map_area_no(), r.boss_map_block_no(), r.boss_map_map_no(), [r.boss_pos_x(), r.boss_pos_y(), r.boss_pos_z()]);
         places.push(Place { kind: Kind::Boss, id, name, region, flag: r.defeat_boss_flag_id(), pos, done: false, layer: layer_of(r.boss_map_area_no(), pos) });
+    }
+    // World pickups (tools/mapx/itemlocs.py): labelled with the nearest grace so lists read "near X".
+    let graces: Vec<(String, GPos)> = places.iter().filter(|p| p.kind == Kind::Grace).filter_map(|p| Some((p.name.clone(), p.pos?))).collect();
+    for (i, l) in include_str!("../data/item_locs.tsv").lines().enumerate() {
+        let f: Vec<&str> = l.split('\t').collect();
+        let [name, a, x, z, px, py, pz, flag] = f[..] else { continue };
+        let (Ok(a), Ok(x), Ok(z), Ok(px), Ok(py), Ok(pz), Ok(flag)) = (a.parse::<u8>(), x.parse::<u8>(), z.parse::<u8>(), px.parse::<f32>(), py.parse::<f32>(), pz.parse::<f32>(), flag.parse::<u32>()) else { continue };
+        let Some(pos) = to_global(&conv, a, x, z, [px, py, pz]) else { continue };
+        let near = graces.iter().filter(|(_, g)| g.world == pos.world).min_by(|p, q| p.1.dist2d(&pos).total_cmp(&q.1.dist2d(&pos))).map(|(n, _)| format!("near {n}")).unwrap_or_default();
+        places.push(Place { kind: Kind::Item, id: i as u32, name: name.to_string(), region: near, flag, pos: Some(pos), done: false, layer: layer_of(a, Some(pos)) });
     }
     // Graces: region = nearest boss/area label is unreliable; leave empty, UI shows world instead.
     crate::log!("[world] {} graces+bosses, {} legacy map conversions", places.len(), conv.len());

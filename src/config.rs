@@ -45,6 +45,8 @@ pub struct Config {
     pub manager_key: String,
     /// Opens the mod manager on the full world map.
     pub map_key: String,
+    /// Compass strip at the top of the screen pointing to your target, with turn / climb hints.
+    pub nav_compass: bool,
     /// Follow quests automatically when you start them; stop following finished or ended ones.
     pub auto_follow: bool,
     /// Line under the minimap with the runes still needed for your next level.
@@ -87,6 +89,7 @@ impl Default for Config {
             map_key: "F10".into(),
             show_level_cost: true,
             auto_follow: true,
+            nav_compass: true,
             quest_tracker: true,
             minimap: true,
             minimap_key: "F7".into(),

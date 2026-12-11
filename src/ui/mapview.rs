@@ -138,7 +138,7 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
         let q = st.query.trim().to_string();
         for pl in &d.places {
             let Some(pos) = pl.pos.filter(|_| pl.layer == layer) else { continue };
-            let show = match pl.kind { Kind::Grace => show_graces, Kind::Boss => show_bosses };
+            let show = match pl.kind { Kind::Grace => show_graces, Kind::Boss => show_bosses, Kind::Item => !q.is_empty() };
             if !show || (hide_done && pl.done) { continue; }
             let hit = !q.is_empty() && matches(&q, &[&pl.name, &pl.region]);
             if !q.is_empty() && !hit { continue; }
@@ -157,9 +157,15 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
                     dl.add_triangle([s[0], s[1] - r - 1.5], [s[0] + r + 1.5, s[1] + r], [s[0] - r - 1.5, s[1] + r], c32([20, 16, 10], 0.9)).filled(true).build();
                     dl.add_triangle([s[0], s[1] - r], [s[0] + r, s[1] + r * 0.8], [s[0] - r, s[1] + r * 0.8], col).filled(true).build();
                 }
+                Kind::Item => {
+                    let col = if pl.done { c32([110, 110, 110], 0.8) } else { c32([120, 210, 255], 1.0) };
+                    let r = 5.0 * k;
+                    dl.add_triangle([s[0] - r, s[1]], [s[0], s[1] - r], [s[0] + r, s[1]], col).filled(true).build();
+                    dl.add_triangle([s[0] - r, s[1]], [s[0] + r, s[1]], [s[0], s[1] + r], col).filled(true).build();
+                }
             }
             if hit || mpp < 0.8 { dl.add_text([s[0] + 8.0, s[1] - 8.0], c32([240, 230, 200], 0.95), &pl.name); }
-            let status = match (pl.kind, pl.done) { (Kind::Grace, true) => "  (found)", (Kind::Boss, true) => "  (defeated)", _ => "" };
+            let status = match (pl.kind, pl.done) { (Kind::Grace, true) => "  (found)", (Kind::Boss, true) => "  (defeated)", (Kind::Item, true) => "  (picked up)", _ => "" };
             consider(s, &format!("{}{}{}", pl.name, if pl.region.is_empty() { String::new() } else { format!(" - {}", pl.region) }, status), pos, Hit::Place);
         }
         for (pi, pin) in st.pins().iter().enumerate().filter(|(_, p)| pin_layer(p) == layer) {

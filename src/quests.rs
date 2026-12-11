@@ -165,6 +165,8 @@ fn find_place<'a>(places: &'a [Place], spec: &str) -> Option<&'a Place> {
     match k.trim() {
         "boss" => v.trim().parse::<u32>().ok().and_then(|id| places.iter().find(|p| p.kind == Kind::Boss && p.id == id)),
         "grace" => places.iter().find(|p| p.kind == Kind::Grace && p.name.eq_ignore_ascii_case(v.trim())),
+        // shortcut: first spot not picked up yet, not the nearest; fine for unique quest items.
+        "item" => places.iter().filter(|p| p.kind == Kind::Item && p.name.eq_ignore_ascii_case(v.trim())).min_by_key(|p| p.done),
         _ => None,
     }
 }

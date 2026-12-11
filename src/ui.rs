@@ -71,6 +71,7 @@ pub struct UiState {
     /// When each choice warning was first shown this session (full box for 15 s, then one line).
     banner_since: HashMap<String, f64>,
     flow: flow::FlowState,
+    items_inv: bool,
 }
 
 /// Minimap size/zoom the player picked; kept across sessions in erqol_view.toml.
@@ -218,7 +219,10 @@ pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Optio
     let top = if map_on { (2.0 * st.view.minimap_size + 30.0 + if cfg.show_level_cost { 74.0 } else { 50.0 }).max(300.0) } else { 300.0 } * s;
     if cfg.quest_tracker { tracker(ui, st, &d, w, s, top, cam, tgt.as_ref()); }
     if map_on { if let Some(cam) = cam { minimap(ui, st, &d, cfg, w, s, cam, tgt.as_ref(), tiles.as_deref_mut()); } }
-    if let (Some(cam), Some(t)) = (cam, tgt.as_ref()) { world_marker(ui, &d, cam, t, w, h, s); }
+    if let (Some(cam), Some(t)) = (cam, tgt.as_ref()) {
+        world_marker(ui, &d, cam, t, w, h, s);
+        if cfg.nav_compass { compass(ui, &d, cam, t, w, s); }
+    }
     if menu::PAUSED.load(Ordering::Relaxed) && !journal_open {
         let dl = ui.get_background_draw_list();
         let txt = format!("PAUSED  -  {} to resume", cfg.pause_key);
@@ -265,6 +269,9 @@ fn choice_banner(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, s: f32) 
         n.world == p.world && n.dist2d(&p) < c.map_or(200.0, |c| c.radius)
     })) else { return };
     let Some(c) = crate::quests::choices().iter().find(|c| c.id == a.id) else { return };
+    // Only when it matters to you: the choice's questline, or one it would end, is under way.
+    let live = |id: &str| d.quests.iter().any(|q| q.id == id && q.started && !q.complete() && q.ended.is_none());
+    if !live(&c.quest) && !c.option.iter().any(|o| o.ends.iter().any(|e| live(e))) { return; }
     let plan = st.plans().get(&c.id).copied();
     let mut lines: Vec<(String, [u8; 3])> = vec![(format!("WARNING - choice ahead: {}", c.question), [255, 170, 90])];
     let since = *st.banner_since.entry(c.id.clone()).or_insert(ui.time());
@@ -333,9 +340,13 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
             if dy.abs() > 15.0 { label.push_str(if dy > 0.0 { "  ^ above" } else { "  v below" }); }
         }
         for chunk in wrap(&label, 44) { shadow([x, y], c32([255, 214, 120], 1.0), &chunk); y += line; }
+        if t.pos.world != p.world {
+            let realm = if t.pos.world == 61 { "the Realm of Shadow" } else { "the Lands Between" };
+            for chunk in wrap(&format!("Target is in {realm}: travel there first"), 46) { shadow([x + 12.0 * s, y], c32([200, 190, 170], 0.9), &chunk); y += line; }
+        }
         if let Some((g, dist)) = nearest_grace(d, &t.pos) {
-            if dist + 50.0 < p.dist2d(&t.pos) {
-                for chunk in wrap(&format!("Nearest grace to target: {g} ({})", dist_label(dist)), 46) {
+            if t.pos.world != p.world || (dist < p.dist2d(&t.pos) * 0.5 && p.dist2d(&t.pos) - dist > 400.0) {
+                for chunk in wrap(&format!("Fast travel: {g} is {} from it", dist_label(dist)), 46) {
                     shadow([x + 12.0 * s, y], c32([200, 190, 170], 0.9), &chunk);
                     y += line;
                 }
@@ -516,6 +527,7 @@ fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w
                 let q = 4.0 * s;
                 dl.add_triangle([m[0], m[1] - q], [m[0] + q, m[1] + q], [m[0] - q, m[1] + q], col).filled(true).build();
             }
+            Kind::Item => {}
         }
     }
     for pin in st.pins() {
@@ -528,6 +540,12 @@ fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w
     if let Some(t) = tgt.filter(|t| t.pos.world == p.world) {
         let (m, len) = to_map(&t.pos);
         let m = if len > r - 6.0 * s { [c[0] + (m[0] - c[0]) * (r - 6.0 * s) / len, c[1] + (m[1] - c[1]) * (r - 6.0 * s) / len] } else { m };
+        let (dx, dy) = (m[0] - c[0], m[1] - c[1]);
+        let n = ((dx * dx + dy * dy).sqrt() / (7.0 * s)) as i32;
+        for i in (1..n).step_by(2) {
+            let (a, b) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+            dl.add_line([c[0] + dx * a, c[1] + dy * a], [c[0] + dx * b, c[1] + dy * b], c32([255, 214, 120], 0.75)).thickness(2.0 * s).build();
+        }
         let q = 6.0 * s;
         dl.add_triangle([m[0], m[1] - q], [m[0] + q, m[1]], [m[0], m[1] + q], c32([255, 214, 120], 1.0)).filled(true).build();
         dl.add_triangle([m[0], m[1] - q], [m[0] - q, m[1]], [m[0], m[1] + q], c32([255, 214, 120], 1.0)).filled(true).build();
@@ -565,6 +583,46 @@ fn group(n: u32) -> String {
 }
 
 /// Diamond over the target in the 3D view, with distance.
+/// Heading strip at the top of the screen: N/E/S/W ticks for the camera, the target on it,
+/// and a plain instruction ("Turn left", "Ahead", "Climb 40 m").
+fn compass(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, w: f32, s: f32) {
+    let Some(p) = d.player.filter(|p| p.world == t.pos.world) else { return };
+    let dl = ui.get_background_draw_list();
+    let (r, f) = ground_basis(cam);
+    let heading = f[0].atan2(f[1]); // world yaw of the camera (x over z)
+    let (half, cx, y) = (260.0 * s, w * 0.5, 14.0 * s);
+    const FOV: f32 = std::f32::consts::PI * 0.75; // strip spans +-67 degrees
+    let at = |yaw: f32| { let mut a = yaw - heading; while a > std::f32::consts::PI { a -= std::f32::consts::TAU; } while a < -std::f32::consts::PI { a += std::f32::consts::TAU; } a };
+    dl.add_rect([cx - half, y], [cx + half, y + 22.0 * s], c32([0, 0, 0], 0.35)).filled(true).rounding(4.0 * s).build();
+    for (i, lbl) in ["S", "SE", "E", "NE", "N", "NW", "W", "SW"].iter().enumerate() {
+        // world +z is south on the game map, +x east
+        let a = at(i as f32 * std::f32::consts::FRAC_PI_4);
+        if a.abs() > FOV * 0.5 { continue; }
+        let x = cx + a / (FOV * 0.5) * half;
+        let ts = ui.calc_text_size(lbl);
+        dl.add_text([x - ts[0] * 0.5, y + 4.0 * s], c32([230, 225, 210], if lbl.len() == 1 { 0.95 } else { 0.55 }), lbl);
+    }
+    let dv = [t.pos.x - p.x, t.pos.z - p.z];
+    let rel = (dv[0] * r[0] + dv[1] * r[1]).atan2(dv[0] * f[0] + dv[1] * f[1]);
+    let x = cx + rel.clamp(-FOV * 0.5, FOV * 0.5) / (FOV * 0.5) * half;
+    let q = 6.0 * s;
+    let gold = c32([255, 214, 120], 1.0);
+    dl.add_triangle([x - q, y + 22.0 * s + q], [x + q, y + 22.0 * s + q], [x, y + 22.0 * s], gold).filled(true).build();
+    let dist = p.dist2d(&t.pos);
+    let deg = rel.to_degrees();
+    let turn = if dist < 25.0 { "You're here".to_string() }
+        else if deg.abs() < 15.0 { "Ahead".into() }
+        else if deg.abs() > 150.0 { "Behind you".into() }
+        else if deg < 0.0 { format!("Turn left {:.0} deg", -deg) } else { format!("Turn right {:.0} deg", deg) };
+    let dy = t.pos.y - p.y;
+    let climb = if dy > 15.0 { format!("  -  {:.0} m up", dy) } else if dy < -15.0 { format!("  -  {:.0} m down", -dy) } else { String::new() };
+    let txt = format!("{turn}  -  {}{climb}", dist_label(dist));
+    let ts = ui.calc_text_size(&txt);
+    let ty = y + 22.0 * s + q + 4.0 * s;
+    dl.add_text([cx - ts[0] * 0.5 + 1.5, ty + 1.5], c32([0, 0, 0], 0.85), &txt);
+    dl.add_text([cx - ts[0] * 0.5, ty], gold, &txt);
+}
+
 fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, w: f32, h: f32, s: f32) {
     let Some(p) = d.player.filter(|p| p.world == t.pos.world) else { return };
     let o = d.local_offset;
@@ -619,14 +677,23 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
             let gt = d.places.iter().filter(|p| p.kind == Kind::Grace).count();
             if let Some(_t) = ui.tab_item(format!("Graces ({gd}/{gt})###g")) { places_tab(ui, st, d, &graces, "Found"); }
             if let Some(_t) = ui.tab_item(format!("Items ({})###i", items.len())) {
-                ui.child_window("items").build(|| {
-                    for it in &items {
-                        ui.text(&it.name);
-                        ui.same_line_with_pos(360.0 * k);
-                        ui.text_colored(DIM, format!("x{}  {}{}", it.qty, it.cat, if it.storage { "  (storage)" } else { "" }));
-                    }
-                    if items.is_empty() { ui.text_disabled("No matching items."); }
-                });
+                if ui.radio_button_bool("Where to find (world pickups)", !st.items_inv) { st.items_inv = false; }
+                ui.same_line();
+                if ui.radio_button_bool("In your inventory", st.items_inv) { st.items_inv = true; }
+                if !st.items_inv {
+                    let spots: Vec<_> = d.places.iter().filter(|p| p.kind == Kind::Item && matches(&q, &[&p.name, &p.region])).collect();
+                    if q.trim().is_empty() { ui.text_disabled("Type an item, weapon or armour name in the search box (it also marks every spot on the map)."); }
+                    else { places_tab(ui, st, d, &spots, "Picked up"); }
+                } else {
+                    ui.child_window("items").build(|| {
+                        for it in &items {
+                            ui.text(&it.name);
+                            ui.same_line_with_pos(360.0 * k);
+                            ui.text_colored(DIM, format!("x{}  {}{}", it.qty, it.cat, if it.storage { "  (storage)" } else { "" }));
+                        }
+                        if items.is_empty() { ui.text_disabled("No matching items."); }
+                    });
+                }
             }
             if let Some(_t) = ui.tab_item("Flowchart###f") { flow::tab(ui, st, d); }
             if let Some(_t) = ui.tab_item(format!("Choices ({})###c", crate::quests::choices().len())) { choices_tab(ui, st, d); }

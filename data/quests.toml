@@ -350,8 +350,8 @@ text = "Defeat Malenia, Blade of Miquella"
 at = "boss:15000800"
 done = "boss:15000800"
 [[quest.step]]
-text = "Return to Millicent's spot near Malenia for Millicent's Prosthesis"
-done = "item:Millicent's Prosthesis"
+text = "After Malenia, find Millicent by the arena and take back the Unalloyed Gold Needle"
+done = "manual"
 
 [[quest]]
 id = "npc_alexander"
@@ -1106,14 +1106,14 @@ question = "At the Haligtree, Millicent leaves two signs: help her or invade her
 near = "grace:Prayer Room"
 radius = 300.0
 [[choice.option]]
-label = "Help her (gold sign)"
-result = "She survives the fight; after Malenia you get Millicent's Prosthesis and the restored needle."
-detect = "item:Millicent's Prosthesis"
-[[choice.option]]
-label = "Invade her (red sign)"
-result = "You kill Millicent: Rotten Winged Sword Insignia instead, and her questline ends."
-ends = ["npc_millicent"]
+label = "Help her against her sisters (gold sign)"
+result = "She gives you the Rotten Winged Sword Insignia and her questline continues to Malenia."
 detect = "item:Rotten Winged Sword Insignia"
+[[choice.option]]
+label = "Fight her (red sign)"
+result = "You kill Millicent and get Millicent's Prosthesis. Her questline ends."
+ends = ["npc_millicent"]
+detect = "item:Millicent's Prosthesis"
 
 [[choice]]
 id = "sellen_jerren"
