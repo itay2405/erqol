@@ -112,7 +112,10 @@ def meshes(nm):
 
 def build_map(args):
     """Nodes and links of one map, in global coordinates. Runs in a worker process."""
-    nm, world, off = args
+    nm, world, off = args[:3]
+    # Footprints (x0, z0, x1, z1) of legacy dungeons: tile ground inside one may meet the dungeon anywhere,
+    # not just at the tile's edge, so open edges there are offered for stitching too.
+    boxes = args[3] if len(args) > 3 else []
     is_tile = int(nm[1:3]) in (60, 61)
     nodes, links, ports = [], set(), []  # ports: (x, y, z, node) on open borders, for stitching
     for F, E, V in meshes(nm):
@@ -185,7 +188,9 @@ def build_map(args):
                     a, b = V[E['a'][e]], V[E['b'][e]]
                     if is_tile:
                         lx, lz = (a[0] + b[0]) * 0.5 - off[0], (a[2] + b[2]) * 0.5 - off[2]
-                        if min(abs(abs(lx) - 128), abs(abs(lz) - 128)) > 1.5:
+                        mx, mz = lx + off[0], lz + off[2]
+                        if min(abs(abs(lx) - 128), abs(abs(lz) - 128)) > 1.5 and not any(
+                                x0 <= mx <= x1 and z0 <= mz <= z1 for x0, z0, x1, z1 in boxes):
                             continue
                     L = np.linalg.norm(b - a)
                     for t in np.linspace(0, 1, max(2, int(L) + 1)):
@@ -215,24 +220,37 @@ def main(out):
         jobs.append((nm, g[0], g[1]))
     print(len(jobs), 'maps')
     nodes, links, ports = [], set(), []
+    # Legacy dungeons first: their footprints decide where tile ground is stitched to them.
+    legacy = [j for j in jobs if int(j[0][1:3]) not in (60, 61)]
+    tiles = [j for j in jobs if int(j[0][1:3]) in (60, 61)]
+    results = []
     with ProcessPoolExecutor(max(1, os.cpu_count() - 2)) as ex:
-        for k, (nm, n, l, p) in enumerate(ex.map(build_map, jobs)):
+        boxes = {60: [], 61: []}
+        for r in ex.map(build_map, legacy):
+            results.append(r)
+            pts = np.array([(x, z) for x, y, z, w in r[1]]) if r[1] else None
+            if pts is not None and r[1][0][3] in boxes:
+                boxes[r[1][0][3]].append((*(pts.min(0) - 8), *(pts.max(0) + 8)))
+        print(len(legacy), 'legacy maps,', sum(map(len, boxes.values())), 'footprints', flush=True)
+        results += ex.map(build_map, [(nm, w, off, boxes[w]) for nm, w, off in tiles])
+    if True:
+        for k, (nm, n, l, p) in enumerate(results):
             base = len(nodes)
             nodes += n
             links |= {(a + base, b + base, j) for a, b, j in l}
             ports += [(x, y, z, i + base) for x, y, z, i in p]
             if k % 50 == 0:
                 print(k, nm, len(nodes), len(links), len(ports), flush=True)
-    # Stitch open borders: points of different maps within 0.75 m across and 2 m up/down.
+    # Stitch open borders: points of different meshes within 1 m across and 2 m up/down.
     grid = collections.defaultdict(list)
     for x, y, z, i in ports:
-        grid[(round(x / 0.75), round(z / 0.75))].append((x, y, z, i))
+        grid[(round(x / 1.0), round(z / 1.0))].append((x, y, z, i))
     stitched = 0
     for (gx, gz), pts in grid.items():
         near = [q for dx in (-1, 0, 1) for dz in (-1, 0, 1) for q in grid.get((gx + dx, gz + dz), ())]
         for x, y, z, i in pts:
             for x2, y2, z2, j in near:
-                if j > i and abs(y - y2) < 2.0 and (x - x2) ** 2 + (z - z2) ** 2 < 0.5625 and nodes[i][3] == nodes[j][3]:
+                if j > i and abs(y - y2) < 2.0 and (x - x2) ** 2 + (z - z2) ** 2 < 1.0 and nodes[i][3] == nodes[j][3]:
                     if (i, j, 0) not in links:
                         links.add((i, j, 0))
                         stitched += 1
@@ -253,6 +271,9 @@ def main(out):
         f.write(first.tobytes())
         f.write(np.array([t for a in adj for t in a], '<u4').tobytes())
     print('wrote', out, os.path.getsize(out) // 1024, 'KiB')
+    # Lifts, ladders and seams (rewrites the pack as version 2).
+    import portals
+    portals.main(out)
 
 
 if __name__ == '__main__':

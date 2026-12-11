@@ -23,10 +23,36 @@ struct Graph {
     grid: HashMap<(u8, i32, i32), Vec<u32>>,
     /// Node is part of a large connected area (not a rock top, roof or seam sliver).
     big: Vec<bool>,
+    portals: Vec<Portal>,
+    /// (from, to) node pairs of lift (true) and ladder (false) links.
+    portal_of: HashMap<(u32, u32), bool>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Hop { Walk, Learned }
+/// How a route point is reached from the one before it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Hop { Walk, Lift, Ladder, Drop, Learned }
+
+impl Hop {
+    /// Not plain walking: the guidance stops here and tells you what to do.
+    pub fn special(self) -> bool { self != Hop::Walk }
+    /// You have to do something here (ride, climb, find the way you used before); drops you just walk off.
+    pub fn stops(self) -> bool { matches!(self, Hop::Lift | Hop::Ladder | Hop::Learned) }
+    /// What to do at the start of this step (going `up` or down).
+    pub fn verb(self, up: bool) -> &'static str {
+        match (self, up) {
+            (Hop::Lift, true) => "Take the lift up",
+            (Hop::Lift, false) => "Take the lift down",
+            (Hop::Ladder, true) => "Climb the ladder",
+            (Hop::Ladder, false) => "Climb down the ladder",
+            (Hop::Drop, _) => "Drop down here",
+            _ => "Use the lift, ladder or portal here (you took it before)",
+        }
+    }
+}
+
+/// A lift or ladder from the navigation pack: its bottom and top.
+#[derive(Clone, Copy)]
+pub struct Portal { pub lift: bool, pub lo: GPos, pub hi: GPos }
 
 #[derive(Clone)]
 pub struct Route {
@@ -41,6 +67,9 @@ pub struct Route {
 }
 
 static GRAPH: OnceLock<Option<Graph>> = OnceLock::new();
+
+/// Lifts and ladders of the navigation pack (empty until it loads).
+pub fn portals() -> &'static [Portal] { GRAPH.get().and_then(|g| g.as_ref()).map_or(&[], |g| &g.portals) }
 static ROUTE: Mutex<Option<Arc<Route>>> = Mutex::new(None);
 static LEARNED: Mutex<Vec<(u32, u32)>> = Mutex::new(Vec::new());
 static TX: OnceLock<Mutex<mpsc::Sender<Job>>> = OnceLock::new();
@@ -57,7 +86,10 @@ fn load_from(file: &std::path::Path) -> Option<Graph> {
     if d.len() < 16 || &d[..4] != b"ERNV" { return None; }
     let u = |o: usize| u32::from_le_bytes(d[o..o + 4].try_into().unwrap());
     let (n, m) = (u(8) as usize, u(12) as usize);
-    if d.len() != 16 + n * 13 + (n + 1) * 4 + m * 4 { crate::log!("[nav] erqol_nav.bin has the wrong size"); return None; }
+    let body = 16 + n * 13 + (n + 1) * 4 + m * 4;
+    // Version 2 adds a lift/ladder table: u32 count, then (u8 kind, u8 world, 2 pad, bottom xyz, top xyz).
+    let ok = match u(4) { 1 => d.len() == body, 2 => d.len() >= body + 4 && d.len() == body + 4 + u(body) as usize * 28, _ => false };
+    if !ok { crate::log!("[nav] erqol_nav.bin has the wrong size"); return None; }
     let f = |o: usize| f32::from_le_bytes(d[o..o + 4].try_into().unwrap());
     let pos: Vec<[f32; 3]> = (0..n).map(|i| { let o = 16 + i * 12; [f(o), f(o + 4), f(o + 8)] }).collect();
     let wo = 16 + n * 12;
@@ -71,8 +103,24 @@ fn load_from(file: &std::path::Path) -> Option<Graph> {
         grid.entry((world[i], (p[0] / CELL).floor() as i32, (p[2] / CELL).floor() as i32)).or_default().push(i as u32);
     }
     let big = big_areas(&first, &link, BIG_AREA);
-    crate::log!("[nav] loaded {n} nodes, {m} links");
-    Some(Graph { pos, world, first, link, grid, big })
+    let portals: Vec<Portal> = if u(4) >= 2 {
+        (0..u(body) as usize).map(|k| {
+            let o = body + 4 + k * 28;
+            let w = d[o + 1];
+            let g = |o: usize| GPos { world: w, x: f(o), y: f(o + 4), z: f(o + 8) };
+            Portal { lift: d[o] != 2, lo: g(o + 4), hi: g(o + 16) }
+        }).collect()
+    } else { vec![] };
+    let mut gr = Graph { pos, world, first, link, grid, big, portals, portal_of: HashMap::new() };
+    // Portal ends are node positions: find their nodes to name route steps.
+    for p in gr.portals.clone() {
+        if let (Some(a), Some(b)) = (gr.nearest(&p.lo, 0.5, false), gr.nearest(&p.hi, 0.5, false)) {
+            gr.portal_of.insert((a, b), p.lift);
+            gr.portal_of.insert((b, a), p.lift);
+        }
+    }
+    crate::log!("[nav] loaded {n} nodes, {m} links, {} lifts and ladders", gr.portals.len());
+    Some(gr)
 }
 
 /// Areas of at least this many nodes are real ground; smaller ones are fragments.
@@ -99,6 +147,12 @@ fn big_areas(first: &[u32], link: &[u32], min: usize) -> Vec<bool> {
 }
 
 impl Graph {
+    /// What a special step u -> v is: a lift or ladder from the pack, a drop (one-way pack link) or learned.
+    fn hop_kind(&self, u: u32, v: u32) -> Hop {
+        if let Some(&lift) = self.portal_of.get(&(u, v)) { return if lift { Hop::Lift } else { Hop::Ladder }; }
+        let pack = self.link[self.first[u as usize] as usize..self.first[u as usize + 1] as usize].iter().any(|&l| l == v | 0x8000_0000);
+        if pack { Hop::Drop } else { Hop::Learned }
+    }
     /// Closest node to a point, preferring the same floor (height counts double). With `ground`, nodes in
     /// small fragments count as 12 m further away, so a route starts on real ground nearby rather than on a
     /// rock top it can't leave.
@@ -154,8 +208,8 @@ impl Graph {
         let mut i = 0;
         while i + 1 < nodes.len() {
             let mut j = i + 1;
-            // Learned hops (lifts, portals) are never skipped.
-            let stop = (i + 1..nodes.len()).find(|&k| nodes[k].1).unwrap_or(nodes.len() - 1).min(i + 80);
+            // Special steps (lifts, ladders, drops, learned) are kept whole: never straighten past their start.
+            let stop = (i + 1..nodes.len()).find(|&k| nodes[k].1).map_or(nodes.len() - 1, |k| (k - 1).max(i + 1)).min(i + 80);
             for k in (i + 2..=stop).rev() {
                 if self.clear_line(nodes[i].0, nodes[k].0) { j = k; break; }
             }
@@ -208,11 +262,18 @@ impl Search {
             if expanded > budget || gu > max_cost { break; }
             let hu = h(u);
             if hu < best_h { best_h = hu; best = u; }
-            let walk = gr.link[gr.first[u as usize] as usize..gr.first[u as usize + 1] as usize].iter().map(|&l| (l & 0x7FFF_FFFF, false));
-            let learned = extra.get(&u).into_iter().flatten().map(|&v| (v, true));
-            for (v, jump) in walk.chain(learned) {
-                // Learned links cost a little extra so a real walking way wins when it's about as short.
-                let ng = gu + if jump { 10.0 } else { gr.dist(u, v) };
+            // (node, special step, cost): drops, lifts and ladders from the pack cost their length; learned
+            // links a little extra so a real walking way wins when it's about as short.
+            let walk = gr.link[gr.first[u as usize] as usize..gr.first[u as usize + 1] as usize].iter()
+                .map(|&l| {
+                    let v = l & 0x7FFF_FFFF;
+                    // One-way pack links are a step only when it's a lift, a ladder or a real drop (small ledges are walking).
+                    let special = l & 0x8000_0000 != 0 && (gr.pos[u as usize][1] - gr.pos[v as usize][1] >= 2.5 || gr.portal_of.contains_key(&(u, v)));
+                    (v, special, None)
+                });
+            let learned = extra.get(&u).into_iter().flatten().map(|&v| (v, true, Some(10.0)));
+            for (v, jump, cost) in walk.chain(learned) {
+                let ng = gu + cost.unwrap_or_else(|| gr.dist(u, v));
                 let vi = v as usize;
                 if self.stamp[vi] != stamp || ng < self.g[vi] {
                     self.stamp[vi] = stamp;
@@ -246,7 +307,7 @@ fn simplify(pts: &[(GPos, Hop)], tol: f32) -> Vec<(GPos, Hop)> {
         let t = (((p.x - a.x) * dx + (p.z - a.z) * dz) / l2).clamp(0.0, 1.0);
         let (qx, qy, qz) = (a.x + dx * t, a.y + (b.y - a.y) * t, a.z + dz * t);
         let mut d = ((p.x - qx).powi(2) + (p.z - qz).powi(2)).sqrt().max((p.y - qy).abs() * 0.5);
-        if *hop == Hop::Learned || pts[i + 1].1 == Hop::Learned { d = f32::MAX; }
+        if hop.special() || pts[i + 1].1.special() { d = f32::MAX; }
         if d > worst.0 { worst = (d, i); }
     }
     if worst.0 <= tol { return vec![pts[0], pts[pts.len() - 1]]; }
@@ -276,7 +337,10 @@ fn worker(rx: mpsc::Receiver<Job>) {
                     (Some(a), Some(b)) => {
                         let (nodes, reached) = s.run(gr, &extra_map(), a, b, 3_000_000, f32::MAX);
                         let nodes = gr.straighten(&nodes);
-                        let mut pts: Vec<(GPos, Hop)> = nodes.iter().map(|&(n, j)| (gr.gpos(n), if j { Hop::Learned } else { Hop::Walk })).collect();
+                        let mut pts: Vec<(GPos, Hop)> = nodes.iter().enumerate().map(|(k, &(n, j))| {
+                            let from = if k > 0 { nodes[k - 1].0 } else { n };
+                            (gr.gpos(n), if !j { Hop::Walk } else { gr.hop_kind(from, n) })
+                        }).collect();
                         if reached { pts.push((to, Hop::Walk)); }
                         let pts = simplify(&pts, 3.0);
                         Route { to, hops: pts.iter().map(|p| p.1).collect(), pts: pts.into_iter().map(|p| p.0).collect(), partial: !reached, found: true }
@@ -337,7 +401,7 @@ pub fn progress(r: &Route, p: &GPos) -> Option<(GPos, f32, usize)> {
     let mut best = (f32::MAX, 0usize, 0.0f32);
     for i in 0..r.pts.len().saturating_sub(1) {
         let (a, b) = (r.pts[i], r.pts[i + 1]);
-        if a.world != p.world || r.hops[i + 1] == Hop::Learned { continue; }
+        if a.world != p.world || r.hops[i + 1].stops() { continue; }
         let (dx, dz) = (b.x - a.x, b.z - a.z);
         let l2 = (dx * dx + dz * dz).max(1e-3);
         let t = (((p.x - a.x) * dx + (p.z - a.z) * dz) / l2).clamp(0.0, 1.0);
@@ -354,7 +418,7 @@ pub fn progress(r: &Route, p: &GPos) -> Option<(GPos, f32, usize)> {
     let aim = loop {
         if seg + 1 >= r.pts.len() { break r.pts[r.pts.len() - 1]; }
         let nxt = r.pts[seg + 1];
-        if r.hops[seg + 1] == Hop::Learned { break r.pts[seg]; }
+        if r.hops[seg + 1].stops() { break r.pts[seg]; }
         let l = at.dist2d(&nxt);
         if l >= left { break lerp(at, nxt, left / l.max(1e-3)); }
         left -= l;
@@ -362,7 +426,7 @@ pub fn progress(r: &Route, p: &GPos) -> Option<(GPos, f32, usize)> {
         seg += 1;
     };
     let mut remain = here.dist2d(&r.pts[i + 1]);
-    for k in i + 1..r.pts.len() - 1 { if r.hops[k + 1] == Hop::Walk { remain += r.pts[k].dist2d(&r.pts[k + 1]); } }
+    for k in i + 1..r.pts.len() - 1 { if !r.hops[k + 1].stops() { remain += r.pts[k].dist2d(&r.pts[k + 1]); } }
     Some((aim, remain, i + 1))
 }
 
@@ -441,6 +505,18 @@ mod tests {
         let gr = load_from(std::path::Path::new(&file)).expect("graph loads");
         let mut s = Search::new(gr.pos.len());
         let extra = HashMap::new();
+        // The tallest lift (the Grand Lift of Rold or Dectus): a route from 40 m off its bottom to 40 m off its
+        // top must ride it, named as a lift going up.
+        if let Some(pt) = gr.portals.iter().filter(|p| p.lift).max_by(|a, b| (a.hi.y - a.lo.y).total_cmp(&(b.hi.y - b.lo.y))) {
+            let off = |p: GPos, dx: f32| GPos { x: p.x + dx, ..p };
+            let (a, b) = (gr.nearest(&off(pt.lo, 40.0), 60.0, true).unwrap(), gr.nearest(&off(pt.hi, -40.0), 60.0, true).unwrap());
+            let (nodes, reached) = s.run(&gr, &extra, a, b, 3_000_000, f32::MAX);
+            assert!(reached, "no route over the lift");
+            let nodes = gr.straighten(&nodes);
+            let kinds: Vec<Hop> = nodes.windows(2).filter(|w| w[1].1).map(|w| gr.hop_kind(w[0].0, w[1].0)).collect();
+            assert!(kinds.contains(&Hop::Lift), "route doesn't ride the lift: {kinds:?}");
+            println!("lift of {:.0} m: route of {} points, steps {kinds:?}", pt.hi.y - pt.lo.y, nodes.len());
+        }
         // Pairs inside the largest connected area (union-find over the links).
         let n = gr.pos.len();
         let mut parent: Vec<u32> = (0..n as u32).collect();

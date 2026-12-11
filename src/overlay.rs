@@ -163,6 +163,8 @@ fn theme(ctx: &mut Context) {
 impl ImguiRenderLoop for Overlay {
     fn initialize<'a>(&'a mut self, ctx: &mut Context, _rc: &'a mut dyn RenderContext) {
         ctx.set_ini_filename(None);
+        // Windows move only by their title bar: dragging inside (a map, a chart) never drags the window.
+        ctx.io_mut().config_windows_move_from_title_bar_only = true;
         let h = 1080.0f32; // fonts are sized for 1080p and scaled per frame
         let _ui_font = load_font(ctx, &SERIF, 21.0); // first font = imgui default (journal, tracker, minimap)
         self.small = load_font(ctx, &SERIF, (h / 62.0).round());

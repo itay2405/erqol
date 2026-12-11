@@ -1,5 +1,5 @@
 """Real keyboard/mouse input to the game window (user allowed this for the 2026-12-10 overnight test).
-usage: python keys.py focus | key <name> [hold_s] | hold <name> <s> | wait <s> | click <x> <y> | mmove <dx> <dy> | type <text> ... (chained)"""
+usage: python keys.py focus | key <name> [hold_s] | hold <name> <s> | wait <s> | click <x> <y> | drag <x0> <y0> <x1> <y1> | mmove <dx> <dy> | type <text> ... (chained)"""
 import ctypes, sys, time
 from ctypes import wintypes as w
 u = ctypes.windll.user32
@@ -44,6 +44,14 @@ while i < len(a):
         u.SetCursorPos(pt.x + int(a[i+1]), pt.y + int(a[i+2])); time.sleep(0.1)
         for f in (2, 4): send(INP(type=0, u=U_(mi=MI(0, 0, 0, f, 0, 0)))); time.sleep(0.06)
         i += 3
+    elif c == 'drag':  # left-drag between two client points: drag x0 y0 x1 y1
+        h = game(); pt = w.POINT(0, 0); u.ClientToScreen(h, ctypes.byref(pt))
+        x0, y0, x1, y1 = (int(v) for v in a[i+1:i+5])
+        u.SetCursorPos(pt.x + x0, pt.y + y0); time.sleep(0.1)
+        send(INP(type=0, u=U_(mi=MI(0, 0, 0, 2, 0, 0)))); time.sleep(0.1)
+        for k in range(1, 21): u.SetCursorPos(pt.x + x0 + (x1 - x0) * k // 20, pt.y + y0 + (y1 - y0) * k // 20); time.sleep(0.02)
+        time.sleep(0.1); send(INP(type=0, u=U_(mi=MI(0, 0, 0, 4, 0, 0)))); time.sleep(0.06)
+        i += 5
     elif c == 'mmove':  # relative mouse move in 20 steps (turns the camera)
         dx, dy = int(a[i+1]), int(a[i+2])
         for _ in range(20): send(INP(type=0, u=U_(mi=MI(dx // 20, dy // 20, 0, 1, 0, 0)))); time.sleep(0.01)

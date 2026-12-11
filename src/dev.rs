@@ -184,6 +184,11 @@ pub fn tick() {
                 out(dev, &cmd);
             }
             // mapzoom <metres per pixel>
+            "mapat" => {
+                let f = |i: usize| a.get(i).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
+                *crate::ui::mapview::DEV_CENTER.lock().unwrap() = Some((f(1), f(2), f(3) as u8));
+                out(dev, &cmd);
+            }
             "mapzoom" => {
                 let v: f32 = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(2.0);
                 crate::ui::mapview::DEV_ZOOM.store(v.to_bits(), Ordering::Relaxed);

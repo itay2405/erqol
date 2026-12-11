@@ -90,24 +90,30 @@ pub struct UiState {
 }
 
 /// Where the guidance points right now: along the walking route when there is one, else straight.
-struct Aim { pos: GPos, dist: f32, note: Option<String>, route: Option<std::sync::Arc<crate::nav::Route>>, next: usize }
+struct Aim { pos: GPos, dist: f32, note: Option<String>, /// You're at the spot the note is about (auto-walk hands over).
+    act: bool, route: Option<std::sync::Arc<crate::nav::Route>>, next: usize }
 
 fn aim(d: &UiData, t: &Waypoint) -> Option<Aim> {
     let p = d.player.filter(|p| p.world == t.pos.world)?;
-    let straight = Aim { pos: t.pos, dist: p.dist2d(&t.pos), note: None, route: None, next: 0 };
+    let straight = Aim { pos: t.pos, dist: p.dist2d(&t.pos), note: None, act: false, route: None, next: 0 };
     let Some(r) = crate::nav::route_to(&t.pos) else { return Some(straight) };
     let Some((pos, mut dist, next)) = crate::nav::progress(&r, &p) else { return Some(straight) };
     let mut note = None;
+    let mut act = false;
     if r.partial {
         let end = r.pts[r.pts.len() - 1];
         dist += end.dist2d(&t.pos);
-        if p.dist2d(&end) < 30.0 { note = Some("No known way on foot from here: look for a lift, ladder or portal".to_string()); }
+        if p.dist2d(&end) < 30.0 { note = Some("No known way on foot from here: look for a lift, ladder or portal".to_string()); act = true; }
     }
-    // A lift / portal / drop you used before is next on the route.
-    if let Some(k) = (next..r.pts.len()).find(|&k| r.hops[k] == crate::nav::Hop::Learned) {
-        if r.pts[k - 1].dist2d(&p) < 25.0 { note = Some("Use the lift, ladder or portal here (you took it before)".into()); }
+    // A lift, ladder, drop or a way you found before is next on the route: say what to do there.
+    if let Some(k) = (next.max(1)..r.pts.len()).find(|&k| r.hops[k].stops() || (r.hops[k].special() && r.pts[k - 1].dist2d(&p) < 25.0)) {
+        let (a, b) = (r.pts[k - 1], r.pts[k]);
+        let d = a.dist2d(&p);
+        let verb = r.hops[k].verb(b.y > a.y);
+        if d < 25.0 { note = Some(verb.to_string()); act = r.hops[k].stops(); }
+        else if d < 150.0 && r.hops[k].stops() { note = Some(format!("{verb} in {}", dist_label(d))); }
     }
-    Some(Aim { pos, dist, note, route: Some(r), next })
+    Some(Aim { pos, dist, note, act, route: Some(r), next })
 }
 
 /// Auto-walk state: steering along the route with the left stick of erqol's virtual pad.
@@ -243,7 +249,7 @@ fn auto_walk(st: &mut UiState, d: &UiData, cam: Option<&Cam>, tgt: Option<&Waypo
         st.toasts.push((head.into(), body, now));
     };
     if p.dist2d(&t.pos) < 10.0 && (p.y - t.pos.y).abs() < 12.0 { return end(st, "Arrived", t.label.clone()); }
-    if let Some(n) = &a.note { return end(st, "Auto-walk stopped", n.clone()); }
+    if let Some(n) = a.note.as_ref().filter(|_| a.act) { return end(st, "Auto-walk stopped", n.clone()); }
     // Every 3 s: if you barely moved, jump once; if still stuck, give control back.
     if let Some((lp, lt)) = st.walk.last {
         if now - lt > 3.0 {
@@ -683,6 +689,14 @@ fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w
             }
         }
     }
+    for pt in crate::nav::portals() {
+        for (end, other) in [(pt.lo, pt.hi), (pt.hi, pt.lo)] {
+            if end.world != p.world || mapview::layer_at(&end) != d.map_layer || (mapview::layer_at(&other) == d.map_layer && end.y > other.y) { continue; }
+            let (m, len) = to_map(&end);
+            if len > r - 6.0 * s { continue; }
+            mapview::portal_icon(&dl, m, pt.lift, 0.8 * s);
+        }
+    }
     for pl in &d.places {
         // Same map layer only: the underground and the surface share coordinates.
         let Some(q) = pl.pos.filter(|q| q.world == p.world && pl.layer == d.map_layer) else { continue };
@@ -719,7 +733,7 @@ fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w
             let mut prev = c;
             for k in a.next..rt.pts.len() {
                 let (q, _) = to_map(&rt.pts[k]);
-                let dashed = rt.hops[k] == crate::nav::Hop::Learned;
+                let dashed = rt.hops[k].special();
                 let q2 = if inside(q) { q } else {
                     // Clip the segment to the circle.
                     let (mut lo, mut hi) = (0.0f32, 1.0f32);
@@ -840,7 +854,7 @@ fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, aim: Option<&Aim>,
         let mut walked = 0.0;
         let mut next_dot = 6.0;
         for k in a.next..r.pts.len() {
-            if r.hops[k] == crate::nav::Hop::Learned { break; }
+            if r.hops[k].stops() { break; }
             let q = r.pts[k];
             let l = prev.dist2d(&q);
             while next_dot <= walked + l && next_dot < 120.0 {

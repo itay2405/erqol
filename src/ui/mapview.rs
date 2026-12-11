@@ -12,6 +12,8 @@ use crate::{
 
 /// Dev harness: requested metres-per-pixel (f32 bits, 0 = none).
 pub static DEV_ZOOM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// Dev: centre the map on a world x/z (and its layer).
+pub static DEV_CENTER: std::sync::Mutex<Option<(f32, f32, u8)>> = std::sync::Mutex::new(None);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Hit { Place, Pin(usize), Waypoint }
@@ -27,11 +29,12 @@ pub struct MapState {
     show_bosses: bool,
     hide_done: bool,
     show_inside: bool,
+    show_portals: bool,
 }
 
 impl Default for MapState {
     fn default() -> Self {
-        Self { cx: 0.0, cz: 0.0, mpp: 2.0, layer: 0, init: false, show_graces: true, show_bosses: true, hide_done: false, show_inside: true }
+        Self { cx: 0.0, cz: 0.0, mpp: 2.0, layer: 0, init: false, show_graces: true, show_bosses: true, hide_done: false, show_inside: true, show_portals: true }
     }
 }
 
@@ -46,6 +49,25 @@ pub fn inside_ring(dl: &imgui::DrawListMut, s: [f32; 2], r: f32) {
     dl.add_circle(s, r + 1.0, c32([20, 10, 30], 0.85)).thickness(3.5).build();
     dl.add_circle(s, r, c32([185, 140, 255], 1.0)).thickness(2.0).build();
 }
+
+/// Lift (box with up/down arrows) or ladder (rails and rungs) icon.
+pub fn portal_icon(dl: &imgui::DrawListMut, s: [f32; 2], lift: bool, k: f32) {
+    let r = 5.5 * k;
+    dl.add_rect([s[0] - r - 1.0, s[1] - r - 1.0], [s[0] + r + 1.0, s[1] + r + 1.0], c32([20, 16, 10], 0.9)).filled(true).rounding(2.0 * k).build();
+    let col = c32([150, 210, 190], 1.0);
+    if lift {
+        let a = r * 0.7;
+        dl.add_triangle([s[0], s[1] - r + 0.5], [s[0] + a, s[1] - 1.0 * k], [s[0] - a, s[1] - 1.0 * k], col).filled(true).build();
+        dl.add_triangle([s[0] - a, s[1] + 1.0 * k], [s[0] + a, s[1] + 1.0 * k], [s[0], s[1] + r - 0.5], col).filled(true).build();
+    } else {
+        let x = r * 0.55;
+        for sx in [-x, x] { dl.add_line([s[0] + sx, s[1] - r + 1.0], [s[0] + sx, s[1] + r - 1.0], col).thickness(1.4 * k).build(); }
+        for t in [-0.45, 0.0, 0.45] { dl.add_line([s[0] - x, s[1] + r * t], [s[0] + x, s[1] + r * t], col).thickness(1.2 * k).build(); }
+    }
+}
+
+/// Map layer of a point: Realm of Shadow, the underground (well below the surface) or the Lands Between.
+pub fn layer_at(p: &GPos) -> u8 { if p.world == 61 { 2 } else if p.y < -150.0 { 1 } else { 0 } }
 
 fn world_of(layer: u8) -> u8 { if layer == 2 { 61 } else { 60 } }
 fn pin_layer(p: &Pin) -> u8 { if p.world == 61 { 2 } else { p.layer } }
@@ -63,6 +85,7 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
     }
     let z = DEV_ZOOM.swap(0, std::sync::atomic::Ordering::Relaxed);
     if z != 0 { m.mpp = f32::from_bits(z).clamp(MPP_MIN, MPP_MAX); }
+    if let Some((x, zz, l)) = DEV_CENTER.lock().unwrap().take() { (m.cx, m.cz, m.layer) = (x, zz, l); }
     // Toolbar.
     for (i, name) in LAYERS.iter().enumerate() {
         if i > 0 { ui.same_line(); }
@@ -81,6 +104,8 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
     ui.checkbox("Hide found/defeated", &mut m.hide_done);
     ui.same_line();
     ui.checkbox("Inside caves & dungeons", &mut m.show_inside);
+    ui.same_line();
+    ui.checkbox("Lifts & ladders", &mut m.show_portals);
     ui.same_line();
     ui.text_colored([0.72, 0.55, 1.0, 1.0], "\u{25cb}");
     ui.same_line_with_spacing(0.0, 4.0);
@@ -114,7 +139,7 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
     m.cx = m.cx.clamp(ORIGIN_X - 500.0, ORIGIN_X + SPAN + 500.0);
     m.cz = m.cz.clamp(ORIGIN_Z - 500.0, ORIGIN_Z + SPAN + 500.0);
     let (cx, cz, mpp, layer) = (m.cx, m.cz, m.mpp, m.layer);
-    let (show_graces, show_bosses, hide_done, show_inside) = (m.show_graces, m.show_bosses, m.hide_done, m.show_inside);
+    let (show_graces, show_bosses, hide_done, show_inside, show_portals) = (m.show_graces, m.show_bosses, m.hide_done, m.show_inside, m.show_portals);
     let to_s = |x: f32, z: f32| [c[0] + (x - cx) / mpp, c[1] - (z - cz) / mpp];
     let to_w = |s: [f32; 2]| (cx + (s[0] - c[0]) * mpp, cz - (s[1] - c[1]) * mpp);
 
@@ -148,7 +173,7 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
                 for k in next..r.pts.len() {
                     let q = to_s(r.pts[k].x, r.pts[k].z);
                     if let Some(a) = prev {
-                        let learned = r.hops[k] == crate::nav::Hop::Learned;
+                        let learned = r.hops[k].special();
                         dl.add_line(a, q, c32([20, 16, 10], 0.7)).thickness(5.0).build();
                         dl.add_line(a, q, c32([255, 214, 120], if learned { 0.45 } else { 0.95 })).thickness(2.6).build();
                     }
@@ -207,6 +232,21 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
             let status_where = match pl.inside { 2 => "  [inside a cave / catacomb / tunnel]", 1 => "  [inside a legacy dungeon]", _ => "" };
             let status = match (pl.kind, pl.done) { (Kind::Grace, true) => "  (found)", (Kind::Boss, true) => "  (defeated)", (Kind::Item, true) => "  (picked up)", _ => "" };
             consider(s, &format!("{}{}{}{}", pl.name, if pl.region.is_empty() { String::new() } else { format!(" - {}", pl.region) }, status, status_where), pos, Hit::Place);
+        }
+        // Lifts always; ladders once zoomed in (there are many).
+        if show_portals {
+            for pt in crate::nav::portals() {
+                if !pt.lift && mpp > 1.5 { continue; }
+                // Each end on its own layer (a lift from the underground shows on both maps).
+                for (end, other) in [(pt.lo, pt.hi), (pt.hi, pt.lo)] {
+                    if layer_at(&end) != layer || (layer_at(&other) == layer && end.y > other.y) { continue; }
+                    let s = to_s(end.x, end.z);
+                    if s[0] < p0[0] || s[1] < p0[1] || s[0] > p1[0] || s[1] > p1[1] { continue; }
+                    portal_icon(&dl, s, pt.lift, 1.0);
+                    let rise = pt.hi.y - pt.lo.y;
+                    consider(s, &format!("{}  ({:.0} m {})", if pt.lift { "Lift" } else { "Ladder" }, rise, if end.y < other.y { "up" } else { "down" }), end, Hit::Place);
+                }
+            }
         }
         for (pi, pin) in st.pins().iter().enumerate().filter(|(_, p)| pin_layer(p) == layer) {
             let s = to_s(pin.x, pin.z);

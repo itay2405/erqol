@@ -8,7 +8,16 @@ use super::{hud, matches, UiState, Waypoint};
 use crate::{quests::{choices, Choice, QuestView}, world::UiData};
 
 #[derive(Default)]
-pub struct FlowState { filter: u8, only_started: bool, pub spoilers: bool, sel: Option<String> }
+pub struct FlowState {
+    filter: u8,
+    only_started: bool,
+    pub spoilers: bool,
+    sel: Option<String>,
+    /// false: all questlines side by side (the overview), true: one questline in detail.
+    detail: bool,
+    /// Where the left button went down (a click is a release that barely moved).
+    press: [f32; 2],
+}
 
 const GROUPS: [(&str, &str); 4] = [("Main Story", "Main story"), ("Ending", "Endings"), ("NPC Quest", "NPC questlines"), ("Shadow of the Erdtree", "Shadow of the Erdtree")];
 
@@ -24,6 +33,29 @@ fn status(q: &QuestView) -> (&'static str, [u8; 3]) {
 }
 
 pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
+    // Mode switch (segmented).
+    for (k, n) in ["All questlines", "One questline"].iter().enumerate() {
+        if k > 0 { ui.same_line_with_spacing(0.0, 2.0); }
+        let on = st.flow.detail == (k == 1);
+        let _c = on.then(|| (ui.push_style_color(super::imgui::StyleColor::Button, [0.46, 0.38, 0.23, 1.0]), ui.push_style_color(super::imgui::StyleColor::Text, [1.0, 0.95, 0.85, 1.0])));
+        if ui.button_with_size(n, [150.0, 0.0]) { st.flow.detail = k == 1; }
+    }
+    if !st.flow.detail {
+        ui.same_line_with_spacing(0.0, 24.0);
+        let names = ["Everything", "Main story & endings", "NPC questlines", "Shadow of the Erdtree"];
+        ui.set_next_item_width(220.0);
+        if let Some(_c) = ui.begin_combo("##ovfilter", names[st.flow.filter as usize]) {
+            for (i, n) in names.iter().enumerate() {
+                if ui.selectable_config(n).selected(st.flow.filter == i as u8).build() { st.flow.filter = i as u8; }
+            }
+        }
+        ui.same_line();
+        ui.checkbox("Only started", &mut st.flow.only_started);
+        ui.same_line();
+        ui.checkbox("Show choices I haven't reached", &mut st.flow.spoilers);
+        overview(ui, st, d);
+        return;
+    }
     let h = ui.content_region_avail()[1];
     let lw = (ui.content_region_avail()[0] * 0.26).max(260.0);
     ui.child_window("flow_list").size([lw, h]).build(|| list(ui, st, d));
@@ -275,3 +307,257 @@ fn chart(ui: &Ui, st: &mut UiState, d: &UiData, q: &QuestView) {
 }
 
 fn rgba(c: [u8; 3]) -> [f32; 4] { [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0] }
+
+// ---------------------------------------------------------------- Overview (all questlines side by side)
+
+/// Bosses that every questline is measured against: steps about them line up across columns as one ribbon.
+const MILESTONES: [(&str, &str); 9] = [("godrick", "Godrick"), ("rennala", "Rennala"), ("radahn", "Radahn"), ("rykard", "Rykard"),
+    ("morgott", "Morgott"), ("fire giant", "the Fire Giant"), ("maliketh", "Maliketh"), ("malenia", "Malenia"), ("mohg", "Mohg")];
+
+/// Column colours: muted, distinct, readable under light text (one per questline, cycling).
+const COLS: [[u8; 3]; 12] = [[176, 168, 92], [196, 150, 52], [64, 120, 72], [168, 92, 156], [70, 132, 190], [96, 110, 140],
+    [150, 70, 80], [120, 84, 170], [186, 120, 64], [80, 150, 150], [140, 140, 140], [170, 110, 120]];
+
+fn milestone(text: &str) -> Option<usize> {
+    let t = text.to_lowercase();
+    MILESTONES.iter().position(|(k, _)| t.contains(&format!("defeat {k}")) || t.contains(&format!("defeat starscourge {k}")) || t.contains(&format!("after {k}")))
+}
+
+fn is_boss(text: &str) -> bool { let t = text.to_lowercase(); t.starts_with("defeat ") || t.starts_with("assassinate ") }
+
+/// Dashed rectangle outline (missable steps, like the guide's dotted boxes).
+fn dashed(dl: &super::imgui::DrawListMut, a: [f32; 2], b: [f32; 2], col: super::imgui::ImColor32) {
+    let seg = |p: [f32; 2], q: [f32; 2]| {
+        let l = ((q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2)).sqrt();
+        let n = (l / 6.0) as i32;
+        for i in (0..n).step_by(2) {
+            let (u, v) = (i as f32 / n as f32, ((i + 1) as f32 / n as f32).min(1.0));
+            dl.add_line([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u], [p[0] + (q[0] - p[0]) * v, p[1] + (q[1] - p[1]) * v], col).thickness(1.4).build();
+        }
+    };
+    seg(a, [b[0], a[1]]); seg([b[0], a[1]], b); seg(b, [a[0], b[1]]); seg([a[0], b[1]], a);
+}
+
+fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
+    let kinds: &[&str] = match st.flow.filter { 1 => &["Main Story", "Ending"], 2 => &["NPC Quest"], 3 => &["Shadow of the Erdtree"], _ => &["Main Story", "NPC Quest", "Ending", "Shadow of the Erdtree"] };
+    let mut qs: Vec<&QuestView> = d.quests.iter()
+        .filter(|q| kinds.contains(&q.kind.as_str()) && (!st.flow.only_started || q.started) && matches(&st.query, &[&q.name, &q.region, &q.summary]))
+        .collect();
+    // Like the guide: NPC questlines first, then the story, endings and the DLC.
+    qs.sort_by_key(|q| ["NPC Quest", "Main Story", "Ending", "Shadow of the Erdtree"].iter().position(|k| *k == q.kind).unwrap_or(9));
+    if qs.is_empty() { ui.text_disabled("No questlines match."); return; }
+    let spoil = st.flow.spoilers;
+    let lh = ui.text_line_height();
+    let (cw, pad, gap_x, gap_y) = (196.0f32, 7.0f32, 26.0f32, 22.0f32);
+
+    // Items per column: steps plus reached choices. Rows line up on milestone bosses (the guide's ribbons).
+    enum It<'a> { Step(usize), Choice(&'a Choice) }
+    let cols: Vec<Vec<It>> = qs.iter().map(|q| {
+        let mut v = vec![];
+        for i in 0..q.steps.len() {
+            v.push(It::Step(i));
+            for c in choices().iter().filter(|c| c.quest == q.id && c.step == i && (spoil || seen(d, c))) { v.push(It::Choice(c)); }
+        }
+        v
+    }).collect();
+    let mut rows: Vec<Vec<usize>> = cols.iter().map(|c| (0..c.len()).collect()).collect();
+    for m in 0..MILESTONES.len() {
+        let at: Vec<Option<usize>> = cols.iter().enumerate().map(|(k, c)| c.iter().position(|it| matches!(it, It::Step(i) if milestone(&qs[k].steps[*i].text) == Some(m)))).collect();
+        let target = at.iter().enumerate().filter_map(|(k, a)| a.map(|i| rows[k][i])).max();
+        let Some(target) = target else { continue };
+        for (k, a) in at.iter().enumerate() {
+            let Some(i) = *a else { continue };
+            let shift = target - rows[k][i];
+            for r in &mut rows[k][i..] { *r += shift; }
+        }
+    }
+    let nrows = rows.iter().filter_map(|r| r.last().map(|x| x + 1)).max().unwrap_or(0);
+    // Box text and heights; each row is as tall as its tallest box.
+    let texts: Vec<Vec<Vec<String>>> = cols.iter().enumerate().map(|(k, c)| c.iter().map(|it| match it {
+        It::Step(i) => hud::wrap_px(ui, &qs[k].steps[*i].text, cw - 2.0 * pad - 6.0),
+        It::Choice(c) => hud::wrap_px(ui, &format!("Choice: {}", c.question), cw - 2.0 * pad - 30.0),
+    }).collect()).collect();
+    let mut row_h = vec![0.0f32; nrows];
+    for (k, c) in texts.iter().enumerate() { for (i, t) in c.iter().enumerate() { row_h[rows[k][i]] = row_h[rows[k][i]].max(t.len() as f32 * lh + 2.0 * pad); } }
+    for h in &mut row_h { *h = h.max(lh + 2.0 * pad); }
+    let header_h = 2.0 * lh + 22.0;
+    let mut row_y = vec![0.0f32; nrows + 1];
+    for r in 0..nrows { row_y[r + 1] = row_y[r] + row_h[r] + gap_y; }
+    let end_y = row_y[nrows] + 10.0;
+    let unlocks = |q: &QuestView| -> Vec<&str> {
+        d.quests.iter().filter(|e| e.kind == "Ending" && e.id != q.id && e.steps.iter().any(|s| s.requires.as_deref() == Some(&q.id))).map(|e| e.name.as_str()).collect()
+    };
+    let total_w = qs.len() as f32 * (cw + gap_x) + 40.0;
+    let total_h = header_h + end_y + 4.0 * lh + 60.0;
+
+    // Legend.
+    let legend = [("\u{2713} done", [130u8, 186, 116]), ("\u{25c6} next", hud::GOLD), ("\u{2715} lost", hud::EMBER), ("dashed = missable", hud::DIM), ("gold ribbon = boss / milestone", hud::GOLD), ("\u{25c7} choice", hud::GOLD)];
+    for (k, (t, c)) in legend.iter().enumerate() { if k > 0 { ui.same_line_with_spacing(0.0, 18.0); } ui.text_colored(rgba(*c), t); }
+    ui.same_line_with_spacing(0.0, 18.0);
+    ui.text_disabled("Drag to pan  \u{b7}  click a box for its waypoint  \u{b7}  click a name to open it");
+
+    let mut tip: Option<String> = None;
+    let mut set_wp: Option<Waypoint> = None;
+    let mut open: Option<String> = None;
+    let mut press = st.flow.press;
+    ui.child_window("flow_overview").horizontal_scrollbar(true).build(|| {
+        // The canvas is one invisible button: dragging it pans (and doesn't move the window).
+        let o = ui.cursor_screen_pos();
+        ui.invisible_button("##flowcanvas", [total_w, total_h]);
+        if ui.is_item_active() && ui.is_mouse_dragging(MouseButton::Left) {
+            let dlt = ui.io().mouse_delta;
+            ui.set_scroll_x(ui.scroll_x() - dlt[0]);
+            ui.set_scroll_y(ui.scroll_y() - dlt[1]);
+        }
+        let dragging = ui.is_mouse_dragging(MouseButton::Left);
+        let view = (ui.window_pos(), [ui.window_pos()[0] + ui.window_size()[0], ui.window_pos()[1] + ui.window_size()[1]]);
+        let dl = ui.get_window_draw_list();
+        let mouse = ui.io().mouse_pos;
+        let hovered = ui.is_window_hovered();
+        let inside = |a: [f32; 2], b: [f32; 2]| hovered && mouse[0] >= a[0] && mouse[0] <= b[0] && mouse[1] >= a[1] && mouse[1] <= b[1];
+        if ui.is_mouse_clicked(MouseButton::Left) { press = mouse; }
+        let clicked = ui.is_mouse_released(MouseButton::Left) && !dragging && (mouse[0] - press[0]).powi(2) + (mouse[1] - press[1]).powi(2) < 16.0;
+        let x_of = |k: usize| o[0] + 20.0 + k as f32 * (cw + gap_x);
+        let y0 = o[1] + header_h;
+        // Milestone ribbons across every column that has the milestone.
+        for m in 0..MILESTONES.len() {
+            let hits: Vec<(usize, usize)> = cols.iter().enumerate().filter_map(|(k, c)| c.iter().position(|it| matches!(it, It::Step(i) if milestone(&qs[k].steps[*i].text) == Some(m))).map(|i| (k, rows[k][i]))).collect();
+            if hits.len() < 2 { continue; }
+            let r = hits[0].1;
+            let (xa, xb) = (x_of(hits.iter().map(|h| h.0).min().unwrap()) - 10.0, x_of(hits.iter().map(|h| h.0).max().unwrap()) + cw + 10.0);
+            let ym = y0 + row_y[r] + row_h[r] * 0.5;
+            dl.add_rect([xa, ym - 4.0], [xb, ym + 4.0], hud::c(hud::GOLD, 0.18)).filled(true).build();
+            dl.add_line([xa, ym - 4.0], [xb, ym - 4.0], hud::c(hud::GOLD, 0.35)).build();
+            dl.add_line([xa, ym + 4.0], [xb, ym + 4.0], hud::c(hud::GOLD, 0.35)).build();
+        }
+        for (k, q) in qs.iter().enumerate() {
+            let x = x_of(k);
+            if x > view.1[0] + 40.0 || x + cw < view.0[0] - 40.0 { continue; }
+            let col = COLS[k % COLS.len()];
+            let next = q.next_index().filter(|_| q.ended.is_none() && q.started);
+            // Column spine.
+            let cx = x + cw * 0.5;
+            dl.add_line([cx, o[1] + header_h - 12.0], [cx, y0 + end_y], hud::c(col, 0.35)).thickness(2.0).build();
+            for (i, it) in cols[k].iter().enumerate() {
+                let r = rows[k][i];
+                let (a, b) = ([x, y0 + row_y[r]], [x + cw, y0 + row_y[r] + row_h[r]]);
+                if b[1] < view.0[1] - 20.0 || a[1] > view.1[1] + 20.0 { continue; }
+                let lines = &texts[k][i];
+                let ty = a[1] + (row_h[r] - lines.len() as f32 * lh) * 0.5;
+                match it {
+                    It::Step(si) => {
+                        let s = &q.steps[*si];
+                        let lost = q.ended.is_some() && !s.done;
+                        let is_next = next == Some(*si);
+                        let boss = is_boss(&s.text);
+                        let missable = s.text.to_lowercase().contains("missable");
+                        let fill = if s.done { [26, 38, 24] } else if lost { [44, 22, 18] } else if boss { [58, 46, 20] } else { [col[0] / 4 + 12, col[1] / 4 + 12, col[2] / 4 + 12] };
+                        let edge = if s.done { [130, 186, 116] } else if lost { hud::EMBER } else if is_next || boss { hud::GOLD } else { col };
+                        let hov = inside(a, b);
+                        if is_next { dl.add_rect([a[0] - 3.0, a[1] - 3.0], [b[0] + 3.0, b[1] + 3.0], hud::c(hud::GOLD, 0.25)).rounding(6.0).thickness(4.0).build(); }
+                        if boss {
+                            // Ribbon: notched ends like the guide's boss banners.
+                            let n = 8.0;
+                            dl.add_rect([a[0] + n, a[1]], [b[0] - n, b[1]], hud::c(fill, 0.97)).filled(true).build();
+                            for (xe, dir) in [(a[0], 1.0f32), (b[0], -1.0f32)] {
+                                dl.add_triangle([xe, a[1]], [xe + dir * n, a[1]], [xe + dir * n, (a[1] + b[1]) * 0.5], hud::c(fill, 0.97)).filled(true).build();
+                                dl.add_triangle([xe, b[1]], [xe + dir * n, b[1]], [xe + dir * n, (a[1] + b[1]) * 0.5], hud::c(fill, 0.97)).filled(true).build();
+                            }
+                            dl.add_line([a[0] + n, a[1]], [b[0] - n, a[1]], hud::c(edge, 0.9)).thickness(1.4).build();
+                            dl.add_line([a[0] + n, b[1]], [b[0] - n, b[1]], hud::c(edge, 0.9)).thickness(1.4).build();
+                        } else {
+                            dl.add_rect(a, b, hud::c(fill, 0.97)).filled(true).rounding(4.0).build();
+                            if missable && !s.done { dashed(&dl, a, b, hud::c(edge, 0.9)); }
+                            else { dl.add_rect(a, b, hud::c(if hov { hud::TEXT } else { edge }, if hov || is_next { 1.0 } else { 0.6 })).rounding(4.0).thickness(if is_next { 1.8 } else { 1.0 }).build(); }
+                        }
+                        let tcol = if s.done { [190, 214, 180] } else if lost { [210, 160, 150] } else { [236, 228, 212] };
+                        for (j, l) in lines.iter().enumerate() {
+                            let w = ui.calc_text_size(l)[0];
+                            hud::text(&dl, [a[0] + (cw - w) * 0.5, ty + lh * j as f32], tcol, 1.0, l);
+                        }
+                        let mark = if s.done { Some(("\u{2713}", [130u8, 186, 116])) } else if lost { Some(("\u{2715}", hud::EMBER)) } else { None };
+                        if let Some((g, c)) = mark {
+                            let ctr = [b[0] - 4.0, a[1] + 4.0];
+                            dl.add_circle(ctr, 10.0, hud::c([16, 14, 12], 1.0)).filled(true).build();
+                            dl.add_circle(ctr, 10.0, hud::c(c, 0.9)).thickness(1.4).build();
+                            let gs = ui.calc_text_size(g);
+                            hud::text(&dl, [ctr[0] - gs[0] * 0.5, ctr[1] - gs[1] * 0.5], c, 1.0, g);
+                        }
+                        if hov {
+                            let mut t = format!("{}\n{}", q.name, s.text);
+                            if let Some(l) = &s.at_label { t += &format!("\n\u{25c6} {l}"); }
+                            if let Some(w) = s.warn.as_ref().filter(|_| !s.done) { t += &format!("\n\u{26a0} {w}"); }
+                            t += if s.done { "\nDone" } else if lost { "\nLost: this questline has ended" } else if is_next { "\nNext step" } else { "\nLater" };
+                            if s.at.is_some() { t += "\nClick: set the waypoint here"; }
+                            tip = Some(t);
+                            if clicked { if let (Some(p), Some(l)) = (s.at, &s.at_label) { set_wp = Some(Waypoint { label: format!("{}: {l}", q.name), pos: p }); } }
+                        }
+                        // "Needs first": a line in that questline's colour from its column to this box.
+                        if let Some(rk) = s.requires.as_deref().and_then(|r| qs.iter().position(|x| x.id == r)) {
+                            let rc = COLS[rk % COLS.len()];
+                            let from = [x_of(rk) + if rk < k { cw } else { 0.0 }, y0 + end_y];
+                            let to = [if rk < k { a[0] } else { b[0] }, (a[1] + b[1]) * 0.5];
+                            let mid = [to[0] + if rk < k { -14.0 } else { 14.0 }, to[1]];
+                            dl.add_bezier_curve(from, [from[0], to[1]], [from[0], to[1]], mid, hud::c(rc, if hov { 0.9 } else { 0.28 })).thickness(if hov { 2.0 } else { 1.2 }).build();
+                            dl.add_line(mid, to, hud::c(rc, if hov { 0.9 } else { 0.28 })).thickness(1.2).build();
+                        }
+                    }
+                    It::Choice(c) => {
+                        let made = d.choices_made.get(&c.id).copied();
+                        let dc = if made.is_some() { [130, 186, 116] } else { hud::GOLD };
+                        let ctr = [a[0] + 14.0, (a[1] + b[1]) * 0.5];
+                        dl.add_rect(a, b, hud::c([30, 26, 18], 0.95)).filled(true).rounding(4.0).build();
+                        hud::diamond(&dl, ctr, 9.0, hud::c(dc, 1.0), true);
+                        for (j, l) in lines.iter().enumerate() { hud::text(&dl, [a[0] + 30.0, ty + lh * j as f32], dc, 1.0, l); }
+                        if inside(a, b) {
+                            let mut t = format!("{}\n", c.question);
+                            for (oi, op) in c.option.iter().enumerate() { t += &format!("\n{} {}: {}", if made == Some(oi) { "\u{2713}" } else { "\u{25c7}" }, op.label, op.result); }
+                            tip = Some(t + "\n\nOpen the questline to plan this choice");
+                            if clicked { open = Some(q.id.clone()); }
+                        }
+                    }
+                }
+            }
+            // The end of the line, on one row for every column (the guide's ENDS row).
+            let (ea, eb) = ([x + 14.0, y0 + end_y], [x + cw - 14.0, y0 + end_y + 2.0 * lh + 12.0]);
+            let (et, ec) = if q.ended.is_some() { ("Ended early", hud::EMBER) } else if q.complete() { ("Complete", [130, 186, 116]) } else { ("Ends", hud::DIM) };
+            dl.add_rect(ea, eb, hud::c([col[0] / 3, col[1] / 3, col[2] / 3], 0.95)).filled(true).rounding(5.0).build();
+            dl.add_rect(ea, eb, hud::c(ec, 0.9)).rounding(5.0).thickness(1.6).build();
+            let l1 = format!("{} {et}", if q.complete() { "\u{2713}" } else if q.ended.is_some() { "\u{2715}" } else { "\u{25c7}" });
+            let w1 = ui.calc_text_size(&l1)[0];
+            hud::text(&dl, [x + (cw - w1) * 0.5, ea[1] + 6.0], ec, 1.0, &l1);
+            let short = hud::wrap_px(ui, &q.name, cw - 40.0).into_iter().next().unwrap_or_default();
+            let w2 = ui.calc_text_size(&short)[0];
+            hud::text(&dl, [x + (cw - w2) * 0.5, ea[1] + 6.0 + lh], hud::DIM, 0.95, &short);
+            if inside(ea, eb) { tip = Some(q.ended.clone().unwrap_or_else(|| if q.complete() { "Questline complete".into() } else { "Where this questline ends".into() })); }
+            // Endings it unlocks, under the row.
+            for (j, e) in unlocks(q).iter().enumerate() {
+                let t = format!("Unlocks: {e}");
+                let lines = hud::wrap_px(ui, &t, cw - 20.0);
+                for (m, l) in lines.iter().enumerate() {
+                    let w = ui.calc_text_size(l)[0];
+                    hud::text(&dl, [x + (cw - w) * 0.5, eb[1] + 8.0 + lh * (j * 2 + m) as f32], [170, 200, 240], 1.0, l);
+                }
+            }
+            // Header banner, drawn last and pinned to the top while you scroll down (like a table header).
+            let top = o[1].max(view.0[1]);
+            let (ha, hb) = ([x, top], [x + cw, top + header_h - 12.0]);
+            dl.add_rect(ha, hb, hud::c([col[0] / 3, col[1] / 3, col[2] / 3], 1.0)).filled(true).rounding(6.0).build();
+            dl.add_rect(ha, [hb[0], ha[1] + 4.0], hud::c(col, 1.0)).filled(true).rounding(2.0).build();
+            let hh = inside(ha, hb);
+            dl.add_rect(ha, hb, hud::c(if hh { hud::TEXT } else { col }, if hh { 1.0 } else { 0.7 })).rounding(6.0).thickness(1.2).build();
+            let name = hud::wrap_px(ui, &q.name, cw - 16.0).into_iter().next().unwrap_or_default();
+            let tw = ui.calc_text_size(&name)[0];
+            hud::text(&dl, [x + (cw - tw) * 0.5, top + 8.0], [245, 236, 214], 1.0, &name);
+            let (gl, gc) = status(q);
+            let sub = format!("{gl}  {}/{}", q.done, q.steps.len());
+            let sw = ui.calc_text_size(&sub)[0];
+            hud::text(&dl, [x + (cw - sw) * 0.5, top + 8.0 + lh], gc, 1.0, &sub);
+            if hh { tip = Some(format!("{}\n{}\nClick: open this questline", q.name, q.summary)); if clicked { open = Some(q.id.clone()); } }
+        }
+    });
+    if let Some(t) = tip { ui.tooltip(|| { ui.text(t); }); }
+    if let Some(w) = set_wp { st.waypoint = Some(w); }
+    st.flow.press = press;
+    if let Some(id) = open { st.flow.sel = Some(id); st.flow.detail = true; }
+}

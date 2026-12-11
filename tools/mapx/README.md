@@ -15,4 +15,8 @@ Rebuilds `Game/erqol/erqol_map.pak` (read-only access to the game archives; need
 
 - `hktag.py` reads Havok 2018 tagfiles; `navgraph.py` takes the player-size navmeshes (`n*.hkx` in each `.nvmhktbnd.dcx`),
   merges faces into ~16 m nodes per tile, drops flat placeholder sheets, stitches open edges across tiles and places legacy
-  dungeons with `WorldMapLegacyConvParam`. Format: `ERNV`, version 1, node/link counts, node positions, world ids, CSR links.
+  dungeons with `WorldMapLegacyConvParam` (tile ground inside a legacy dungeon's footprint is stitched to it too). Then
+  `portals.py` (run automatically) joins areas whose nodes nearly touch, and adds lifts and ladders: every asset flagged
+  "move object" or "ladder" in `AssetEnvironmentGeometryParam`, plus the two Grand Lifts (by their graces), linking the
+  heights walking can't connect. Format: `ERNV`, version 2, node/link counts, node positions, world ids, CSR links
+  (bit 31: one-way), then the lift/ladder table (u32 count; u8 kind 1 lift / 2 ladder, u8 world, 2 pad, bottom xyz, top xyz).

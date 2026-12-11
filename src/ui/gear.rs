@@ -1,6 +1,6 @@
 //! Magic Storage's gear views: every equipment slot at a glance (click one to fill it), saved
 //! loadouts (one click puts a whole set back on), and an armor optimizer.
-use super::imgui::{self, Ui};
+use super::imgui::Ui;
 
 use super::{hud, UiState, DIM, GOLD};
 use crate::{equip::{self, Slot}, items::{self, Cat}, world::{InvItem, UiData}};
@@ -8,12 +8,14 @@ use crate::{equip::{self, Slot}, items::{self, Cat}, world::{InvItem, UiData}};
 #[derive(Default)]
 pub struct GearState {
     pick: Option<Slot>,
+    /// Open the picker this frame (opened from the window that owns the popup).
+    open_pick: bool,
     pick_q: String,
     new_name: String,
     loadouts: Option<Vec<Loadout>>,
     goal: usize,
-    /// 0 light, 1 medium, 2 heavy.
-    roll: u8,
+    /// Roll to stay under: 0 light, 1 medium (the default: most builds), 2 heavy. Stored shifted so 0 = medium.
+    roll_k: u8,
     result: Option<([Option<u32>; 4], f32)>,
 }
 
@@ -68,15 +70,24 @@ fn put(it: &InvItem, slot: Slot) {
 /// A slot card: small slot label over the item's name; click to choose what goes there.
 fn card(ui: &Ui, d: &UiData, g: &mut GearState, s: Slot, tag: &str, w: f32) {
     let now = in_slot(d, s);
-    let name = now.map_or("empty".to_string(), |i| short(&i.name, 22));
-    let _c = now.is_none().then(|| ui.push_style_color(imgui::StyleColor::Text, [0.55, 0.52, 0.47, 1.0]));
-    if ui.button_with_size(format!("{tag}\n{name}##card{}", equip::label(s)), [w, ui.text_line_height() * 2.0 + 14.0]) {
+    let lh = ui.text_line_height();
+    let size = [w, lh * 2.0 + 14.0];
+    let p = ui.cursor_screen_pos();
+    if ui.invisible_button(format!("##card{}", equip::label(s)), size) {
         g.pick = Some(s);
         g.pick_q.clear();
-        ui.open_popup("pick_item");
+        g.open_pick = true;
     }
-    drop(_c);
-    if ui.is_item_hovered() {
+    let hov = ui.is_item_hovered();
+    let dl = ui.get_window_draw_list();
+    let b = [p[0] + size[0], p[1] + size[1]];
+    dl.add_rect(p, b, hud::c(if now.is_some() { [44, 38, 28] } else { [28, 26, 23] }, 0.95)).filled(true).rounding(4.0).build();
+    dl.add_rect(p, b, hud::c(if hov { hud::GOLD } else { [90, 78, 58] }, if hov { 0.95 } else { 0.6 })).rounding(4.0).build();
+    if now.is_some() { dl.add_rect(p, [p[0] + 3.0, b[1]], hud::c(hud::GOLD, 0.8)).filled(true).rounding(2.0).build(); }
+    hud::text(&dl, [p[0] + 10.0, p[1] + 6.0], hud::DIM, 0.9, tag);
+    let name = now.map_or("Empty".to_string(), |i| { let mut n = i.name.to_string(); while n.len() > 1 && ui.calc_text_size(&n)[0] > w - 20.0 { n.pop(); } if n.len() < i.name.len() { n.pop(); n += "..."; } n });
+    hud::text(&dl, [p[0] + 10.0, p[1] + 6.0 + lh], if now.is_some() { hud::TEXT } else { [110, 104, 94] }, 1.0, &name);
+    if hov {
         ui.tooltip(|| {
             ui.text_colored(GOLD, equip::label(s));
             match now.and_then(|i| i.info.as_ref().map(|x| (i, x))) {
@@ -101,22 +112,35 @@ fn row(ui: &Ui, d: &UiData, g: &mut GearState, title: &str, slots: &[(Slot, Stri
 
 fn picker(ui: &Ui, d: &UiData, g: &mut GearState) {
     let Some(slot) = g.pick else { return };
+    if std::mem::take(&mut g.open_pick) { ui.open_popup("pick_item"); }
     ui.popup("pick_item", || {
         ui.text_colored(GOLD, format!("Choose for {}", equip::label(slot)));
-        ui.set_next_item_width(380.0);
+        ui.set_next_item_width(460.0);
         if ui.is_window_appearing() { ui.set_keyboard_focus_here(); }
         ui.input_text("##pq", &mut g.pick_q).hint("Filter...").build();
         let q = g.pick_q.to_lowercase();
         let mut list: Vec<&InvItem> = d.items.iter().filter(|i| !i.storage && i.info.as_ref().is_some_and(|x| items::fits(slot, x)))
             .filter(|i| q.is_empty() || i.name.to_lowercase().contains(&q)).collect();
-        list.sort_by(|a, b| a.name.cmp(&b.name));
-        ui.child_window("pick_list").size([380.0, 320.0]).build(|| {
+        // What's in this slot first, then by name.
+        let here = equip::label(slot);
+        list.sort_by(|a, b| (a.equipped != Some(here)).cmp(&(b.equipped != Some(here))).then(a.name.cmp(&b.name)));
+        let stats = d.stats;
+        ui.child_window("pick_list").size([460.0, 340.0]).build(|| {
             if in_slot(d, slot).is_some() && ui.selectable("(empty this slot)") { equip::request(slot, None); ui.close_current_popup(); }
             for it in &list {
                 let x = it.info.as_deref().unwrap();
                 let lvl = if x.level > 0 { format!(" +{}", x.level) } else { String::new() };
                 let mark = match it.equipped { Some(l) if l == equip::label(slot) => "\u{25c6} ", Some(_) => "\u{25c7} ", None => "" };
+                let p = ui.cursor_screen_pos();
                 if ui.selectable(format!("{mark}{}{lvl}##{}", it.name, it.handle)) { put(it, slot); ui.close_current_popup(); }
+                // Right column: attack rating with your stats for weapons, else weight.
+                let side = match &x.weapon {
+                    Some(w) => format!("{:.0} AR", items::attack(w, w.level, stats, false).iter().sum::<f32>()),
+                    None if x.weight > 0.0 => format!("{:.1}", x.weight),
+                    None => String::new(),
+                };
+                let sw = ui.calc_text_size(&side)[0];
+                ui.get_window_draw_list().add_text([p[0] + 440.0 - sw - 14.0, p[1]], hud::c(hud::DIM, 1.0), &side);
                 if ui.is_item_hovered() {
                     ui.tooltip(|| {
                         ui.text(format!("{}  \u{b7}  weight {:.1}", x.kind, x.weight));
@@ -243,12 +267,12 @@ pub fn optimizer(ui: &Ui, st: &mut UiState, d: &UiData) {
     ui.same_line_with_spacing(0.0, 24.0);
     for (k, n) in ["Light roll", "Medium roll", "Heavy roll"].iter().enumerate() {
         if k > 0 { ui.same_line(); }
-        if ui.radio_button_bool(n, g.roll == k as u8) { g.roll = k as u8; g.result = None; }
+        if ui.radio_button_bool(n, (g.roll_k + 1) % 3 == k as u8) { g.roll_k = (k as u8 + 2) % 3; g.result = None; }
     }
     let armor_slots = [equip::HEAD, equip::CHEST, equip::ARMS, equip::LEGS];
     let worn_armor: f32 = armor_slots.iter().filter_map(|s| in_slot(d, Slot::Gear(*s))).filter_map(|i| i.info.as_ref()).map(|i| i.weight).sum();
     let other = super::storage::equip_load(d) - worn_armor;
-    let ratio = [0.3, 0.7, 1.0][g.roll as usize];
+    let ratio = [0.3, 0.7, 1.0][((g.roll_k + 1) % 3) as usize];
     let budget = d.max_load * ratio - other;
     ui.text_colored(DIM, format!("Room for armor: {:.1} (max load {:.1} x {:.0}%, minus {:.1} of weapons and talismans)", budget.max(0.0), d.max_load, ratio * 100.0, other));
     let cats = [Cat::Head, Cat::Chest, Cat::Arms, Cat::Legs];
