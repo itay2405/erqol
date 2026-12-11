@@ -37,7 +37,7 @@ def main(path):
     for q in db['quest']:
         if q['id'] in ids: bad.append(f"{q['id']}: duplicate id")
         ids.add(q['id'])
-        specs = [('start', q.get('start', ''))] + [(f"step {i}", s.get(k, '')) for i, s in enumerate(q['step']) for k in ('done', 'at')]
+        specs = [('start', q.get('start', '')), ('npc_at', q.get('npc_at', ''))] + [(f"step {i}", s.get(k, '')) for i, s in enumerate(q['step']) for k in ('done', 'at', 'npc_at')]
         for where, spec in specs:
             for alt in filter(None, (x.strip() for x in spec.split(' | '))):
                 if alt == 'manual': continue

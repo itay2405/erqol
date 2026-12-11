@@ -186,7 +186,7 @@ pub fn tick() {
             "quest" => {
                 let ui = crate::world::UI.lock().unwrap().clone();
                 let r = ui.and_then(|u| u.quests.into_iter().find(|q| Some(q.id.as_str()) == a.get(1).copied()))
-                    .map(|q| q.steps.iter().map(|s| format!("[{}{}] {}", if s.done { "x" } else { " " }, if s.auto { "a" } else { "" }, s.text.chars().take(50).collect::<String>())).collect::<Vec<_>>().join(" | "))
+                    .map(|q| q.steps.iter().map(|s| format!("[{}{}] {}", if s.done { "x" } else { " " }, if s.auto { "a" } else { "" }, s.text.chars().take(50).collect::<String>())).collect::<Vec<_>>().join(" | ") + &format!(" || back={:?}", q.back.as_ref().map(|b| (&b.0, &b.1))))
                     .unwrap_or_else(|| "no such quest".into());
                 out(dev, &format!("{cmd} => {r}"));
             }

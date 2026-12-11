@@ -21,6 +21,11 @@ struct Quest {
     /// Condition that marks the quest as taken before any step is done.
     #[serde(default)]
     start: String,
+    /// Character to go back to between steps, and where they wait.
+    #[serde(default)]
+    npc: String,
+    #[serde(default)]
+    npc_at: String,
     step: Vec<Step>,
 }
 
@@ -31,6 +36,9 @@ struct Step {
     at: String,
     #[serde(default = "manual")]
     done: String,
+    /// Where the quest's NPC waits once this step is done.
+    #[serde(default)]
+    npc_at: String,
 }
 fn manual() -> String { "manual".into() }
 
@@ -56,6 +64,9 @@ pub struct QuestView {
     pub done: usize,
     /// Taken: the start condition holds or any step is done.
     pub started: bool,
+    /// "Go back to <npc>": who, label of where, position (taken, unfinished NPC questlines only,
+    /// and only when the next step isn't already there).
+    pub back: Option<(String, String, Option<GPos>)>,
 }
 
 impl QuestView {
@@ -151,7 +162,15 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
         }
         let done = steps.iter().filter(|s| s.done).count();
         let started = done > 0 || (!q.start.is_empty() && cond(places, has_item, &q.start, &mut unresolved) == Some(true));
-        out.push(QuestView { id: q.id.clone(), name: q.name.clone(), kind: q.kind.clone(), region: q.region.clone(), summary: q.summary.clone(), steps, done, started });
+        let back = (!q.npc.is_empty() && started && done < steps.len()).then(|| {
+            let last = steps.iter().rposition(|s| s.done);
+            let spec = last.and_then(|l| q.step[..=l].iter().rev().find(|s| !s.npc_at.is_empty())).map(|s| &s.npc_at).unwrap_or(&q.npc_at);
+            let p = find_place(places, spec)?;
+            let next_at = steps.iter().find(|s| !s.done).and_then(|s| s.at);
+            if let (Some(n), Some(pos)) = (next_at, p.pos) { if n.dist2d(&pos) < 150.0 { return None; } }
+            Some((q.npc.clone(), p.name.clone(), p.pos))
+        }).flatten();
+        out.push(QuestView { id: q.id.clone(), name: q.name.clone(), kind: q.kind.clone(), region: q.region.clone(), summary: q.summary.clone(), steps, done, started, back });
     }
     unresolved.sort();
     unresolved.dedup();

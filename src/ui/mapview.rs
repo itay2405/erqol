@@ -13,6 +13,9 @@ use crate::{
 /// Dev harness: requested metres-per-pixel (f32 bits, 0 = none).
 pub static DEV_ZOOM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+#[derive(Clone, Copy, PartialEq)]
+enum Hit { Place, Pin(usize), Waypoint }
+
 pub struct MapState {
     /// World x/z at the canvas centre, metres per screen pixel, art layer.
     cx: f32,
@@ -127,10 +130,10 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
 
         // Markers. Remember the one under the cursor.
         let mp = io.mouse_pos;
-        let mut hover: Option<(f32, String, GPos)> = None;
-        let mut consider = |s: [f32; 2], name: &str, pos: GPos| {
+        let mut hover: Option<(f32, String, GPos, Hit)> = None;
+        let mut consider = |s: [f32; 2], name: &str, pos: GPos, hit: Hit| {
             let d2 = (s[0] - mp[0]).powi(2) + (s[1] - mp[1]).powi(2);
-            if hovered && d2 < 81.0 && hover.as_ref().is_none_or(|h| d2 < h.0) { hover = Some((d2, name.to_string(), pos)); }
+            if hovered && d2 < 81.0 && hover.as_ref().is_none_or(|h| d2 < h.0) { hover = Some((d2, name.to_string(), pos, hit)); }
         };
         let q = st.query.trim().to_string();
         for pl in &d.places {
@@ -157,14 +160,14 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
             }
             if hit || mpp < 0.8 { dl.add_text([s[0] + 8.0, s[1] - 8.0], c32([240, 230, 200], 0.95), &pl.name); }
             let status = match (pl.kind, pl.done) { (Kind::Grace, true) => "  (found)", (Kind::Boss, true) => "  (defeated)", _ => "" };
-            consider(s, &format!("{}{}{}", pl.name, if pl.region.is_empty() { String::new() } else { format!(" - {}", pl.region) }, status), pos);
+            consider(s, &format!("{}{}{}", pl.name, if pl.region.is_empty() { String::new() } else { format!(" - {}", pl.region) }, status), pos, Hit::Place);
         }
-        for pin in st.pins().iter().filter(|p| pin_layer(p) == layer) {
+        for (pi, pin) in st.pins().iter().enumerate().filter(|(_, p)| pin_layer(p) == layer) {
             let s = to_s(pin.x, pin.z);
             dl.add_rect([s[0] - 5.0, s[1] - 5.0], [s[0] + 5.0, s[1] + 5.0], c32([20, 40, 60], 0.95)).filled(true).build();
             dl.add_rect([s[0] - 3.5, s[1] - 3.5], [s[0] + 3.5, s[1] + 3.5], c32([120, 200, 255], 1.0)).filled(true).build();
             dl.add_text([s[0] + 8.0, s[1] - 8.0], c32([170, 220, 255], 0.95), &pin.name);
-            consider(s, &format!("Pin: {}", pin.name), GPos { world: pin.world, x: pin.x, y: pin.y, z: pin.z });
+            consider(s, &format!("Pin: {}", pin.name), GPos { world: pin.world, x: pin.x, y: pin.y, z: pin.z }, Hit::Pin(pi));
         }
         // Next located step of each tracked quest.
         for id in st.tracked() {
@@ -175,12 +178,13 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
             let s = to_s(at.x, at.z);
             diamond(&dl, s, 8.0, c32([255, 214, 120], 1.0));
             dl.add_text([s[0] + 10.0, s[1] - 8.0], c32([255, 214, 120], 1.0), &qv.name);
-            consider(s, &format!("{}: {}", qv.name, sv.text), at);
+            consider(s, &format!("{}: {}", qv.name, sv.text), at, Hit::Place);
         }
         if let Some(w) = st.waypoint.as_ref().filter(|w| w.pos.world == world_of(layer)) {
             let s = to_s(w.pos.x, w.pos.z);
             diamond(&dl, s, 10.0, c32([255, 240, 170], 1.0));
             dl.add_circle(s, 14.0, c32([255, 240, 170], 0.9)).thickness(2.0).build();
+            consider(s, &format!("Waypoint: {}", w.label), w.pos, Hit::Waypoint);
         }
         if let Some(p) = d.player.filter(|_| d.map_layer == layer) {
             let s = to_s(p.x, p.z);
@@ -196,10 +200,20 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
         dl.add_line(b, [b[0] + px, b[1]], c32([240, 230, 200], 0.9)).thickness(2.0).build();
         dl.add_text([b[0], b[1] - 18.0], c32([240, 230, 200], 0.9), dist_label(metres));
 
-        if let Some((_, name, pos)) = hover.clone() {
-            ui.tooltip_text(format!("{name}\nClick: set waypoint{}", d.player.filter(|p| p.world == pos.world).map(|p| format!("  ({})", dist_label(p.dist2d(&pos)))).unwrap_or_default()));
-            if ui.is_mouse_released(MouseButton::Left) && ui.mouse_drag_delta_with_button(MouseButton::Left) == [0.0, 0.0] {
-                st.waypoint = Some(Waypoint { label: name, pos });
+        if let Some((_, name, pos, hit)) = hover.clone() {
+            let dist = d.player.filter(|p| p.world == pos.world).map(|p| format!("  ({})", dist_label(p.dist2d(&pos)))).unwrap_or_default();
+            let extra = match hit { Hit::Pin(_) => "\nRight-click: delete pin", Hit::Waypoint => "\nRight-click: clear waypoint", Hit::Place => "" };
+            let click = if hit == Hit::Waypoint { "" } else { "\nClick: set waypoint" };
+            ui.tooltip_text(format!("{name}{dist}{click}{extra}"));
+            if hit != Hit::Waypoint && ui.is_mouse_released(MouseButton::Left) && ui.mouse_drag_delta_with_button(MouseButton::Left) == [0.0, 0.0] {
+                st.waypoint = Some(Waypoint { label: name.trim_start_matches("Pin: ").to_string(), pos });
+            }
+            if ui.is_mouse_clicked(MouseButton::Right) {
+                match hit {
+                    Hit::Pin(i) => { if i < st.me().pins.len() { st.me().pins.remove(i); st.save(); } }
+                    Hit::Waypoint => st.waypoint = None,
+                    Hit::Place => {}
+                }
             }
         } else if hovered {
             let (wx, wz) = to_w(mp);
@@ -214,7 +228,7 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
             }
         }
     });
-    ui.text_colored(DIM, "Drag to move, mouse wheel to zoom. Click a marker to set the waypoint, double-click the map to mark a spot, right-click to drop a pin (rename it in Pins).");
+    ui.text_colored(DIM, "Drag: move. Wheel: zoom. Click a marker: waypoint. Double-click: mark a spot. Right-click: drop a pin; right-click a pin or the waypoint to remove it.");
     let _ = GOLD;
 }
 

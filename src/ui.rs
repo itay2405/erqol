@@ -114,6 +114,15 @@ impl UiState {
         if let Some(i) = t.iter().position(|x| x == id) { t.remove(i); } else { t.push(id.to_string()); }
         self.save();
     }
+    /// Move a tracked quest up (-1) or down (+1); the first one drives the waypoint and route.
+    fn move_track(&mut self, id: &str, by: i32) {
+        let t = &mut self.me().tracked;
+        if let Some(i) = t.iter().position(|x| x == id) {
+            let j = (i as i32 + by).clamp(0, t.len() as i32 - 1) as usize;
+            t.swap(i, j);
+            self.save();
+        }
+    }
 }
 
 fn matches(q: &str, fields: &[&str]) -> bool {
@@ -270,6 +279,13 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
             Some(sv) => {
                 let txt = format!("- {}", sv.text);
                 for chunk in wrap(&txt, 46) { shadow([x + 10.0 * s, y], c32([225, 225, 225], 0.95), &chunk); y += line; }
+                if let Some((npc, at, pos)) = &q.back {
+                    let dist = pos.zip(d.player).filter(|(a, p)| p.world == a.world).map(|(a, p)| format!(" ({})", dist_label(p.dist2d(&a)))).unwrap_or_default();
+                    for chunk in wrap(&format!("Then go back to {npc} at {at}{dist} for more"), 46) {
+                        shadow([x + 10.0 * s, y], c32([150, 200, 255], 0.95), &chunk);
+                        y += line;
+                    }
+                }
             }
             None => { shadow([x + 10.0 * s, y], c32([120, 200, 120], 1.0), "Complete"); y += line; }
         }
@@ -559,6 +575,14 @@ fn npcs_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
                     ui.same_line();
                     if ui.small_button("Go") { act = Some((2, q.id.clone(), Some(Waypoint { label: lbl.clone(), pos: at }))); }
                 }
+                if let Some((npc, at, pos)) = &q.back {
+                    let dist = pos.zip(d.player).filter(|(a, p)| p.world == a.world).map(|(a, p)| format!(" ({})", dist_label(p.dist2d(&a)))).unwrap_or_default();
+                    ui.text_colored([0.6, 0.78, 1.0, 1.0], format!("Then go back to {npc} at {at}{dist} for more"));
+                    if let Some(pos) = pos {
+                        ui.same_line();
+                        if ui.small_button("Go##back") { act = Some((2, q.id.clone(), Some(Waypoint { label: format!("{npc} ({at})"), pos: *pos }))); }
+                    }
+                }
                 ui.unindent();
             }
         }
@@ -612,7 +636,30 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
     let hh = ui.content_region_avail()[1];
     let tracked = st.tracked();
     let status = |q: &QuestView| if q.complete() { 2 } else if q.started { 0 } else { 1 };
+    let mut list: Vec<&QuestView> = list.to_vec();
+    let rank = |k: &str| match k { "Main Story" => 0, "Ending" => 1, "NPC Quest" => 2, "Shadow of the Erdtree" => 3, _ => 4 };
+    list.sort_by_key(|q| rank(&q.kind)); // stable: keeps the data file's order inside each group
+    let list = list.as_slice();
     ui.child_window("qlist").size([ui.content_region_avail()[0] * 0.42, hh]).build(|| {
+        if !tracked.is_empty() {
+            ui.text_colored(GOLD, "Following (top one sets the waypoint)");
+            let mut act: Option<(String, i32)> = None;
+            for (i, id) in tracked.iter().enumerate() {
+                let Some(q) = d.quests.iter().find(|q| &q.id == id) else { continue };
+                let _id = ui.push_id_usize(5000 + i);
+                if ui.small_button("^") { act = Some((id.clone(), -1)); }
+                ui.same_line();
+                if ui.small_button("v") { act = Some((id.clone(), 1)); }
+                ui.same_line();
+                if ui.small_button("x") { act = Some((id.clone(), 0)); }
+                ui.same_line();
+                if ui.selectable_config(format!("{}  {}/{}", q.name, q.done, q.steps.len())).selected(st.selected_quest.as_deref() == Some(id)).build() {
+                    st.selected_quest = Some(id.clone());
+                }
+            }
+            match act { Some((id, 0)) => st.toggle_track(&id), Some((id, by)) => st.move_track(&id, by), None => {} }
+            ui.separator();
+        }
         for (i, name) in ["In progress", "Not started", "Done", "All"].iter().enumerate() {
             let n = if i == 3 { list.len() } else { list.iter().filter(|q| status(q) == i as u8).count() };
             if i > 0 { ui.same_line(); }
@@ -643,6 +690,7 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
         ui.same_line();
         ui.text_colored(scol, format!("  [{stxt}  {}/{}]", q.done, q.steps.len()));
         if !q.summary.is_empty() { ui.text_wrapped(&q.summary); }
+        if let Some((npc, at, _)) = &q.back { ui.text_colored([0.6, 0.78, 1.0, 1.0], format!("Go back to {npc} at {at} for more.")); }
         let is_tracked = tracked.contains(&q.id);
         if ui.button(if is_tracked { "Untrack" } else { "Track" }) { st.toggle_track(&q.id); }
         ui.separator();
