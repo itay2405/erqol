@@ -52,9 +52,9 @@ Pages sit in a sidebar grouped as World, Story, Character and Settings, with liv
 
 | | |
 |---|---|
-| **World map** | The game's own map art: Lands Between, underground and the Realm of Shadow. Pan and zoom, graces, bosses, item spots and pins. Click to set a waypoint, right-click to pin a spot. |
+| **World map** | The game's own map art: Lands Between, underground and the Realm of Shadow. Pan and zoom, graces, bosses, item spots, pins, and every **lift and ladder** (toggle). Click to set a waypoint, right-click to pin a spot. |
 | **Quests** | Main story, every ending and **46 NPC questlines**, plus the DLC. Steps tick themselves from game flags, items received and the conversations you had. Steps the game doesn't record can be ticked by hand. |
-| **Flowchart** | Pick a questline on the left; it reads top to bottom on the right: steps (done / next / later / lost, click to set the waypoint), what it needs first, and each choice with its options side by side. |
+| **Flowchart** | **All questlines** side by side, like a printed quest guide: one coloured column per questline, rows lined up on the big story bosses (Godrick, Rennala, Radahn, …) so you see what to do before each, boss steps as gold ribbons, missable steps dashed, ✓ / ✕ for done and lost, lines to the questlines a step needs first, and the endings each one unlocks. Names stay pinned while you scroll; drag to pan; click a step to set its waypoint, a name to open it. **One questline** shows a single quest top to bottom with each choice and its options side by side. |
 | **Choices** | The 16 decisions that lock content: what each option costs, which quests it ends, and what you already chose. Decisions you haven't reached yet stay hidden (no spoilers) unless you tick *Show choices I haven't reached*. |
 | **Warnings** | A banner warns *before* a point of no return, and only while it matters: when you are near it, or the affected questline is under way. |
 | **Items** | Search 2,600+ world pickups by name. Results are sorted nearest first, already-picked ones can be hidden, and **Go** sets the waypoint. |
@@ -68,10 +68,10 @@ Pages sit in a sidebar grouped as World, Story, Character and Settings, with liv
 </div>
 
 ### Navigation
-- **Real walking routes** over the game's own navmeshes (the ones enemies path on): around cliffs, holes and walls instead of a straight line. The route shows on the compass, minimap, full map and as a trail of markers in the world. Lifts, ladders, drops and waygates are learned the first time you use them. Needs the [navigation pack](#-optional-map-art-and-navigation-packs); without it, directions are straight-line.
-- **Auto-walk** follows the same route with a virtual stick, jumps once if blocked, and stops at the destination, at a lift or portal it can't take, or when you touch the stick.
+- **Real walking routes** over the game's own navmeshes (the ones enemies path on): around cliffs, holes and walls instead of a straight line. The route shows on the compass, minimap, full map and as a trail of markers in the world. **Lifts and ladders** (including both Grand Lifts) are built into the routes from the map files, so a route rides the lift instead of walking around the mountain; the tracker says "Take the lift up in 80 m". Drops and waygates are learned the first time you use them. Needs the [navigation pack](#-optional-map-art-and-navigation-packs); without it, directions are straight-line.
+- **Auto-walk** follows the same route with a virtual stick, jumps once if blocked, and stops at the destination, at a lift, ladder or portal you have to use yourself, or when you touch the stick.
 - **Compass bar** with turn-by-turn direction ("Turn right 40° · 320 m · 12 m up") to the followed quest, a waypoint, item or boss.
-- **Minimap** (`F7`) with graces, bosses, pins, the quest target and your route. Zoom with `-` / `=`.
+- **Minimap** (`F7`) with graces, bosses, pins, lifts and ladders, the quest target and your route. Zoom with `-` / `=`.
 - **Quest tracker** under the minimap that follows the quests you are working on. For each quest it shows the current step, a live direction arrow and distance, height, fast-travel hints, when to return to an NPC, and warnings before a choice.
 - **Notifications** when a quest step ticks itself, in the style of the game's own notices.
 - Runes still needed for your next level.
