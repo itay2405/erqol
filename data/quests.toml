@@ -71,10 +71,13 @@ kind = "Main Story"
 region = "Altus Plateau / Leyndell"
 summary = "With two Great Runes, ascend to the Altus Plateau and take Leyndell."
 [[quest.step]]
-text = "Obtain the Dectus Medallion (Left) in Fort Haight, Limgrave"
+text = "Obtain the Dectus Medallion (Left) in Fort Haight, Limgrave (top of the tower, past the knight)"
+at = "grace:Fort Haight West"
+requires = "main_stormveil"
 done = "item:Dectus Medallion (Left)"
 [[quest.step]]
 text = "Obtain the Dectus Medallion (Right) in Fort Faroth, Caelid"
+at = "grace:Fort Faroth"
 done = "item:Dectus Medallion (Right)"
 [[quest.step]]
 text = "Defeat the Draconic Tree Sentinel at the Capital Rampart"
@@ -97,6 +100,7 @@ region = "Mountaintops of the Giants"
 summary = "Take the Grand Lift of Rold and reach the Forge of the Giants."
 [[quest.step]]
 text = "Receive the Rold Medallion after Morgott (from Melina)"
+requires = "main_capital"
 done = "item:Rold Medallion"
 [[quest.step]]
 text = "Defeat the Fire Giant"
@@ -104,6 +108,7 @@ at = "boss:1052520800"
 done = "boss:1052520800"
 [[quest.step]]
 text = "Rest at the Forge of the Giants grace and let Melina burn the Erdtree"
+warn = "Point of no return for Leyndell: it becomes the Ashen Capital. First finish what you want there (Goldmask's riddle, the Dung Eater, Fia, Leyndell items)."
 done = "boss:13000850 | boss:13000800"
 
 [[quest]]
@@ -114,6 +119,7 @@ region = "Crumbling Farum Azula"
 summary = "Find a way through the thorns at the Erdtree."
 [[quest.step]]
 text = "Defeat the Godskin Duo"
+requires = "main_giants"
 at = "boss:13000850"
 done = "boss:13000850"
 [[quest.step]]
@@ -129,6 +135,7 @@ region = "Leyndell, Ashen Capital"
 summary = "Return to the ashen capital and face what waits beneath the Erdtree."
 [[quest.step]]
 text = "Defeat Sir Gideon Ofnir, the All-Knowing"
+requires = "main_farum"
 at = "boss:11050850"
 done = "boss:11050850"
 [[quest.step]]
@@ -143,6 +150,7 @@ done = "boss:19000800"
 # ---------------------------------------------------------------- Endings
 [[quest]]
 id = "end_fracture"
+note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
 name = "Age of Fracture / Elden Lord"
 kind = "Ending"
 region = "Erdtree"
@@ -151,28 +159,33 @@ summary = "The default endings: mend the ring (or not) after the Elden Beast."
 text = "Defeat the Elden Beast"
 at = "boss:19000800"
 done = "boss:19000800"
+requires = "main_ashen"
 [[quest.step]]
 text = "Choose to mend the Elden Ring (with or without a Mending Rune)"
 done = "manual"
 
 [[quest]]
 id = "end_stars"
+note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
 name = "Age of the Stars"
 kind = "Ending"
 region = "Liurnia / Ainsel River / Lake of Rot"
 summary = "Ranni's ending. Follow her questline to the end, then summon her after the Elden Beast."
 [[quest.step]]
 text = "Complete Ranni's questline (see 'Ranni the Witch')"
+requires = "npc_ranni"
 done = "item:Dark Moon Ring"
 [[quest.step]]
 text = "Defeat the Elden Beast"
 at = "boss:19000800"
 done = "boss:19000800"
+requires = "main_ashen"
 [[quest.step]]
 text = "Use the summoning sign to call Ranni and choose her age"
 
 [[quest]]
 id = "end_frenzy"
+note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
 name = "Lord of Frenzied Flame"
 kind = "Ending"
 region = "Subterranean Shunning-Grounds"
@@ -183,14 +196,17 @@ at = "boss:35000800"
 done = "grace:Frenzied Flame Proscription"
 [[quest.step]]
 text = "Remove all armour and embrace the Three Fingers (Frenzied Flame Seal / Frenzyflame Stone gift)"
+warn = "Embracing the flame locks every other ending and Melina leaves you, unless you later cure it with Miquella's Needle (Dragonlord Placidusax's arena)."
 done = "flag:400089"
 [[quest.step]]
 text = "Defeat the Elden Beast"
 at = "boss:19000800"
 done = "boss:19000800"
+requires = "main_ashen"
 
 [[quest]]
 id = "end_duskborn"
+note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
 name = "Age of the Duskborn"
 kind = "Ending"
 region = "Deeproot Depths"
@@ -222,6 +238,7 @@ done = "item:Mending Rune of the Death-Prince"
 
 [[quest]]
 id = "end_order"
+note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
 name = "Age of Order"
 kind = "Ending"
 region = "Altus Plateau / Leyndell"
@@ -239,6 +256,7 @@ done = "item:Mending Rune of Perfect Order"
 
 [[quest]]
 id = "end_despair"
+note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
 name = "Blessing of Despair"
 kind = "Ending"
 region = "Leyndell"
@@ -720,6 +738,7 @@ npc_at = "grace:Ranni's Rise"
 start = "grace:Ranni's Rise"
 [[quest.step]]
 text = "Take Seluvis's potion (give it to Nepheli, Gideon or Ranni... or keep it)"
+warn = "Giving the potion to Nepheli turns her into Seluvis's puppet and ends her Stormveil questline."
 done = "flag:400140"
 [[quest.step]]
 text = "Deliver Seluvis's Introduction to Pidia"
@@ -772,15 +791,32 @@ region = "Limgrave / Mohgwyn Palace"
 summary = "Varré's path to the Lord of Blood."
 npc = "Varré"
 npc_at = "grace:The First Step"
+start = "talk:30100100-30101499"
+[[quest.step]]
+text = "Talk to Varré by The First Step"
+at = "grace:The First Step"
+done = "talk:30100100-30101499 | talk:30102000-30102799"
+[[quest.step]]
+text = "Claim a Great Rune: defeat Godrick the Grafted in Stormveil Castle"
+at = "boss:10000800"
+done = "boss:10000800 | talk:30102600-30102799"
+requires = "main_stormveil"
+[[quest.step]]
+text = "Go to the Roundtable Hold for an audience with the Two Fingers (inner chamber), then tell Varré"
+at = "grace:Table of Lost Grace"
+done = "talk:30103000-30103799 | flag:400030"
+[[quest.step]]
+text = "Tell Varré you doubt the Two Fingers to get the Festering Bloody Finger"
+done = "talk:30103200-30103799 | flag:400030"
 [[quest.step]]
 text = "Invade other worlds for Varré (Festering Bloody Finger)"
 done = "flag:400030 | flag:400036"
 [[quest.step]]
 text = "Report back after three invasions (Lord of Blood's Favor)"
-done = "flag:400031 | flag:400033"
+done = "flag:400031 | flag:400033 | talk:30105100-30105199"
 [[quest.step]]
 text = "Soak the Favor in a maiden's blood (Church of Inhibition) and return - Pureblood Knight's Medal"
-done = "flag:400032"
+done = "flag:400032 | talk:30105400-30105699"
 [[quest.step]]
 text = "Face Varré at the Rose Church (Varré's Bouquet)"
 done = "flag:400037"
@@ -1028,3 +1064,60 @@ done = "flag:400690"
 [[quest.step]]
 text = "Queelign's Greatsword / Crusade Insignia"
 done = "flag:400692 | flag:400694"
+
+# ---------------------------------------------------------------- Split points
+# [[choice]]: shown while `quest`'s step `step` (0-based) is next. `ends` lists questlines an option
+# closes for good; `detect` is a condition that shows the choice was already made in game.
+
+[[choice]]
+id = "seluvis_potion"
+quest = "npc_seluvis"
+step = 0
+question = "Who gets Seluvis's potion?"
+[[choice.option]]
+label = "Keep it, or show it to Ranni or Gideon"
+result = "Nobody is harmed and every other questline stays open."
+[[choice.option]]
+label = "Give it to Nepheli"
+result = "Nepheli becomes Seluvis's puppet. You lose her Stormveil questline and Kenneth's reward."
+ends = ["npc_nepheli"]
+
+[[choice]]
+id = "frenzied_flame"
+quest = "end_frenzy"
+step = 1
+question = "Embrace the Three Fingers?"
+[[choice.option]]
+label = "Walk away"
+result = "All other endings stay possible."
+[[choice.option]]
+label = "Embrace the Frenzied Flame"
+result = "Locks in the Lord of Frenzied Flame ending and Melina leaves you. Miquella's Needle (used at Dragonlord Placidusax's arena) can undo it."
+ends = ["end_fracture", "end_stars", "end_duskborn", "end_order", "end_despair"]
+detect = "flag:400089"
+
+[[choice]]
+id = "millicent_haligtree"
+quest = "npc_millicent"
+step = 3
+question = "At the Haligtree, Millicent leaves two signs: help her or invade her?"
+[[choice.option]]
+label = "Help her (gold sign)"
+result = "She survives the fight; after Malenia you get Millicent's Prosthesis and the restored needle."
+[[choice.option]]
+label = "Invade her (red sign)"
+result = "You kill Millicent: Rotten Winged Sword Insignia instead, and her questline ends."
+ends = ["npc_millicent"]
+
+[[choice]]
+id = "sellen_jerren"
+quest = "npc_sellen"
+step = 3
+question = "At Raya Lucaria, side with Sellen or with Witch-Hunter Jerren?"
+[[choice.option]]
+label = "Side with Sellen"
+result = "Sellen lives on in her new body and keeps teaching you; her questline continues."
+[[choice.option]]
+label = "Side with Jerren"
+result = "Sellen dies. Jerren rewards you instead, and her questline ends."
+ends = ["npc_sellen"]

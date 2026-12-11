@@ -54,6 +54,7 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
 
         section(ui, "Quests & map");
         ui.checkbox("Quest tracker", &mut c.quest_tracker);
+        ui.checkbox("Follow new quests automatically, drop finished ones", &mut c.auto_follow);
         ui.checkbox("Minimap", &mut c.minimap);
         if c.minimap {
             ui.indent();

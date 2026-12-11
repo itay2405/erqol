@@ -241,6 +241,13 @@ fn run(a: &[&str]) -> String {
             }
             Err(_) => "no CSMenuMan".into(),
         },
+        "talk" => match unsafe { eldenring::cs::CSMenuManImp::instance() } {
+            Ok(m) => match m.popup_menu {
+                Some(p) => format!("talk_id={}", unsafe { p.as_ref() }.current_talk_id),
+                None => "no popup".into(),
+            },
+            Err(_) => "no CSMenuMan".into(),
+        },
         "resists" => format!(
             "poison={} rot={} bleed={} death={} frost={} sleep={} madness={}",
             pgd.poison_resist, pgd.rot_resist, pgd.bleed_resist, pgd.death_resist, pgd.frost_resist, pgd.sleep_resist, pgd.madness_resist

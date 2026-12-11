@@ -1,6 +1,7 @@
 //! Quest database (data/quests.toml, embedded) and progress evaluation against live game state.
 //! Conditions: `boss:<GameAreaParam id>`, `grace:<Site of Grace name>`, `item:<item name>`,
-//! `flag:<event flag>`, `manual`; alternatives separated by " | ".
+//! `flag:<event flag>`, `talk:<TalkParam id or range>` (a line the NPC said to you), `manual`;
+//! alternatives separated by " | ". Choices (split points) live in [[choice]] blocks.
 use std::{collections::{HashMap, HashSet}, sync::{Mutex, OnceLock}};
 
 use serde::Deserialize;
@@ -8,7 +9,30 @@ use serde::Deserialize;
 use crate::world::{GPos, Kind, Place};
 
 #[derive(Deserialize)]
-struct Db { quest: Vec<Quest> }
+struct Db { quest: Vec<Quest>, #[serde(default)] choice: Vec<Choice> }
+
+/// A split point: the player picks one option; some options end other questlines.
+#[derive(Deserialize, Clone)]
+pub struct Choice {
+    pub id: String,
+    /// Quest and step index where the choice comes up (shown while that step is next).
+    pub quest: String,
+    pub step: usize,
+    pub question: String,
+    pub option: Vec<ChoiceOption>,
+}
+
+#[derive(Deserialize, Clone)]
+pub struct ChoiceOption {
+    pub label: String,
+    pub result: String,
+    /// Questlines this option ends.
+    #[serde(default)]
+    pub ends: Vec<String>,
+    /// Condition that shows the player already made this choice in game.
+    #[serde(default)]
+    pub detect: String,
+}
 
 #[derive(Deserialize)]
 struct Quest {
@@ -26,6 +50,12 @@ struct Quest {
     npc: String,
     #[serde(default)]
     npc_at: String,
+    /// Condition that means the questline is over without finishing (NPC dead, refused...).
+    #[serde(default)]
+    fail: String,
+    /// Shown with the quest (e.g. "only one ending per playthrough").
+    #[serde(default)]
+    note: String,
     step: Vec<Step>,
 }
 
@@ -39,6 +69,12 @@ struct Step {
     /// Where the quest's NPC waits once this step is done.
     #[serde(default)]
     npc_at: String,
+    /// Quest that must be finished before this step can be done (the guide follows it first).
+    #[serde(default)]
+    requires: String,
+    /// Warning shown while this step is next (points of no return, lock-outs).
+    #[serde(default)]
+    warn: String,
 }
 fn manual() -> String { "manual".into() }
 
@@ -51,6 +87,8 @@ pub struct StepView {
     pub auto: bool,
     pub at_label: Option<String>,
     pub at: Option<GPos>,
+    pub requires: Option<String>,
+    pub warn: Option<String>,
 }
 
 #[derive(Clone)]
@@ -67,18 +105,22 @@ pub struct QuestView {
     /// "Go back to <npc>": who, label of where, position (taken, unfinished NPC questlines only,
     /// and only when the next step isn't already there).
     pub back: Option<(String, String, Option<GPos>)>,
+    /// The questline ended without finishing (fail condition, or a choice that ends it).
+    pub ended: Option<String>,
+    pub note: String,
 }
 
 impl QuestView {
     pub fn complete(&self) -> bool { self.done == self.steps.len() }
-    pub fn next(&self) -> Option<&StepView> { self.steps.iter().find(|s| !s.done) }
+    pub fn next(&self) -> Option<&StepView> { if self.ended.is_some() { None } else { self.steps.iter().find(|s| !s.done) } }
+    pub fn next_index(&self) -> Option<usize> { self.steps.iter().position(|s| !s.done) }
 }
 
 fn db() -> &'static Db {
     static DB: OnceLock<Db> = OnceLock::new();
     DB.get_or_init(|| toml::from_str(include_str!("../data/quests.toml")).unwrap_or_else(|e| {
         crate::log!("[quests] data/quests.toml invalid: {e}");
-        Db { quest: vec![] }
+        Db { quest: vec![], choice: vec![] }
     }))
 }
 
@@ -115,7 +157,9 @@ fn find_place<'a>(places: &'a [Place], spec: &str) -> Option<&'a Place> {
 }
 
 /// Returns Some(done) for automatic conditions, None for manual-only ones.
-fn cond(places: &[Place], has_item: &dyn Fn(&str) -> bool, spec: &str, unresolved: &mut Vec<String>) -> Option<bool> {
+pub fn choices() -> &'static [Choice] { &db().choice }
+
+fn cond(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str, spec: &str, unresolved: &mut Vec<String>) -> Option<bool> {
     let mut any_auto = false;
     let mut result = false;
     for alt in spec.split(" | ") {
@@ -126,6 +170,10 @@ fn cond(places: &[Place], has_item: &dyn Fn(&str) -> bool, spec: &str, unresolve
         let r = match k.trim() {
             "item" => Some(has_item(&v.to_lowercase())),
             "flag" => v.parse().ok().map(crate::world::flag),
+            "talk" => match crate::talk::parse(v) {
+                Some((lo, hi)) => Some(crate::talk::heard(char_name, lo, hi)),
+                None => { unresolved.push(alt.to_string()); None }
+            },
             "boss" | "grace" => match find_place(places, alt) {
                 Some(p) => Some(p.done),
                 None => { unresolved.push(alt.to_string()); None }
@@ -137,14 +185,21 @@ fn cond(places: &[Place], has_item: &dyn Fn(&str) -> bool, spec: &str, unresolve
     any_auto.then_some(result)
 }
 
-pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str) -> (Vec<QuestView>, Vec<String>) {
+/// Quests, choices already made in game (choice id -> option index), unresolved references.
+pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str) -> (Vec<QuestView>, HashMap<String, usize>, Vec<String>) {
     let ticks = ticked(char_name);
     let mut unresolved = vec![];
     let mut out = vec![];
+    let mut made = HashMap::new();
+    for c in &db().choice {
+        if let Some(i) = c.option.iter().position(|o| !o.detect.is_empty() && cond(places, has_item, char_name, &o.detect, &mut unresolved) == Some(true)) {
+            made.insert(c.id.clone(), i);
+        }
+    }
     for q in &db().quest {
         let mut steps: Vec<StepView> = q.step.iter().enumerate().map(|(i, s)| {
             let key = format!("{}#{}", q.id, i);
-            let auto = cond(places, has_item, &s.done, &mut unresolved);
+            let auto = cond(places, has_item, char_name, &s.done, &mut unresolved);
             let manual = ticks.contains(&key);
             let at = (!s.at.is_empty()).then(|| find_place(places, &s.at)).flatten();
             if !s.at.is_empty() && at.is_none() { unresolved.push(s.at.clone()); }
@@ -154,6 +209,8 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
                 auto: auto == Some(true),
                 at_label: at.map(|p| if p.region.is_empty() { p.name.clone() } else { format!("{} - {}", p.region, p.name) }),
                 at: at.and_then(|p| p.pos),
+                requires: (!s.requires.is_empty()).then(|| s.requires.clone()),
+                warn: (!s.warn.is_empty()).then(|| s.warn.clone()),
             }
         }).collect();
         // Progress is monotonic: anything before a completed step is done too.
@@ -161,7 +218,7 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
             for s in &mut steps[..last] { s.done = true; }
         }
         let done = steps.iter().filter(|s| s.done).count();
-        let started = done > 0 || (!q.start.is_empty() && cond(places, has_item, &q.start, &mut unresolved) == Some(true));
+        let started = done > 0 || (!q.start.is_empty() && cond(places, has_item, char_name, &q.start, &mut unresolved) == Some(true));
         let back = (!q.npc.is_empty() && started && done < steps.len()).then(|| {
             let last = steps.iter().rposition(|s| s.done);
             let spec = last.and_then(|l| q.step[..=l].iter().rev().find(|s| !s.npc_at.is_empty())).map(|s| &s.npc_at).unwrap_or(&q.npc_at);
@@ -170,10 +227,41 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
             if let (Some(n), Some(pos)) = (next_at, p.pos) { if n.dist2d(&pos) < 150.0 { return None; } }
             Some((q.npc.clone(), p.name.clone(), p.pos))
         }).flatten();
-        out.push(QuestView { id: q.id.clone(), name: q.name.clone(), kind: q.kind.clone(), region: q.region.clone(), summary: q.summary.clone(), steps, done, started, back });
+        let mut ended = None;
+        if done < steps.len() {
+            if !q.fail.is_empty() && cond(places, has_item, char_name, &q.fail, &mut unresolved) == Some(true) {
+                ended = Some("This questline has ended (the character is gone or refused you).".to_string());
+            }
+            for c in &db().choice {
+                if let Some(o) = made.get(&c.id).map(|&i| &c.option[i]).filter(|o| o.ends.contains(&q.id)) {
+                    ended = Some(format!("Ended by your choice: {}", o.label));
+                }
+            }
+        }
+        let back = if ended.is_some() { None } else { back };
+        out.push(QuestView { id: q.id.clone(), name: q.name.clone(), kind: q.kind.clone(), region: q.region.clone(), summary: q.summary.clone(), steps, done, started, back, ended, note: q.note.clone() });
     }
     unresolved.sort();
     unresolved.dedup();
-    (out, unresolved)
+    (out, made, unresolved)
 }
 
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn data_is_consistent() {
+        let db: super::Db = toml::from_str(include_str!("../data/quests.toml")).expect("quests.toml parses");
+        let ids: Vec<&str> = db.quest.iter().map(|q| q.id.as_str()).collect();
+        for q in &db.quest {
+            for s in &q.step { assert!(s.requires.is_empty() || ids.contains(&s.requires.as_str()), "{}: requires {}", q.id, s.requires); }
+        }
+        assert!(!db.choice.is_empty());
+        for c in &db.choice {
+            let q = db.quest.iter().find(|q| q.id == c.quest).unwrap_or_else(|| panic!("choice {} quest", c.id));
+            assert!(c.step < q.step.len(), "choice {} step", c.id);
+            assert!(c.option.len() >= 2);
+            for o in &c.option { for e in &o.ends { assert!(ids.contains(&e.as_str()), "choice {} ends {e}", c.id); } }
+        }
+    }
+}

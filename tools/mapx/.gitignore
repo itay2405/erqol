@@ -9,3 +9,5 @@ mtmsk.bnd
 cells*.txt
 __pycache__/
 *.pak
+talk.txt
+speakers.txt

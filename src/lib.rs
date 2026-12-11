@@ -6,6 +6,7 @@ mod features;
 mod fmg;
 mod hotkeys;
 mod maptiles;
+mod talk;
 mod menu;
 mod overlay;
 mod quests;
@@ -85,6 +86,7 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
                     features::apply_params(cfg.no_fall_damage);
                     hotkeys::tick(&cfg);
                     menu::tick();
+                    talk::tick();
                     if cfg.no_fall_damage { features::fall_tick(cfg.fall_pit_depth); }
                     cursor::release();
                     dev::tick();

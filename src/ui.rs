@@ -2,6 +2,7 @@
 //! waypoint arrow. Runs on the render thread; reads world::UI, sends actions to menu.rs.
 use std::{collections::HashMap, sync::atomic::Ordering};
 
+mod guide;
 pub mod mapview;
 mod settings;
 
@@ -33,6 +34,8 @@ pub struct Pin {
 struct CharJournal {
     #[serde(default)] tracked: Vec<String>,
     #[serde(default)] pins: Vec<Pin>,
+    /// Your picks at split points (choice id -> option index), before you make them in game.
+    #[serde(default)] plans: HashMap<String, usize>,
 }
 
 #[derive(Clone)]
@@ -62,6 +65,8 @@ pub struct UiState {
     hide_done: bool,
     /// Pin being renamed (index, text).
     rename: Option<(usize, String)>,
+    /// Quests seen started / finished, to auto-follow new ones and drop finished ones.
+    seen_started: Option<(String, std::collections::HashSet<String>)>,
 }
 
 /// Minimap size/zoom the player picked; kept across sessions in erqol_view.toml.
@@ -108,6 +113,11 @@ impl UiState {
     }
     fn me(&mut self) -> &mut CharJournal { self.journal.entry(self.char_name.clone()).or_default() }
     fn tracked(&self) -> Vec<String> { self.journal.get(&self.char_name).map(|j| j.tracked.clone()).unwrap_or_default() }
+    fn plans(&self) -> HashMap<String, usize> { self.journal.get(&self.char_name).map(|j| j.plans.clone()).unwrap_or_default() }
+    fn set_plan(&mut self, choice: &str, opt: Option<usize>) {
+        match opt { Some(i) => { self.me().plans.insert(choice.to_string(), i); } None => { self.me().plans.remove(choice); } }
+        self.save();
+    }
     fn pins(&self) -> Vec<Pin> { self.journal.get(&self.char_name).map(|j| j.pins.clone()).unwrap_or_default() }
     fn toggle_track(&mut self, id: &str) {
         let t = &mut self.me().tracked;
@@ -146,19 +156,44 @@ fn ground_basis(cam: &Cam) -> ([f32; 2], [f32; 2]) {
     (n([cam.right[0], cam.right[2]]), n([cam.fwd[0], cam.fwd[2]]))
 }
 
-/// Active target: explicit waypoint, else next located step of the first tracked quest.
+/// Active target: explicit waypoint, else the first place the guide knows (your #1 quest first).
 fn target(st: &UiState, d: &UiData) -> Option<Waypoint> {
     if st.waypoint.is_some() { return st.waypoint.clone(); }
-    for id in st.tracked() {
-        if let Some(q) = d.quests.iter().find(|q| q.id == id) {
-            if let Some(s) = q.steps.iter().find(|s| !s.done && s.at.is_some()) {
-                return Some(Waypoint { label: format!("{}: {}", q.name, s.at_label.clone().unwrap_or_default()), pos: s.at.unwrap() });
+    guide::plan(st, d).into_iter().find_map(|g| g.place.map(|(l, p)| Waypoint { label: format!("{}: {}", g.quest.name, l), pos: p }))
+}
+
+/// Automatic upkeep: follow quests you just started, drop finished/ended ones, clear a reached waypoint.
+fn auto_upkeep(st: &mut UiState, d: &UiData, cfg: &crate::config::Config, now: f64) {
+    let started: std::collections::HashSet<String> = d.quests.iter().filter(|q| q.started).map(|q| q.id.clone()).collect();
+    if let Some((who, prev)) = &st.seen_started {
+        if *who == d.char_name && cfg.auto_follow {
+            let new: Vec<&QuestView> = d.quests.iter().filter(|q| q.started && !prev.contains(&q.id) && !q.complete() && q.ended.is_none()).collect();
+            for q in new {
+                if !st.tracked().contains(&q.id) {
+                    st.me().tracked.push(q.id.clone());
+                    st.save();
+                    st.toasts.push((format!("New quest: {}", q.name), "Now following it (reorder or untrack in the Quests tab).".into(), now));
+                }
             }
         }
     }
-    None
+    st.seen_started = Some((d.char_name.clone(), started));
+    if cfg.auto_follow {
+        let gone: Vec<(String, String, bool)> = st.tracked().iter().filter_map(|id| d.quests.iter().find(|q| &q.id == id))
+            .filter(|q| q.complete() || q.ended.is_some()).map(|q| (q.id.clone(), q.name.clone(), q.complete())).collect();
+        for (id, name, complete) in gone {
+            st.me().tracked.retain(|t| *t != id);
+            st.save();
+            if !complete { st.toasts.push((format!("Questline ended: {name}"), "No longer following it.".into(), now)); }
+        }
+    }
+    if let (Some(w), Some(p)) = (st.waypoint.as_ref(), d.player) {
+        if w.pos.world == p.world && w.pos.dist2d(&p) < 20.0 {
+            st.toasts.push(("Arrived".into(), w.label.clone(), now));
+            st.waypoint = None;
+        }
+    }
 }
-
 pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Option<&Cam>, journal_open: bool, mut tiles: Option<&mut crate::maptiles::Tiles>) {
     let data = crate::world::UI.lock().unwrap().clone();
     let Some(d) = data.filter(|d| d.ready) else { return };
@@ -166,6 +201,7 @@ pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Optio
     st.char_name = d.char_name.clone();
     st.update_view(cfg);
     announce_progress(st, &d, ui.time());
+    auto_upkeep(st, &d, cfg, ui.time());
     let [w, h] = ui.io().display_size;
     let s = h / 1080.0;
     let tgt = target(st, &d);
@@ -240,8 +276,6 @@ fn draw_toasts(ui: &Ui, st: &mut UiState, w: f32, s: f32) {
 }
 
 fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Option<&Cam>, tgt: Option<&Waypoint>) {
-    let tracked = st.tracked();
-    if tracked.is_empty() && tgt.is_none() { return; }
     let dl = ui.get_background_draw_list();
     let x = w - 380.0 * s;
     let mut y = top;
@@ -271,23 +305,48 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
         }
         y += 6.0 * s;
     }
-    for id in tracked {
-        let Some(q) = d.quests.iter().find(|q| q.id == id) else { continue };
-        shadow([x, y], c32([236, 214, 160], 1.0), &format!("{}  {}/{}", q.name, q.done, q.steps.len()));
-        y += line;
-        match q.next() {
-            Some(sv) => {
-                let txt = format!("- {}", sv.text);
-                for chunk in wrap(&txt, 46) { shadow([x + 10.0 * s, y], c32([225, 225, 225], 0.95), &chunk); y += line; }
-                if let Some((npc, at, pos)) = &q.back {
-                    let dist = pos.zip(d.player).filter(|(a, p)| p.world == a.world).map(|(a, p)| format!(" ({})", dist_label(p.dist2d(&a)))).unwrap_or_default();
-                    for chunk in wrap(&format!("Then go back to {npc} at {at}{dist} for more"), 46) {
-                        shadow([x + 10.0 * s, y], c32([150, 200, 255], 0.95), &chunk);
-                        y += line;
-                    }
-                }
+    let blue = c32([150, 200, 255], 0.95);
+    let warn_c = c32([255, 150, 90], 1.0);
+    let text = |y: &mut f32, indent: f32, col: ImColor32, t: &str, n: usize| {
+        for chunk in wrap(t, n) { shadow([x + indent * s, *y], col, &chunk); *y += line; }
+    };
+    let plans = st.plans();
+    for (k, g) in guide::plan(st, d).iter().enumerate() {
+        let q = g.quest;
+        let head = match (g.suggested, g.for_quest) {
+            (true, _) => format!("Main story: {}  {}/{}", q.name, q.done, q.steps.len()),
+            (_, Some(f)) => format!("{}  {}/{}  (needed for {})", q.name, q.done, q.steps.len(), f.name),
+            _ => format!("{}{}  {}/{}", if k == 0 { "1. " } else { "" }, q.name, q.done, q.steps.len()),
+        };
+        text(&mut y, 0.0, c32([236, 214, 160], 1.0), &head, 44);
+        text(&mut y, 10.0, c32([225, 225, 225], 0.95), &format!("- {}", g.step), 46);
+        if g.ahead {
+            match &g.place {
+                Some((l, _)) => text(&mut y, 10.0, c32([200, 190, 170], 0.85), &format!("No exact spot for this step; heading toward {l}"), 46),
+                None => text(&mut y, 10.0, c32([200, 190, 170], 0.85), "No exact spot known for this step", 46),
             }
-            None => { shadow([x + 10.0 * s, y], c32([120, 200, 120], 1.0), "Complete"); y += line; }
+        }
+        if let Some((npc, at, pos)) = &q.back {
+            let already = g.place.as_ref().is_some_and(|(_, p)| pos.is_some_and(|b| b.dist2d(p) < 150.0));
+            if !already {
+                let dist = pos.zip(d.player).filter(|(a, p)| p.world == a.world).map(|(a, p)| format!(" ({})", dist_label(p.dist2d(&a)))).unwrap_or_default();
+                text(&mut y, 10.0, blue, &format!("Then go back to {npc} at {at}{dist} for more"), 46);
+            }
+        }
+        if let Some(wn) = &g.warn { text(&mut y, 10.0, warn_c, &format!("! {wn}"), 46); }
+        if let Some(c) = g.choice {
+            text(&mut y, 10.0, c32([255, 214, 120], 1.0), &format!("Choice: {}", c.question), 46);
+            match plans.get(&c.id) {
+                Some(&i) => text(&mut y, 16.0, c32([255, 214, 120], 0.9), &format!("Your plan: {}", c.option[i].label), 44),
+                None => text(&mut y, 16.0, c32([200, 190, 170], 0.85), "Pick your plan in the Choices tab", 44),
+            }
+            for o in &c.option {
+                let hurt: Vec<&str> = o.ends.iter().filter_map(|e| d.quests.iter().find(|q| &q.id == e)).filter(|q| q.started || st.tracked().contains(&q.id)).map(|q| q.name.as_str()).collect();
+                if !hurt.is_empty() { text(&mut y, 16.0, warn_c, &format!("\"{}\" ends: {}", o.label, hurt.join(", ")), 44); }
+            }
+        }
+        for (c, i, made) in guide::threats(st, d, q) {
+            if !made { text(&mut y, 10.0, warn_c, &format!("! Your plan \"{}\" ({}) ends this questline", c.option[i].label, c.question), 46); }
         }
         y += 6.0 * s;
     }
@@ -531,6 +590,7 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                     if items.is_empty() { ui.text_disabled("No matching items."); }
                 });
             }
+            if let Some(_t) = ui.tab_item(format!("Choices ({})###c", crate::quests::choices().len())) { choices_tab(ui, st, d); }
             if let Some(_t) = ui.tab_item(format!("Pins ({})###p", pins.len())) { pins_tab(ui, st, d, &pins); }
             if let Some(_t) = ui.tab_item_with_flags("Tools###t", None, flag(TAB_TOOLS)) { tools_tab(ui, st, d); }
             if let Some(_t) = ui.tab_item_with_flags("Mods###m", None, flag(TAB_MODS)) { settings::mods_tab(ui, st); }
@@ -539,13 +599,54 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
     if !open { crate::hotkeys::set_journal(false); }
 }
 
+const WARN: [f32; 4] = [1.0, 0.6, 0.35, 1.0];
+
+/// One split point: the question, each option's outcome, what it ends, and your pick.
+fn choice_widget(ui: &Ui, st: &mut UiState, d: &UiData, c: &crate::quests::Choice) {
+    let _id = ui.push_id(c.id.as_str());
+    let made = d.choices_made.get(&c.id).copied();
+    let plan = st.plans().get(&c.id).copied();
+    ui.indent();
+    ui.text_colored(GOLD, format!("Choice: {}", c.question));
+    for (i, o) in c.option.iter().enumerate() {
+        let _oid = ui.push_id_usize(i);
+        if made.is_some() {
+            ui.text_colored(if made == Some(i) { DONE } else { DIM }, format!("{} {}", if made == Some(i) { "[chosen]" } else { "        " }, o.label));
+        } else if ui.radio_button_bool(&o.label, plan == Some(i)) {
+            st.set_plan(&c.id, if plan == Some(i) { None } else { Some(i) });
+        }
+        ui.indent();
+        ui.text_colored(DIM, &o.result);
+        let ends: Vec<&str> = o.ends.iter().filter_map(|e| d.quests.iter().find(|q| &q.id == e)).map(|q| q.name.as_str()).collect();
+        if !ends.is_empty() { ui.text_colored(WARN, format!("Ends: {}", ends.join(", "))); }
+        ui.unindent();
+    }
+    if made.is_none() { ui.text_colored(DIM, "Your pick is a plan: the tracker warns you before you get there."); }
+    ui.unindent();
+}
+
+/// Every split point in the game, with what you chose or plan to choose.
+fn choices_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
+    ui.text_colored(DIM, "Split points: pick your plan ahead of time and the tracker will warn you when you get there and what it locks out.");
+    ui.separator();
+    ui.child_window("choices").build(|| {
+        for c in crate::quests::choices() {
+            if !matches(&st.query, &[&c.question, &c.quest]) { continue; }
+            let q = d.quests.iter().find(|q| q.id == c.quest);
+            ui.text_colored([0.92, 0.92, 0.92, 1.0], q.map(|q| q.name.as_str()).unwrap_or(&c.quest));
+            choice_widget(ui, st, d, c);
+            ui.separator();
+        }
+    });
+}
+
 /// NPC questlines (base game "npc_*" and the DLC's character quests).
 fn is_npc(q: &QuestView) -> bool {
     q.id.starts_with("npc_") || (q.id.starts_with("dlc_") && !matches!(q.id.as_str(), "dlc_enter" | "dlc_main" | "dlc_optional"))
 }
 
 fn status_of(q: &QuestView) -> (&'static str, [f32; 4]) {
-    if q.complete() { ("Done", DONE) } else if q.started { ("In progress", GOLD) } else { ("Not started", DIM) }
+    if q.ended.is_some() { ("Ended", [0.85, 0.45, 0.35, 1.0]) } else if q.complete() { ("Done", DONE) } else if q.started { ("In progress", GOLD) } else { ("Not started", DIM) }
 }
 
 /// One row per NPC: status, where to find them next, Track / Go / Details.
@@ -635,12 +736,31 @@ fn endings_tab(ui: &Ui, st: &mut UiState, _d: &UiData, list: &[&QuestView]) {
 fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
     let hh = ui.content_region_avail()[1];
     let tracked = st.tracked();
-    let status = |q: &QuestView| if q.complete() { 2 } else if q.started { 0 } else { 1 };
+    let status = |q: &QuestView| if q.complete() || q.ended.is_some() { 2 } else if q.started { 0 } else { 1 };
     let mut list: Vec<&QuestView> = list.to_vec();
     let rank = |k: &str| match k { "Main Story" => 0, "Ending" => 1, "NPC Quest" => 2, "Shadow of the Erdtree" => 3, _ => 4 };
     list.sort_by_key(|q| rank(&q.kind)); // stable: keeps the data file's order inside each group
     let list = list.as_slice();
     ui.child_window("qlist").size([ui.content_region_avail()[0] * 0.42, hh]).build(|| {
+        // What to do next: the guide's own plan, with a button to put each place on the map.
+        let plan = guide::plan(st, d);
+        if !plan.is_empty() {
+            ui.text_colored(GOLD, if plan[0].suggested { "Next (main story - follow a quest to change this)" } else { "Next" });
+            let mut go: Option<Waypoint> = None;
+            for (i, g) in plan.iter().enumerate() {
+                let _id = ui.push_id_usize(1000 + i);
+                let why = g.for_quest.map(|f| format!("  (for {})", f.name)).unwrap_or_default();
+                ui.text_wrapped(format!("{}: {}{}", g.quest.name, g.step, why));
+                if let Some((l, p)) = &g.place {
+                    if ui.small_button("Go") { go = Some(Waypoint { label: format!("{}: {}", g.quest.name, l), pos: *p }); }
+                    ui.same_line();
+                    ui.text_colored(DIM, l);
+                }
+                if let Some(w) = &g.warn { ui.text_colored(WARN, format!("! {w}")); }
+            }
+            if let Some(w) = go { st.waypoint = Some(w); }
+            ui.separator();
+        }
         if !tracked.is_empty() {
             ui.text_colored(GOLD, "Following (top one sets the waypoint)");
             let mut act: Option<(String, i32)> = None;
@@ -660,7 +780,7 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
             match act { Some((id, 0)) => st.toggle_track(&id), Some((id, by)) => st.move_track(&id, by), None => {} }
             ui.separator();
         }
-        for (i, name) in ["In progress", "Not started", "Done", "All"].iter().enumerate() {
+        for (i, name) in ["In progress", "Not started", "Done/ended", "All"].iter().enumerate() {
             let n = if i == 3 { list.len() } else { list.iter().filter(|q| status(q) == i as u8).count() };
             if i > 0 { ui.same_line(); }
             if ui.radio_button_bool(format!("{name} ({n})"), st.quest_filter == i as u8) { st.quest_filter = i as u8; }
@@ -670,7 +790,7 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
         let shown: Vec<&&QuestView> = list.iter().filter(|q| st.quest_filter == 3 || status(q) == st.quest_filter).collect();
         for q in &shown {
             if q.kind != last_kind { ui.text_colored(GOLD, &q.kind); last_kind = &q.kind; }
-            let mark = if q.complete() { "[done] " } else if tracked.contains(&q.id) { "* " } else if q.started { "> " } else { "" };
+            let mark = if q.complete() { "[done] " } else if q.ended.is_some() { "[ended] " } else if tracked.contains(&q.id) { "* " } else if q.started { "> " } else { "" };
             let sel = st.selected_quest.as_deref() == Some(&q.id);
             if ui.selectable_config(format!("{mark}{}  {}/{}###{}", q.name, q.done, q.steps.len(), q.id)).selected(sel).build() {
                 st.selected_quest = Some(q.id.clone());
@@ -685,12 +805,17 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
             return;
         };
         ui.text_colored(GOLD, &q.name);
-        let (stxt, scol) = if q.complete() { ("Completed", DONE) } else if q.started { ("In progress", GOLD) } else { ("Not started", DIM) };
+        let (stxt, scol) = status_of(q);
         ui.text_colored(DIM, format!("{} - {}", q.kind, q.region));
         ui.same_line();
         ui.text_colored(scol, format!("  [{stxt}  {}/{}]", q.done, q.steps.len()));
         if !q.summary.is_empty() { ui.text_wrapped(&q.summary); }
         if let Some((npc, at, _)) = &q.back { ui.text_colored([0.6, 0.78, 1.0, 1.0], format!("Go back to {npc} at {at} for more.")); }
+        if let Some(e) = &q.ended { ui.text_colored(WARN, e); }
+        if !q.note.is_empty() { ui.text_colored(DIM, &q.note); }
+        for (c, i, made) in guide::threats(st, d, q) {
+            ui.text_colored(WARN, format!("{} \"{}\" ({}) ends this questline.", if made { "You chose" } else { "Your plan" }, c.option[i].label, c.question));
+        }
         let is_tracked = tracked.contains(&q.id);
         if ui.button(if is_tracked { "Untrack" } else { "Track" }) { st.toggle_track(&q.id); }
         ui.separator();
@@ -710,6 +835,11 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
                 let _c = ui.push_style_color(imgui::StyleColor::Text, col);
                 ui.text_wrapped(&sv.text);
             }
+            if !sv.done { if let Some(wn) = &sv.warn { ui.text_colored(WARN, format!("      ! {wn}")); } }
+            if !sv.done { if let Some(r) = sv.requires.as_ref().and_then(|r| d.quests.iter().find(|x| &x.id == r)).filter(|r| !r.complete()) {
+                ui.text_colored(DIM, format!("      Needs \"{}\" first ({}/{}).", r.name, r.done, r.steps.len()));
+            } }
+            if let Some(c) = crate::quests::choices().iter().find(|c| c.quest == q.id && c.step == i) { choice_widget(ui, st, d, c); }
             if let (Some(at), Some(lbl)) = (sv.at, sv.at_label.as_ref()) {
                 let dist = d.player.filter(|p| p.world == at.world).map(|p| format!(" ({})", dist_label(p.dist2d(&at)))).unwrap_or_default();
                 ui.text_colored(DIM, format!("      @ {lbl}{dist}"));
@@ -830,6 +960,12 @@ fn tools_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     minimap_sliders(ui, st, &cfg);
     ui.separator();
     if st.waypoint.is_some() && ui.button("Clear waypoint") { st.waypoint = None; }
+    ui.separator();
+    ui.text_colored(GOLD, "This character");
+    let t = d.play_time_ms / 1000;
+    ui.text(format!("Play time {}h {:02}m   Deaths {}   Runes held {}", t / 3600, t / 60 % 60, d.deaths, group(d.runes)));
+    let open: Vec<&QuestView> = d.quests.iter().filter(|q| q.started && !q.complete() && q.ended.is_none()).collect();
+    ui.text(format!("Quests in progress {}   finished {}   ended {}", open.len(), d.quests.iter().filter(|q| q.complete()).count(), d.quests.iter().filter(|q| q.ended.is_some()).count()));
     ui.text_disabled(format!(
         "Keys: {} mod manager, {} journal, {} full map, {} minimap, {} enemy bars, {} pause. Change them in Keys.",
         cfg.manager_key, cfg.journal_key, cfg.map_key, cfg.minimap_key, cfg.overlay_toggle_key, cfg.pause_key

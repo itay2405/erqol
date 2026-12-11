@@ -1,3 +1,4 @@
+from pathlib import Path
 """Check every boss/grace/item reference in data/quests.toml against the game's own data."""
 import re, sys, pickle, os, tomllib
 from fmgx import bnd4, fmg
@@ -29,6 +30,11 @@ def refdata():
 
 def main(path):
     items, graces, bosses = refdata()
+    talk_ids = [int(l.split('\t')[0]) for l in open(Path(__file__).with_name('talk.txt'), encoding='utf-8')] if Path(__file__).with_name('talk.txt').exists() else []
+    def talk_ok(v):
+        lo, _, hi = v.partition('-')
+        lo, hi = int(lo), int(hi or lo)
+        return any(lo <= t <= hi for t in talk_ids)
     from itemflags import item_flags
     lotflags = set().union(*item_flags().values())
     db = tomllib.load(open(path, 'rb'))
@@ -44,7 +50,7 @@ def main(path):
                 k, _, v = alt.partition(':')
                 v = v.strip()
                 ok = {'item': lambda: v.lower() in items, 'grace': lambda: v.lower() in graces,
-                      'boss': lambda: v.isdigit() and int(v) in bosses, 'flag': lambda: v.isdigit() and (not 400000 <= int(v) < 401000 or int(v) in lotflags)}.get(k, lambda: False)()
+                      'boss': lambda: v.isdigit() and int(v) in bosses, 'flag': lambda: v.isdigit() and (not 400000 <= int(v) < 401000 or int(v) in lotflags), 'talk': lambda: talk_ok(v)}.get(k, lambda: False)()
                 if not ok: bad.append(f"{q['id']} {where}: {alt}")
     manual = sum(1 for q in db['quest'] for s in q['step'] if s.get('done', 'manual') == 'manual')
     print(f"{len(db['quest'])} quests, {sum(len(q['step']) for q in db['quest'])} steps, {manual} manual-only")

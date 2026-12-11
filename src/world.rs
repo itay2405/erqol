@@ -59,6 +59,10 @@ pub struct UiData {
     pub runes: u32,
     /// New Game+ cycle (0 = first playthrough).
     pub ng: u32,
+    /// Choices the save shows were already made (choice id -> option index).
+    pub choices_made: HashMap<String, usize>,
+    pub play_time_ms: u32,
+    pub deaths: u32,
     pub unresolved: Vec<String>,
 }
 
@@ -243,8 +247,11 @@ pub fn refresh() {
         Some(fs) if !fs.is_empty() => fs.iter().any(|f| flag(*f)),
         _ => ng == 0 && owned.contains(name),
     };
-    let (quests, unresolved) = quests::evaluate(&ui.places, &has_item, &ui.char_name);
+    let (quests, made, unresolved) = quests::evaluate(&ui.places, &has_item, &ui.char_name);
     ui.quests = quests;
+    ui.choices_made = made;
+    ui.play_time_ms = unsafe { eldenring::cs::GameDataMan::instance() }.map(|g| g.play_time).unwrap_or(0);
+    ui.deaths = unsafe { eldenring::cs::GameDataMan::instance() }.map(|g| g.death_count).unwrap_or(0);
     static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
         crate::log!("[quests] {} quests, {} items, unresolved refs: {:?}", ui.quests.len(), ui.items.len(), unresolved);
