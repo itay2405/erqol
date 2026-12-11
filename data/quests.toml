@@ -108,7 +108,6 @@ at = "boss:1052520800"
 done = "boss:1052520800"
 [[quest.step]]
 text = "Rest at the Forge of the Giants grace and let Melina burn the Erdtree"
-warn = "Point of no return for Leyndell: it becomes the Ashen Capital. First finish what you want there (Goldmask's riddle, the Dung Eater, Fia, Leyndell items)."
 done = "boss:13000850 | boss:13000800"
 
 [[quest]]
@@ -1074,6 +1073,7 @@ id = "seluvis_potion"
 quest = "npc_seluvis"
 step = 0
 question = "Who gets Seluvis's potion?"
+alert = "item:Seluvis's Potion"
 [[choice.option]]
 label = "Keep it, or show it to Ranni or Gideon"
 result = "Nobody is harmed and every other questline stays open."
@@ -1081,12 +1081,14 @@ result = "Nobody is harmed and every other questline stays open."
 label = "Give it to Nepheli"
 result = "Nepheli becomes Seluvis's puppet. You lose her Stormveil questline and Kenneth's reward."
 ends = ["npc_nepheli"]
+detect = "item:Nepheli Loux Puppet"
 
 [[choice]]
 id = "frenzied_flame"
 quest = "end_frenzy"
 step = 1
 question = "Embrace the Three Fingers?"
+near = "grace:Frenzied Flame Proscription"
 [[choice.option]]
 label = "Walk away"
 result = "All other endings stay possible."
@@ -1101,19 +1103,24 @@ id = "millicent_haligtree"
 quest = "npc_millicent"
 step = 3
 question = "At the Haligtree, Millicent leaves two signs: help her or invade her?"
+near = "grace:Prayer Room"
+radius = 300.0
 [[choice.option]]
 label = "Help her (gold sign)"
 result = "She survives the fight; after Malenia you get Millicent's Prosthesis and the restored needle."
+detect = "item:Millicent's Prosthesis"
 [[choice.option]]
 label = "Invade her (red sign)"
 result = "You kill Millicent: Rotten Winged Sword Insignia instead, and her questline ends."
 ends = ["npc_millicent"]
+detect = "item:Rotten Winged Sword Insignia"
 
 [[choice]]
 id = "sellen_jerren"
 quest = "npc_sellen"
 step = 3
 question = "At Raya Lucaria, side with Sellen or with Witch-Hunter Jerren?"
+near = "grace:Schoolhouse Classroom"
 [[choice.option]]
 label = "Side with Sellen"
 result = "Sellen lives on in her new body and keeps teaching you; her questline continues."
@@ -1121,3 +1128,17 @@ result = "Sellen lives on in her new body and keeps teaching you; her questline 
 label = "Side with Jerren"
 result = "Sellen dies. Jerren rewards you instead, and her questline ends."
 ends = ["npc_sellen"]
+
+[[choice]]
+id = "burn_erdtree"
+quest = "main_giants"
+step = 2
+question = "Let Melina burn the Erdtree now?"
+near = "grace:Forge of the Giants"
+[[choice.option]]
+label = "Not yet - finish Leyndell first"
+result = "Go back and finish what you want in the Royal Capital (Goldmask's riddle, the Dung Eater, Fia, Leyndell items and NPCs)."
+[[choice.option]]
+label = "Burn it now"
+result = "Point of no return: Leyndell becomes the Ashen Capital and Melina is gone. Unfinished Leyndell content is lost for this playthrough."
+detect = "boss:13000850 | boss:13000800"

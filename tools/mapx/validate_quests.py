@@ -38,12 +38,7 @@ def main(path):
     from itemflags import item_flags
     lotflags = set().union(*item_flags().values())
     db = tomllib.load(open(path, 'rb'))
-    bad = []
-    ids = set()
-    for q in db['quest']:
-        if q['id'] in ids: bad.append(f"{q['id']}: duplicate id")
-        ids.add(q['id'])
-        specs = [('start', q.get('start', '')), ('npc_at', q.get('npc_at', ''))] + [(f"step {i}", s.get(k, '')) for i, s in enumerate(q['step']) for k in ('done', 'at', 'npc_at')]
+    def check(qid, specs):
         for where, spec in specs:
             for alt in filter(None, (x.strip() for x in spec.split(' | '))):
                 if alt == 'manual': continue
@@ -51,7 +46,16 @@ def main(path):
                 v = v.strip()
                 ok = {'item': lambda: v.lower() in items, 'grace': lambda: v.lower() in graces,
                       'boss': lambda: v.isdigit() and int(v) in bosses, 'flag': lambda: v.isdigit() and (not 400000 <= int(v) < 401000 or int(v) in lotflags), 'talk': lambda: talk_ok(v)}.get(k, lambda: False)()
-                if not ok: bad.append(f"{q['id']} {where}: {alt}")
+                if not ok: bad.append(f"{qid} {where}: {alt}")
+    bad = []
+    ids = set()
+    for q in db['quest']:
+        if q['id'] in ids: bad.append(f"{q['id']}: duplicate id")
+        ids.add(q['id'])
+        specs = [('start', q.get('start', '')), ('npc_at', q.get('npc_at', '')), ('fail', q.get('fail', ''))] + [(f"step {i}", s.get(k, '')) for i, s in enumerate(q['step']) for k in ('done', 'at', 'npc_at')]
+        check(q['id'], specs)
+    for c in db.get('choice', []):
+        check(c['id'], [('alert', c.get('alert', '')), ('near', c.get('near', ''))] + [(f"option {i}", o.get('detect', '')) for i, o in enumerate(c['option'])])
     manual = sum(1 for q in db['quest'] for s in q['step'] if s.get('done', 'manual') == 'manual')
     print(f"{len(db['quest'])} quests, {sum(len(q['step']) for q in db['quest'])} steps, {manual} manual-only")
     for b in bad: print('BAD', b)

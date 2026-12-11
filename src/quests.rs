@@ -19,8 +19,21 @@ pub struct Choice {
     pub quest: String,
     pub step: usize,
     pub question: String,
+    /// Warn before the choice: when this condition holds (e.g. you carry the item)...
+    #[serde(default)]
+    pub alert: String,
+    /// ...or when you come within `radius` metres of this place.
+    #[serde(default)]
+    pub near: String,
+    #[serde(default = "radius")]
+    pub radius: f32,
     pub option: Vec<ChoiceOption>,
 }
+fn radius() -> f32 { 200.0 }
+
+/// A choice to warn about right now's inputs: alert condition holds, and the near place's position.
+#[derive(Clone)]
+pub struct Alert { pub id: String, pub cond: bool, pub near: Option<GPos> }
 
 #[derive(Deserialize, Clone)]
 pub struct ChoiceOption {
@@ -186,7 +199,7 @@ fn cond(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str, spec
 }
 
 /// Quests, choices already made in game (choice id -> option index), unresolved references.
-pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str) -> (Vec<QuestView>, HashMap<String, usize>, Vec<String>) {
+pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str) -> (Vec<QuestView>, HashMap<String, usize>, Vec<Alert>, Vec<String>) {
     let ticks = ticked(char_name);
     let mut unresolved = vec![];
     let mut out = vec![];
@@ -196,6 +209,12 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
             made.insert(c.id.clone(), i);
         }
     }
+    let alerts = db().choice.iter().filter(|c| !made.contains_key(&c.id)).map(|c| {
+        let cond = !c.alert.is_empty() && cond(places, has_item, char_name, &c.alert, &mut unresolved) == Some(true);
+        let near = (!c.near.is_empty()).then(|| find_place(places, &c.near)).flatten().and_then(|p| p.pos);
+        if !c.near.is_empty() && near.is_none() { unresolved.push(c.near.clone()); }
+        Alert { id: c.id.clone(), cond, near }
+    }).collect();
     for q in &db().quest {
         let mut steps: Vec<StepView> = q.step.iter().enumerate().map(|(i, s)| {
             let key = format!("{}#{}", q.id, i);
@@ -243,7 +262,7 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
     }
     unresolved.sort();
     unresolved.dedup();
-    (out, made, unresolved)
+    (out, made, alerts, unresolved)
 }
 
 

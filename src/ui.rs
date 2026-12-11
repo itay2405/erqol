@@ -2,6 +2,7 @@
 //! waypoint arrow. Runs on the render thread; reads world::UI, sends actions to menu.rs.
 use std::{collections::HashMap, sync::atomic::Ordering};
 
+mod flow;
 mod guide;
 pub mod mapview;
 mod settings;
@@ -67,6 +68,9 @@ pub struct UiState {
     rename: Option<(usize, String)>,
     /// Quests seen started / finished, to auto-follow new ones and drop finished ones.
     seen_started: Option<(String, std::collections::HashSet<String>)>,
+    /// When each choice warning was first shown this session (full box for 15 s, then one line).
+    banner_since: HashMap<String, f64>,
+    flow: flow::FlowState,
 }
 
 /// Minimap size/zoom the player picked; kept across sessions in erqol_view.toml.
@@ -226,6 +230,7 @@ pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Optio
     }
 
     draw_toasts(ui, st, w, s);
+    choice_banner(ui, st, &d, w, h, s);
     if journal_open {
         if !st.was_open { st.focus_search = true; }
         journal(ui, st, &d, w, h, cam, tiles);
@@ -250,6 +255,39 @@ fn announce_progress(st: &mut UiState, d: &UiData, now: f64) {
     }
     st.seen_done = Some((d.char_name.clone(), done));
     st.toasts.truncate(6);
+}
+
+/// Split point ahead: a warning box while you carry the trigger item or stand near the spot,
+/// before the choice is made. Shows every option's outcome and what it ends, plus your plan.
+fn choice_banner(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, s: f32) {
+    let Some(a) = d.alerts.iter().find(|a| a.cond || a.near.zip(d.player).is_some_and(|(n, p)| {
+        let c = crate::quests::choices().iter().find(|c| c.id == a.id);
+        n.world == p.world && n.dist2d(&p) < c.map_or(200.0, |c| c.radius)
+    })) else { return };
+    let Some(c) = crate::quests::choices().iter().find(|c| c.id == a.id) else { return };
+    let plan = st.plans().get(&c.id).copied();
+    let mut lines: Vec<(String, [u8; 3])> = vec![(format!("WARNING - choice ahead: {}", c.question), [255, 170, 90])];
+    let since = *st.banner_since.entry(c.id.clone()).or_insert(ui.time());
+    let brief = ui.time() - since > 15.0;
+    if brief {
+        let p = plan.map(|i| format!("  Your plan: {}.", c.option[i].label)).unwrap_or_default();
+        lines[0].0 += &format!("{p}  (Mod manager > Choices for details)");
+    }
+    for (i, o) in c.option.iter().enumerate().filter(|_| !brief) {
+        let mine = if plan == Some(i) { "  (your plan)" } else { "" };
+        lines.push((format!("{}{}", o.label, mine), if plan == Some(i) { [255, 214, 120] } else { [236, 225, 205] }));
+        for l in wrap(&o.result, 80) { lines.push((format!("    {l}"), [200, 192, 178])); }
+        let ends: Vec<&str> = o.ends.iter().filter_map(|e| d.quests.iter().find(|q| &q.id == e)).filter(|q| !q.complete() && q.ended.is_none()).map(|q| q.name.as_str()).collect();
+        if !ends.is_empty() { for l in wrap(&format!("Ends: {}", ends.join(", ")), 80) { lines.push((format!("    {l}"), [255, 140, 90])); } }
+    }
+    let dl = ui.get_background_draw_list();
+    let lh = ui.text_line_height_with_spacing();
+    let wd = lines.iter().map(|(t, _)| ui.calc_text_size(t)[0]).fold(0.0, f32::max) + 36.0 * s;
+    let (x, y) = (w * 0.5 - wd * 0.5, h * 0.62);
+    let ht = lines.len() as f32 * lh + 20.0 * s;
+    dl.add_rect([x, y], [x + wd, y + ht], c32([20, 10, 6], 0.86)).filled(true).rounding(5.0 * s).build();
+    dl.add_rect([x, y], [x + wd, y + ht], c32([255, 140, 70], 0.9)).rounding(5.0 * s).thickness(2.0 * s).build();
+    for (i, (t, col)) in lines.iter().enumerate() { dl.add_text([x + 18.0 * s, y + 10.0 * s + i as f32 * lh], c32(*col, 1.0), t); }
 }
 
 fn draw_toasts(ui: &Ui, st: &mut UiState, w: f32, s: f32) {
@@ -590,6 +628,7 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                     if items.is_empty() { ui.text_disabled("No matching items."); }
                 });
             }
+            if let Some(_t) = ui.tab_item("Flowchart###f") { flow::tab(ui, st, d); }
             if let Some(_t) = ui.tab_item(format!("Choices ({})###c", crate::quests::choices().len())) { choices_tab(ui, st, d); }
             if let Some(_t) = ui.tab_item(format!("Pins ({})###p", pins.len())) { pins_tab(ui, st, d, &pins); }
             if let Some(_t) = ui.tab_item_with_flags("Tools###t", None, flag(TAB_TOOLS)) { tools_tab(ui, st, d); }

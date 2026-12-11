@@ -61,6 +61,8 @@ pub struct UiData {
     pub ng: u32,
     /// Choices the save shows were already made (choice id -> option index).
     pub choices_made: HashMap<String, usize>,
+    /// Split points to warn about (not made yet): alert condition and nearby place.
+    pub alerts: Vec<quests::Alert>,
     pub play_time_ms: u32,
     pub deaths: u32,
     pub unresolved: Vec<String>,
@@ -247,7 +249,8 @@ pub fn refresh() {
         Some(fs) if !fs.is_empty() => fs.iter().any(|f| flag(*f)),
         _ => ng == 0 && owned.contains(name),
     };
-    let (quests, made, unresolved) = quests::evaluate(&ui.places, &has_item, &ui.char_name);
+    let (quests, made, alerts, unresolved) = quests::evaluate(&ui.places, &has_item, &ui.char_name);
+    ui.alerts = alerts;
     ui.quests = quests;
     ui.choices_made = made;
     ui.play_time_ms = unsafe { eldenring::cs::GameDataMan::instance() }.map(|g| g.play_time).unwrap_or(0);
