@@ -328,6 +328,13 @@ fn run(a: &[&str]) -> String {
                 format!("{:.0}m npc={} hp={}/{} team={}", e.distance, c.npc_param_id, c.modules.data.hp, c.modules.data.max_hp, c.team_type)
             }).collect::<Vec<_>>().join(" | ")
         }
+        "route" => {
+            // route: the current route's state and steps.
+            match crate::nav::ROUTE.lock().unwrap().as_ref() {
+                None => "no route".into(),
+                Some(r) => format!("found={} partial={} pts={} hops={:?}", r.found, r.partial, r.pts.len(), r.hops),
+            }
+        }
         "goto" => {
             // goto <boss id>: angle from camera forward and horizontal distance to a boss position.
             let id: u32 = a.get(1).and_then(|v| v.parse().ok()).unwrap_or(0);

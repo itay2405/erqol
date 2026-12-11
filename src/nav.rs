@@ -70,7 +70,7 @@ static GRAPH: OnceLock<Option<Graph>> = OnceLock::new();
 
 /// Lifts and ladders of the navigation pack (empty until it loads).
 pub fn portals() -> &'static [Portal] { GRAPH.get().and_then(|g| g.as_ref()).map_or(&[], |g| &g.portals) }
-static ROUTE: Mutex<Option<Arc<Route>>> = Mutex::new(None);
+pub static ROUTE: Mutex<Option<Arc<Route>>> = Mutex::new(None);
 static LEARNED: Mutex<Vec<(u32, u32)>> = Mutex::new(Vec::new());
 static TX: OnceLock<Mutex<mpsc::Sender<Job>>> = OnceLock::new();
 

@@ -157,6 +157,16 @@ fn item_lot_flags(repo: &SoloParamRepository) -> HashMap<String, Vec<u32>> {
     out
 }
 
+/// Real grace position from data/grace_pos.tsv (tools/mapx/graceloc.py): area, grid x, grid z, map-local xyz.
+fn grace_pos(id: u32) -> Option<(u8, u8, u8, [f32; 3])> {
+    include_str!("../data/grace_pos.tsv").lines().find_map(|l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() != 7 || f[0].parse::<u32>().ok()? != id { return None; }
+        let n = |i: usize| f[i].parse::<f32>().ok();
+        Some((f[1].parse().ok()?, f[2].parse().ok()?, f[3].parse().ok()?, [n(4)?, n(5)?, n(6)?]))
+    })
+}
+
 fn build_static() -> Option<Static> {
     let repo = unsafe { SoloParamRepository::instance() }.ok()?;
     let conv: Vec<Conv> = repo.rows::<WorldMapLegacyConvParam>().map(|(_, r)| Conv {
@@ -170,7 +180,9 @@ fn build_static() -> Option<Static> {
     for (id, r) in repo.rows::<BonfireWarpParam>() {
         if r.eventflag_id() == 0 { continue; }
         let Some(name) = fmg::text(fmg::PLACE, r.text_id1()) else { continue };
-        let pos = to_global(&conv, r.area_no(), r.grid_x_no(), r.grid_z_no(), [r.pos_x(), r.pos_y(), r.pos_z()]);
+        // The grace itself (from the map files) beats the param's travel spot, which can be ~20 m away behind a wall.
+        let pos = grace_pos(id).and_then(|(a, x, z, p)| to_global(&conv, a, x, z, p))
+            .or_else(|| to_global(&conv, r.area_no(), r.grid_x_no(), r.grid_z_no(), [r.pos_x(), r.pos_y(), r.pos_z()]));
         places.push(Place { kind: Kind::Grace, id, name: name.into(), region: "".into(), flag: r.eventflag_id(), pos, done: false, layer: layer_of(r.area_no(), pos), inside: inside_of(r.area_no()) });
     }
     if places.is_empty() { return None; } // text not loaded yet
