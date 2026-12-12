@@ -153,12 +153,12 @@ pub(super) fn keys_tab(ui: &Ui, st: &mut UiState) {
         let _id = ui.push_id_usize(i);
         let key = f(&mut c).clone();
         ui.text(label);
-        ui.same_line_with_pos(380.0);
+        ui.same_line_with_pos(380.0 * super::em(ui));
         if st.binding == Some(i) {
             ui.text_colored(GOLD, "Press a key...");
         } else {
             ui.text_colored(GOLD, &key);
-            ui.same_line_with_pos(480.0);
+            ui.same_line_with_pos(480.0 * super::em(ui));
             if ui.small_button("Change") && st.binding.is_none() {
                 st.binding = Some(i);
                 hotkeys::CAPTURED.store(0, Ordering::Relaxed);

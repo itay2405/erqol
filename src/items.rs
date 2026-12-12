@@ -148,9 +148,14 @@ pub fn boss(id: u32) -> Option<Arc<Boss>> {
 impl Boss {
     /// What hurts it most: damage types it takes extra from (or its lowest negation), and statuses that build up fast.
     pub fn weak(&self) -> Vec<&'static str> {
+        // Damage: its lowest negation, if below physical or negative, and only when it stands out (3 types at most).
         let low = self.absorb.iter().copied().fold(f32::MAX, f32::min);
-        let mut v: Vec<&str> = (0..8).filter(|&k| self.absorb[k] < 0.0 || (low < 10.0 && self.absorb[k] == low && low < self.absorb[0])).map(|k| ABSORB[k]).collect();
-        v.extend((0..7).filter(|&k| self.resist[k] < 200).map(|k| STATUS[k]));
+        let lows: Vec<usize> = (0..8).filter(|&k| self.absorb[k] == low).collect();
+        let mut v: Vec<&str> = if (low < 0.0 || low < self.absorb[0]) && lows.len() <= 3 { lows.iter().map(|&k| ABSORB[k]).collect() } else { vec![] };
+        // Status: the two that build up fastest, if low.
+        let mut st: Vec<usize> = (0..7).filter(|&k| self.resist[k] < 200).collect();
+        st.sort_by_key(|&k| self.resist[k]);
+        v.extend(st.iter().take(2).map(|&k| STATUS[k]));
         v
     }
 }
@@ -449,7 +454,9 @@ mod boss_tests {
     #[test]
     fn weakness_picks_extra_damage_and_low_resist() {
         let b = super::Boss { absorb: [10.0, 10.0, -10.0, 10.0, 20.0, 0.0, 20.0, 40.0], resist: [154, 154, 154, 999, 999, 999, 999] };
-        assert_eq!(b.weak(), vec!["Slash", "Poison", "Scarlet rot", "Bleed"]);
+        assert_eq!(b.weak(), vec!["Slash", "Poison", "Scarlet rot"]);
+        let all = super::Boss { absorb: [-10.0; 8], resist: [154, 154, 120, 999, 999, 999, 999] };
+        assert_eq!(all.weak(), vec!["Bleed", "Poison"]); // takes extra from everything: not distinctive
         let c = super::Boss { absorb: [10.0, 10.0, 10.0, 10.0, 20.0, 0.0, 20.0, 40.0], resist: [999; 7] };
         assert_eq!(c.weak(), vec!["Fire"]); // no extra damage: the lowest negation, if below physical
     }

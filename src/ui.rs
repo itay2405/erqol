@@ -1393,9 +1393,9 @@ fn endings_tab(ui: &Ui, st: &mut UiState, _d: &UiData, list: &[&QuestView]) {
             let _id = ui.push_id_usize(i);
             let (stxt, scol) = status_of(q);
             let open = ui.collapsing_header(format!("{}###end{i}", q.name), imgui::TreeNodeFlags::ALLOW_ITEM_OVERLAP);
-            ui.same_line_with_pos(ui.window_content_region_max()[0] - 230.0);
+            ui.same_line_with_pos(ui.window_content_region_max()[0] - 230.0 * em(ui));
             ui.text_colored(scol, format!("{stxt} {}/{}", q.done, q.steps.len()));
-            ui.same_line_with_pos(ui.window_content_region_max()[0] - 80.0);
+            ui.same_line_with_pos(ui.window_content_region_max()[0] - 80.0 * em(ui));
             let is_t = tracked.contains(&q.id);
             if ui.small_button(if is_t { "Unfollow" } else { "Follow" }) { toggle = Some(q.id.clone()); }
             if !open { continue; }
@@ -1708,7 +1708,7 @@ fn tools_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     heading(ui, "This character");
     let t = d.play_time_ms / 1000;
     let open = d.quests.iter().filter(|q| q.started && !q.complete() && q.ended.is_none()).count();
-    let stat = |ui: &Ui, k: &str, v: String| { ui.text_colored(DIM, k); ui.same_line_with_pos(160.0); ui.text(v); };
+    let stat = |ui: &Ui, k: &str, v: String| { ui.text_colored(DIM, k); ui.same_line_with_pos(160.0 * em(ui)); ui.text(v); };
     stat(ui, "Play time", format!("{}h {:02}m", t / 3600, t / 60 % 60));
     stat(ui, "Deaths", d.deaths.to_string());
     stat(ui, "Quests", format!("{open} in progress  \u{b7}  {} done", d.quests.iter().filter(|q| q.complete()).count()));

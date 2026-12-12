@@ -323,19 +323,21 @@ fn weapon(ui: &Ui, d: &UiData, it: &InvItem, w: &items::Weapon) {
         ui.table_next_column();
         for k in (0..5).filter(|k| ar[*k] > 0.0) {
             ui.text_colored(DIM, items::ELEMENTS[k]);
-            ui.same_line_with_pos(ui.cursor_pos()[0] + 100.0 * super::em(ui));
+            ui.same_line_with_spacing(0.0, 100.0 * super::em(ui) - ui.calc_text_size(items::ELEMENTS[k])[0]);
             ui.text(format!("{:.0}", ar[k]));
         }
         ui.table_next_column();
         for k in 0..5 {
             let sc = w.scale[k] * corr[k];
             if sc <= 0.0 && w.req[k] == 0 { continue; }
-            let x = ui.cursor_pos()[0];
+            // Gaps from text widths: same_line_with_pos is relative to the table cell, not the window.
+            let e = super::em(ui);
             ui.text_colored(DIM, items::STATS[k]);
-            ui.same_line_with_pos(x + 44.0 * super::em(ui));
-            if sc > 0.0 { ui.text(items::grade(sc)); } else { ui.text_disabled("-"); }
+            ui.same_line_with_spacing(0.0, 44.0 * e - ui.calc_text_size(items::STATS[k])[0]);
+            let g = if sc > 0.0 { items::grade(sc) } else { "-" };
+            if sc > 0.0 { ui.text(g); } else { ui.text_disabled(g); }
             if w.req[k] > 0 {
-                ui.same_line_with_pos(x + 84.0 * super::em(ui));
+                ui.same_line_with_spacing(0.0, 40.0 * e - ui.calc_text_size(g)[0]);
                 let ok = d.stats[k] >= w.req[k] as u32;
                 ui.text_colored(if ok { DIM } else { red }, format!("needs {}", w.req[k]));
             }

@@ -297,7 +297,7 @@ pub fn optimizer(ui: &Ui, st: &mut UiState, d: &UiData) {
     for k in 0..4 {
         let it = set[k].and_then(|h| d.items.iter().find(|i| i.handle == h && !i.storage));
         ui.text_colored(DIM, format!("{:<6}", ["Head", "Chest", "Arms", "Legs"][k]));
-        ui.same_line_with_pos(80.0);
+        ui.same_line_with_pos(80.0 * super::em(ui));
         match it {
             Some(i) => { let w = i.info.as_ref().map_or(0.0, |x| x.weight); weight += w; ui.text(format!("{}  ({w:.1})", i.name)); if i.equipped.is_some() { ui.same_line(); ui.text_colored(GREEN, "worn"); } }
             None => { ui.text_disabled("nothing"); }
