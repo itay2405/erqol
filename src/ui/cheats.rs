@@ -113,6 +113,8 @@ pub(super) fn item_gib(ui: &Ui) {
                 .filter(|x| s.group.is_none_or(|g| GROUPS[g].0 == x.group))
                 .filter(|x| match s.expansion { 1 => !x.dlc, 2 => x.dlc, _ => true })
                 .filter(|x| q.is_empty() || x.name.to_lowercase().contains(&q)).collect();
+            // Tutorial notes and paintings ("Info") go last, so real gear leads the list.
+            let mut rows = rows; rows.sort_by_key(|x| x.kind == "Info");
             let flags = TableFlags::ROW_BG | TableFlags::SCROLL_Y | TableFlags::SIZING_STRETCH_PROP | TableFlags::PAD_OUTER_X;
             if let Some(_t) = ui.begin_table_with_flags("gib_t", 2, flags) {
                 ui.table_setup_scroll_freeze(0, 1);

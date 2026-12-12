@@ -1604,7 +1604,7 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
         if !q.summary.is_empty() { let _c = ui.push_style_color(imgui::StyleColor::Text, DIM); ui.text_wrapped(&q.summary); }
         if let Some((npc, at, _)) = &q.back { ui.text_colored([0.6, 0.78, 1.0, 1.0], format!("Go back to {npc} at {at} for more.")); }
         if let Some(e) = &q.ended { ui.text_colored(WARN, e); }
-        if !q.note.is_empty() { ui.text_colored(DIM, &q.note); }
+        if !q.note.is_empty() { let _c = ui.push_style_color(imgui::StyleColor::Text, DIM); ui.text_wrapped(&q.note); }
         for (c, i, made) in guide::threats(st, d, q) {
             ui.text_colored(WARN, format!("{} \"{}\" ({}) ends this questline.", if made { "You chose" } else { "Your plan" }, c.option[i].label, c.question));
         }

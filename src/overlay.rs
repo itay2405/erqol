@@ -174,7 +174,7 @@ pub(crate) fn theme(ctx: &mut Context) {
     st.frame_rounding = 5.0;
     st.popup_rounding = 6.0;
     st.grab_rounding = 3.0;
-    st.grab_min_size = 6.0; // a slim handle never hides the value printed on the slider
+    st.grab_min_size = 4.0; // a slim handle never hides the value printed on the slider
     st.tab_rounding = 5.0;
     st.scrollbar_rounding = 6.0;
     st.frame_padding = [10.0, 4.0];
@@ -224,7 +224,7 @@ pub(crate) fn theme(ctx: &mut Context) {
     set(st, C::TabActive, tint(0.22));
     set(st, C::TabUnfocusedActive, tint(0.22));
     set(st, C::TextSelectedBg, tint(0.35));
-    set(st, C::SliderGrab, tint(0.55));
+    set(st, C::SliderGrab, tint(0.45));
     set(st, C::SliderGrabActive, gold);
     set(st, C::ResizeGrip, [1.0, 1.0, 1.0, 0.06]);
     set(st, C::ResizeGripHovered, tint(0.5));
