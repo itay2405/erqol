@@ -32,7 +32,7 @@ warn = "Give Rogier the Black Knifeprint before you talk to Ranni: speaking to h
 text = "Agree to serve Ranni, talk to the spirits of Blaidd, Iji and Seluvis in the tower, then to Ranni again"
 at = "grace:Ranni's Rise"
 done = "manual"
-warn = "Don't attack Seluvis or give Ranni the Amber Draught: either halts her questline until you seek absolution at the Church of Vows."
+warn = "Don't kill Seluvis or give Ranni the Amber Draught: either halts her questline until you seek absolution at the Church of Vows."
 [[quest.step]]
 text = "Find Blaidd at the Siofra River, east of the Siofra River Bank grace; he sends you to Seluvis"
 at = "grace:Siofra River Bank"
@@ -62,7 +62,7 @@ done = "item:Fingerslayer Blade"
 text = "Give Ranni the Fingerslayer Blade"
 at = "grace:Ranni's Rise"
 done = "flag:400391"
-warn = "Giving her the blade turns Seluvis into a puppet and ends his questline. Get his Magic Scorpion Charm (Amber Starlight) first."
+warn = "Giving her the blade kills Seluvis and ends his questline. Give him the Amber Starlight for his Magic Scorpion Charm first."
 [[quest.step]]
 text = "Ranni leaves: take the waygate atop Renna's Rise to Ainsel River Main, pick up Miniature Ranni and rest; talk to her three times"
 at = "grace:Ainsel River Main"
@@ -76,11 +76,11 @@ text = "Use the Discarded Palace Key on the chest in Raya Lucaria Grand Library:
 at = "grace:Raya Lucaria Grand Library"
 done = "item:Dark Moon Ring"
 [[quest.step]]
-text = "Cross the Lake of Rot to the Grand Cloister and defeat Astel, Naturalborn of the Void by the coffin"
+text = "Cross the Lake of Rot to the Grand Cloister, ride the coffin and defeat Astel, Naturalborn of the Void"
 at = "boss:12040800"
 done = "boss:12040800"
 [[quest.step]]
-text = "Ride the coffin to the Moonlight Altar and put the Dark Moon Ring on Ranni's body in the Cathedral of Manus Celes (Dark Moon Greatsword)"
+text = "Take the lift past Astel's arena (it needs the Dark Moon Ring) to the Moonlight Altar and put the ring on Ranni's body in the Cathedral of Manus Celes (Dark Moon Greatsword)"
 at = "boss:1033420800"
 done = "flag:400393"
 
@@ -107,7 +107,7 @@ at = "boss:1044350800"
 done = "boss:1044350800"
 warn = "Talk to him there before he moves on, or you miss his Somber Smithing Stone [2]."
 [[quest.step]]
-text = "Optional: tell Iji \"Blaidd sent me\" for the Carian Filigreed Crest"
+text = "Optional: tell Iji \"Blaidd sent me\": he adds the Carian Filigreed Crest to his shop"
 at = "grace:Road to the Manor"
 done = "manual"
 [[quest.step]]
@@ -173,12 +173,12 @@ npc = "Seluvis"
 npc_at = "grace:Ranni's Rise"
 start = "talk:3070"
 fail = "flag:400391"
-note = "Finish him before you give Ranni the Fingerslayer Blade: that turns him into a puppet. He also hands you the Amber Draught; giving it to Ranni makes her turn you away until you seek absolution at the Church of Vows."
+note = "Finish him before you give Ranni the Fingerslayer Blade: that kills him. He also hands you the Amber Draught; giving it to Ranni makes her turn you away until you seek absolution at the Church of Vows."
 [[quest.step]]
 text = "Talk to Seluvis's spirit in Ranni's Rise, then visit him in his own tower, Seluvis's Rise"
 at = "grace:Ranni's Rise"
 done = "talk:3070"
-warn = "Don't attack Seluvis: Ranni's whole questline halts until you seek absolution at the Church of Vows."
+warn = "Don't kill Seluvis: Ranni's whole questline halts until you seek absolution at the Church of Vows."
 [[quest.step]]
 text = "Take Seluvis's Introduction to Sorceress Sellen (Waypoint Ruins)"
 at = "boss:1044360800"
@@ -268,7 +268,7 @@ text = "Talk to Fia at the back of the arena (Prince of Death's Throne) and let 
 at = "grace:Prince of Death's Throne"
 done = "grace:Prince of Death's Throne"
 [[quest.step]]
-text = "Give her the Cursemark of Death (top of the Divine Tower of Liurnia, Ranni's questline): Radiant Baldachin's Blessing"
+text = "Give her the Cursemark of Death (Ranni's body atop the Divine Tower of Liurnia; Carian Inverted Statue): Radiant Baldachin's Blessing"
 at = "grace:Divine Tower of Liurnia"
 done = "item:Cursemark of Death"
 [[quest.step]]
@@ -300,7 +300,7 @@ warn = "Do this before you reach Crumbling Farum Azula, or D is found dead."
 text = "Reload: loot the Twinned Set and D's Bell Bearing from the back room"
 done = "flag:400348 | flag:400349"
 [[quest.step]]
-text = "Find D's twin in Nokron, just before the Valiant Gargoyles, and give him the Twinned Set"
+text = "Find D's twin in the Siofra Aqueduct (Nokron), just before the Valiant Gargoyles, and give him the Twinned Set"
 done = "talk:319201202"
 [[quest.step]]
 text = "After Fia's questline, talk to the twin at the Prince of Death's Throne, then reload: Inseparable Sword"
@@ -384,7 +384,7 @@ summary = "The All-Knowing of the Roundtable Hold: he points you to the shardbea
 npc = "Gideon"
 npc_at = "grace:Table of Lost Grace"
 start = "talk:3240"
-note = "Report bosses to him for gifts: Fevor's Cookbook [3] after Mohgwyn, Black Flame's Protection after the Haligtree, Law of Causality after Mohg, Lord's Divine Fortification after Malenia. He'll take Seluvis's Potion off your hands."
+note = "Talk to him after these milestones for gifts: Fevor's Cookbook [3] (reach Mohgwyn Palace), Black Flame's Protection (reach the Haligtree), Law of Causality (defeat Mohg), Lord's Divine Fortification (defeat Malenia). He'll take Seluvis's Potion off your hands."
 [[quest.step]]
 text = "Meet Gideon in the Roundtable Hold"
 at = "grace:Table of Lost Grace"
@@ -410,7 +410,7 @@ region = "Lands Between"
 summary = "Your maiden, all the way to the Forge of the Giants."
 note = "Taking the Frenzied Flame (Three Fingers) ends her questline."
 [[quest.step]]
-text = "Rest at Limgrave graces (not the Church of Elleh) until Melina appears: Spectral Steed Whistle (Torrent)"
+text = "Rest at Limgrave graces until Melina appears and accept her accord: Spectral Steed Whistle (Torrent)"
 done = "item:Spectral Steed Whistle"
 [[quest.step]]
 text = "Defeat Morgott, the Omen King"
@@ -439,7 +439,7 @@ npc = "the Dung Eater"
 npc_at = "grace:Table of Lost Grace"
 start = "talk:3230"
 [[quest.step]]
-text = "Meet the Dung Eater in his locked room past the Twin Maiden Husks (opens once you reach the Altus Plateau)"
+text = "Meet the Dung Eater in a previously locked room of the Roundtable Hold (opens once you reach the Altus Plateau)"
 done = "talk:3230"
 [[quest.step]]
 text = "Find at least one Seedbed Curse"
@@ -540,7 +540,7 @@ text = "Hit the odd tree east of the telescope south of the Agheel Lake North gr
 at = "grace:Coastal Cave"
 done = "talk:223003115 | talk:223006000"
 [[quest.step]]
-text = "Defeat the Demi-Human Chiefs in the Coastal Cave; give Boc the Sewing Needle and Tailoring Tools"
+text = "Defeat the Demi-Human Chiefs in the Coastal Cave; give Boc the Sewing Needle (you keep the Tailoring Tools)"
 at = "boss:31150800"
 done = "boss:31150800"
 [[quest.step]]
@@ -572,7 +572,7 @@ summary = "Yura hunts the Bloody Fingers across Limgrave, Liurnia and the Altus 
 npc = "Yura"
 start = "talk:3180"
 [[quest.step]]
-text = "Talk to Yura under the overpass northeast of the Seaside Ruins grace"
+text = "Talk to Yura near the Seaside Ruins grace (Limgrave)"
 at = "grace:Seaside Ruins"
 done = "talk:318006000"
 [[quest.step]]
@@ -591,7 +591,7 @@ warn = "Deal with Flying Dragon Agheel and Nerijus first, or Yura skips those ta
 [[quest.step]]
 text = "Talk to him at the Second Church of Marika (Altus Plateau), then defeat Eleonora, Violet Bloody Finger"
 done = "manual"
-warn = "Yura disappears once you enter the hall of the Grand Lift of Rold (Shabriri later takes his body, at Zamor Ruins)."
+warn = "Yura disappears once you ride the Grand Lift of Rold to the Mountaintops of the Giants (Shabriri later takes his body, at Zamor Ruins)."
 
 # ---------------------------------------------------------------- Liurnia sorcerers
 [[quest]]
@@ -680,7 +680,7 @@ text = "Defeat Starscourge Radahn"
 at = "boss:1052380800"
 done = "boss:1052380800"
 [[quest.step]]
-text = "Talk to him at the Wailing Dunes, then free him south of the Carian Study Hall with an oil pot (skipped if you've been to Mt. Gelmir)"
+text = "Talk to him at the Wailing Dunes, then free him with an oil pot in east Liurnia, on the cliffs above Jarburg (skipped if you've been to Mt. Gelmir)"
 done = "manual"
 [[quest.step]]
 text = "Talk to him in the lava pool behind the Magma Wyrm on Mt. Gelmir until he gives you the Jar"
@@ -742,7 +742,7 @@ text = "Once he leaves the Manor and Jar-Bairn mentions poachers, find him in a 
 at = "grace:Jarburg"
 done = "grace:Jarburg"
 [[quest.step]]
-text = "After Alexander's talk at the Wailing Dunes, Jarburg is attacked (rest until night): talk to the wounded Diallos, then reload for his whip, mask and Numen's Rune"
+text = "Rest at the Jarburg grace (pass time to night) until poachers attack: talk to the wounded Diallos and Jar-Bairn, then reload for his whip, mask and Numen's Rune"
 at = "grace:Jarburg"
 done = "flag:400451"
 
@@ -772,7 +772,7 @@ text = "After your first contract for Tanith, talk to him in Volcano Manor's ent
 at = "grace:Volcano Manor"
 done = "flag:400180 | talk:309001600"
 [[quest.step]]
-text = "Invade and defeat Great Horned Tragoth, then talk to Patches again (and once more after a reload: Magma Whip Candlestick)"
+text = "Invade Great Horned Tragoth (his sign is in Magma Wyrm Makar's arena, Ruin-Strewn Precipice) and defeat him, then talk to Patches again (and once more after a reload: Magma Whip Candlestick)"
 at = "grace:Ruin-Strewn Precipice Overlook"
 done = "manual"
 warn = "Before you defeat Rykard: Patches leaves the Manor after that."
@@ -816,7 +816,7 @@ done = "boss:16000850"
 text = "Defeat the Godskin Noble in the Temple of Eiglay for the Serpent's Amnion"
 done = "item:Serpent's Amnion"
 [[quest.step]]
-text = "Give her the Serpent's Amnion, then find her in the dungeon room by the lava cages and make your choice"
+text = "Give her the Serpent's Amnion, then find her in the small room above the Temple of Eiglay grace (past an Iron Virgin) and make your choice"
 done = "manual"
 warn = "Do this before you defeat Rykard, or she disappears and her questline ends."
 
@@ -834,7 +834,7 @@ text = "Meet Tanith in Volcano Manor and agree to join; read the letter in Rya's
 at = "grace:Volcano Manor"
 done = "flag:400072 | talk:3000"
 [[quest.step]]
-text = "Invade and defeat Old Knight Istvan by the Divine Bridge in Stormhill; tell Tanith (Magma Shot)"
+text = "Invade and defeat Old Knight Istvan near the Limgrave Colosseum (north of the Warmaster's Shack); tell Tanith (Magma Shot)"
 done = "manual"
 [[quest.step]]
 text = "Read the next letter in Bernahl's room; defeat Rileigh the Idle in the Altus Plateau; tell Tanith (Serpentbone Blade)"
@@ -867,7 +867,7 @@ done = "flag:400290 | talk:326001600"
 [[quest.step]]
 text = "After the second contract, take the Letter to Bernahl; invade and defeat Vargram and Wilhelm in Leyndell, then tell him (Gelmir's Fury)"
 done = "flag:400291 | flag:400295"
-warn = "Do this before you clear Crumbling Farum Azula, or the contract is skipped."
+warn = "Do this before you clear Crumbling Farum Azula; otherwise you only get Gelmir's Fury from his body there."
 [[quest.step]]
 text = "After Rykard falls, exhaust Bernahl's dialogue in the Manor; he invades in Crumbling Farum Azula past the Beside the Great Bridge grace: defeat him"
 done = "flag:400294"
@@ -937,7 +937,7 @@ text = "Defeat the Putrid Tree Spirit near the Drainage Channel grace (she won't
 at = "grace:Drainage Channel"
 done = "item:Rotten Winged Sword Insignia | item:Millicent's Prosthesis"
 [[quest.step]]
-text = "If you assisted her: talk to her by the pool, reload, take the Unalloyed Gold Needle; use it at the flower in Malenia's arena (Miquella's Needle)"
+text = "If you assisted her: talk to her by the pool, reload, take the Unalloyed Gold Needle; after Malenia, use it on the flower in her arena (Miquella's Needle)"
 done = "manual"
 
 # ---------------------------------------------------------------- Order, frenzy, Morne
@@ -967,17 +967,17 @@ done = "manual"
 text = "With two Great Runes, reach Leyndell: they stand on a cliff east of the Leyndell Colosseum"
 done = "talk:351001100"
 [[quest.step]]
-text = "Defeat Godfrey's golden shade, find the Golden Order Principia in the Erdtree Sanctuary and learn the Law of Regression"
+text = "Defeat Godfrey's golden shade, find the Golden Order Principia in the Erdtree Sanctuary and give it to Corhyn: buy the Law of Regression from him"
 done = "item:Law of Regression"
 [[quest.step]]
 text = "West of the Erdtree Sanctuary grace (down the lift), stand on the message and cast Law of Regression (37 INT); tell Goldmask, then Corhyn"
 done = "manual"
-warn = "Do this before you burn the Erdtree: afterwards Corhyn vanishes (his Bell Bearing stays) and Goldmask is gone, so there's no Mending Rune of Perfect Order."
+warn = "Do this before you burn the Erdtree, or the riddle can't be solved and there's no Mending Rune of Perfect Order."
 [[quest.step]]
 text = "They move to the bridge south of the Stargazers' Ruins: give Corhyn the Tonic of Forgetfulness to keep him there, or he goes on to the Ashen Capital"
 done = "manual"
 [[quest.step]]
-text = "After Crumbling Farum Azula, find Goldmask below the colosseum cliffs in Leyndell, Ashen Capital: Mending Rune of Perfect Order"
+text = "After you defeat Maliketh, loot Goldmask's body below the colosseum cliffs in Leyndell, Ashen Capital: Mending Rune of Perfect Order"
 done = "item:Mending Rune of Perfect Order"
 
 [[quest]]
@@ -997,7 +997,7 @@ done = "talk:310016000"
 text = "Talk near the Purified Ruins; find and give another Shabriri Grape"
 done = "manual"
 [[quest.step]]
-text = "Talk north of the Gate Town Bridge and tell her what the grapes are (reload, exhaust her dialogue); give another grape"
+text = "Talk north of the Gate Town Bridge and tell her what the grapes are (reload, exhaust her dialogue); give another grape (Edgar drops one at the Revenger's Shack)"
 at = "grace:Gate Town Bridge"
 done = "manual"
 [[quest.step]]
@@ -1025,6 +1025,7 @@ note = "Killing Irina stops Hyetta's questline before it starts."
 text = "Meet Irina beyond the Bridge of Sacrifice and take her letter"
 at = "grace:Bridge of Sacrifice"
 done = "talk:310006000"
+warn = "Deliver it before you rest at a Liurnia grace: that kills Irina."
 [[quest.step]]
 text = "Give Irina's Letter to Edgar on the Castle Morne ramparts, defeat the Leonine Misbegotten, talk to him again"
 at = "boss:1043300800"
@@ -1033,10 +1034,9 @@ done = "boss:1043300800"
 text = "Go back to Irina's spot: she's dead and Edgar stands by her body; talk to him"
 done = "manual"
 [[quest.step]]
-text = "Defeat Edgar when he invades at the Revenger's Shack (Liurnia)"
+text = "Defeat Edgar when he invades as you approach the Revenger's Shack (Liurnia): he drops a Shabriri Grape for Hyetta"
 at = "grace:Revenger's Shack"
 done = "manual"
-warn = "He only invades if you didn't kill him before Hyetta moves to the Gate Town Bridge."
 
 [[choice]]
 id = "radahn_festival"
@@ -1101,7 +1101,7 @@ label = "Finish Seluvis first"
 result = "Give Seluvis the Amber Starlight (Magic Scorpion Charm), then hand Ranni the blade."
 [[choice.option]]
 label = "Give it now"
-result = "Ranni's questline continues, but Seluvis's ends."
+result = "Ranni's questline continues, but Seluvis dies and his questline ends."
 ends = ["npc_seluvis"]
 detect = "flag:400391"
 
@@ -1211,13 +1211,13 @@ step = 6
 question = "Boc asks if he is beautiful. What do you do?"
 [[choice.option]]
 label = "Tell him he's beautiful"
-result = "Boc is overjoyed, keeps tailoring and later moves to the East Capital Rampart."
+result = "Boc is overjoyed and keeps tailoring at the East Capital Rampart."
 [[choice.option]]
 label = "Give him a Larval Tear"
-result = "Boc moves next to Rennala on your next rest and dies on the rest after that: his questline ends."
+result = "Boc goes to Rennala in the Grand Library and dies there soon after: his questline ends."
 [[choice.option]]
 label = "Do neither"
-result = "He moves outside the Raya Lucaria Grand Library and his questline ends."
+result = "He is later found dead outside the Raya Lucaria Grand Library: his questline ends."
 
 [[choice]]
 id = "millicent_haligtree"

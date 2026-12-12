@@ -19,9 +19,10 @@ kind = "Main Story"
 region = "Limgrave"
 summary = "Reach Stormveil Castle and claim Godrick's Great Rune."
 [[quest.step]]
-text = "Rest at Limgrave graces (Gatefront is the usual one) until Melina appears: Spectral Steed Whistle (Torrent)"
+text = "Rest at Limgrave graces (Gatefront is the usual one) until Melina appears and accept her accord: Spectral Steed Whistle (Torrent)"
 at = "grace:Gatefront"
 done = "item:Spectral Steed Whistle"
+warn = "Refusing her accord keeps Leyndell shut even with two Great Runes; she offers it again later."
 [[quest.step]]
 text = "Defeat Margit, the Fell Omen at the Stormveil gate"
 at = "boss:10000850"
@@ -125,7 +126,7 @@ done = "boss:1052520800"
 text = "Rest at the Forge of the Giants grace and talk to Melina: she burns the Erdtree and you wake in Crumbling Farum Azula"
 at = "grace:Forge of the Giants"
 done = "boss:13000850 | boss:13000800"
-warn = "If you took the Frenzied Flame, Melina is gone: choose \"Listen to the sound of the flames\" at the Forge grace instead."
+warn = "If you took the Frenzied Flame, Melina is gone: at the Forge grace, choose the option to burn the tree with the flame yourself."
 
 [[quest]]
 id = "main_farum"
@@ -166,7 +167,7 @@ done = "boss:19000800"
 # ---------------------------------------------------------------- Endings
 [[quest]]
 id = "end_fracture"
-note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline, used in Malenia's arena) can cure it."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline) cures it at Dragonlord Placidusax's arena."
 name = "Age of Fracture / Elden Lord"
 kind = "Ending"
 region = "Erdtree"
@@ -182,7 +183,7 @@ done = "manual"
 
 [[quest]]
 id = "end_stars"
-note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline, used in Malenia's arena) can cure it."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline) cures it at Dragonlord Placidusax's arena."
 name = "Age of the Stars"
 kind = "Ending"
 region = "Liurnia / Ainsel River / Lake of Rot"
@@ -202,7 +203,7 @@ done = "manual"
 
 [[quest]]
 id = "end_frenzy"
-note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline, used in Malenia's arena) can cure it."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline) cures it at Dragonlord Placidusax's arena."
 name = "Lord of Frenzied Flame"
 kind = "Ending"
 region = "Subterranean Shunning-Grounds"
@@ -226,7 +227,7 @@ done = "manual"
 
 [[quest]]
 id = "end_duskborn"
-note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline, used in Malenia's arena) can cure it."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline) cures it at Dragonlord Placidusax's arena."
 name = "Age of the Duskborn"
 kind = "Ending"
 region = "Deeproot Depths"
@@ -246,7 +247,7 @@ text = "Defeat Fia's Champions"
 at = "boss:12030800"
 done = "boss:12030800"
 [[quest.step]]
-text = "Give Fia the Cursemark of Death (Ranni's questline) and let her hold you"
+text = "Give Fia the Cursemark of Death (Ranni's body atop the Divine Tower of Liurnia; Carian Inverted Statue) and let her hold you"
 done = "manual"
 [[quest.step]]
 text = "Defeat Lichdragon Fortissax"
@@ -261,7 +262,7 @@ done = "manual"
 
 [[quest]]
 id = "end_order"
-note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline, used in Malenia's arena) can cure it."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline) cures it at Dragonlord Placidusax's arena."
 name = "Age of Order"
 kind = "Ending"
 region = "Altus Plateau / Leyndell"
@@ -275,7 +276,7 @@ text = "Learn the Law of Regression (Golden Order Principia, Erdtree Sanctuary) 
 done = "item:Law of Regression"
 warn = "Before you burn the Erdtree."
 [[quest.step]]
-text = "After Crumbling Farum Azula, Goldmask gives you the Mending Rune of Perfect Order (Ashen Capital)"
+text = "After you defeat Maliketh, loot the Mending Rune of Perfect Order from Goldmask's body near the colosseum (Ashen Capital)"
 done = "item:Mending Rune of Perfect Order"
 [[quest.step]]
 text = "Touch Marika's remains and use the Mending Rune of Perfect Order"
@@ -283,7 +284,7 @@ done = "manual"
 
 [[quest]]
 id = "end_despair"
-note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline, used in Malenia's arena) can cure it."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others; Miquella's Needle (Millicent's questline) cures it at Dragonlord Placidusax's arena."
 name = "Blessing of Despair"
 kind = "Ending"
 region = "Leyndell"
@@ -405,7 +406,7 @@ text = "Defeat the Divine Beast Dancing Lion in Belurat Tower Settlement"
 at = "boss:20000800"
 done = "boss:20000800 | boss:2046460800"
 [[quest.step]]
-text = "Defeat Rellana, Twin Moon Knight in Castle Ensis (or skip her through the sealed Spiritspring in the Gravesite Plain)"
+text = "Defeat Rellana, Twin Moon Knight in Castle Ensis (or skip her: the hidden route through the Fort of Reprimand and its Spiritspring)"
 at = "boss:2048440800"
 done = "boss:2048440800"
 [[quest.step]]
@@ -435,7 +436,7 @@ text = "Defeat the Golden Hippopotamus (Shadow Keep, Main Gate Plaza)"
 at = "boss:21000850"
 done = "boss:21000850"
 [[quest.step]]
-text = "Defeat Commander Gaius (back of Shadow Keep, reached through the Church District)"
+text = "Defeat Commander Gaius (Scaduview, behind Shadow Keep through the Church District)"
 at = "boss:2049480800"
 done = "boss:2049480800"
 [[quest.step]]
@@ -469,7 +470,7 @@ summary = "Bring Deathroot to Gurranq at the Bestial Sanctum. D points the way; 
 npc = "Gurranq"
 npc_at = "grace:Bestial Sanctum"
 start = "grace:Bestial Sanctum"
-note = "After the 4th Deathroot he turns hostile: hit him until he stops, talk to him, then rest or leave to reset the area. Killing him ends the questline. He leaves after the 9th."
+note = "After the 4th Deathroot, reload: he attacks. Hit him until he stops, talk to him, then reload again. Killing him ends the questline. He leaves after the 9th."
 [[quest.step]]
 text = "Defeat the Tibia Mariner and show D a Deathroot; take the waygate in east Limgrave to the Bestial Sanctum and meet Gurranq"
 at = "grace:Bestial Sanctum"
@@ -571,10 +572,10 @@ done = "item:Crimson Seed Talisman +1"
 text = "Return to Ymir: Ruins Map (2nd) and Beloved Stardust"
 done = "flag:400661"
 [[quest.step]]
-text = "Ring the bell in the Finger Ruins of Dheo (from Shadow Keep, Back Gate through the Hinterland); Jolán can help"
+text = "Ring the bell in the Finger Ruins of Dheo (from Shadow Keep, Back Gate through the Hinterland)"
 done = "item:Cerulean Seed Talisman +1"
 [[quest.step]]
-text = "Return to Ymir for the Ruins Map (3rd), ask about the world, reload and climb down the ladder under his throne"
+text = "Return to Ymir for the Ruins Map (3rd), ask about the world, rest, then use his throne and climb down the ladder beneath it"
 done = "flag:400662"
 [[quest.step]]
 text = "In the Finger Ruins of Miyr, defeat the invader Swordhand of Night Anna, then ring the bell"
@@ -627,22 +628,23 @@ summary = "The dragon hunter's revenge on Bayle the Dread."
 npc = "Igon"
 npc_at = "grace:Foot of the Jagged Peak"
 [[quest.step]]
-text = "Talk to Igon past the Pillar Path Waypoint until he repeats himself"
+text = "Talk to Igon near the Pillar Path Waypoint until he repeats himself"
 done = "item:Igon's Furled Finger | boss:2054390800"
+warn = "Don't kill him: you lose Igon's Furled Finger, his Ash of War and his help against Bayle."
 [[quest.step]]
 text = "Reach the Grand Altar of Dragon Communion and talk to the priestess"
 at = "grace:Grand Altar of Dragon Communion"
 done = "grace:Grand Altar of Dragon Communion"
 [[quest.step]]
-text = "Defeat the two Jagged Peak Drakes, then take Igon's Furled Finger from him by the red-smoke canyon"
+text = "Defeat the two Jagged Peak Drakes at the Foot of the Jagged Peak, then take Igon's Furled Finger from him there"
 at = "grace:Foot of the Jagged Peak"
 done = "flag:400710"
 [[quest.step]]
-text = "Climb past Ancient Dragon Senessax to Bayle's arena; summon Igon from the sign inside once Bayle lands, and defeat Bayle"
+text = "Climb past Ancient Dragon Senessax to Bayle's arena and defeat Bayle (Igon's sign appears once Bayle lands; summoning him is optional)"
 at = "boss:2054390800"
 done = "boss:2054390800"
 [[quest.step]]
-text = "Loot Igon's Greatbow, set and Bell Bearing where you met him by the drakes"
+text = "Loot Igon's Greatbow, set and Bell Bearing at the Foot of the Jagged Peak"
 done = "flag:400711 | flag:400712 | flag:400714"
 
 [[quest]]
@@ -660,7 +662,7 @@ text = "Meet Thiollier at the Pillar Path Cross, then return to Moore: Black Syr
 done = "flag:400642"
 warn = "Kill two friendly Forager Brood and Moore invades; killing him before you have the syrup loses it."
 [[quest.step]]
-text = "Find Forager Brood Cookbooks 1-6 and warm the shivering pest north of the Church of the Crusade (Warming Stone); Moore gives Cookbook 7"
+text = "Find Forager Brood Cookbooks 1-6 and use a Warming Stone (or Sunwarmth Stone) on the shivering brood north of the Church of the Crusade; Moore gives Cookbook 7"
 done = "manual"
 [[quest.step]]
 text = "After the great rune breaks, answer \"Must we be sad forever?\" (see Leda's battle); loot his Verdigris set and Bell Bearing"
@@ -684,7 +686,7 @@ text = "Tell him (Storehouse, First Floor) about Freyja, give him the Secret Rit
 done = "flag:400620 | flag:400625"
 warn = "Tell him about Freyja first, or he can leave and lock Freyja's questline."
 [[quest.step]]
-text = "If Leda attacks him at the Storehouse, side with him (gold sign) to keep him alive (Ansbach's Longbow)"
+text = "If Leda attacks him at the Storehouse, side with him (gold sign) to keep him alive (Ansbach's Longbow, Leda's Rune)"
 done = "flag:400623 | flag:400625 | flag:400627"
 [[quest.step]]
 text = "Summon him in Enir-Ilim (optional); after Radahn, loot Ansbach's set, Obsidian Lamina and Furious Blade"
@@ -722,7 +724,7 @@ region = "Realm of Shadow"
 summary = "Miquella's followers' leader. Your Shadow Keep choices decide who fights beside you in Enir-Ilim."
 note = "Summon her for Rellana before the great rune breaks. Settle the Storehouse summon signs before you first enter Messmer's arena: entering removes them."
 [[quest.step]]
-text = "After Mohg, talk to Leda by Miquella's cocoon and enter the Realm of Shadow; read her messages in Belurat and at Castle Ensis"
+text = "After Radahn and Mohg, talk to Leda by Miquella's cocoon and enter the Realm of Shadow; read her messages in Belurat and at Castle Ensis"
 done = "manual"
 [[quest.step]]
 text = "Talk to Leda at the Highroad Cross; break the great rune, talk again"
@@ -742,7 +744,7 @@ kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
 summary = "The Dryleaf monk: an optional duel, and a foe in Enir-Ilim."
 [[quest.step]]
-text = "Pick up Monk's Missive and May the Best Win at the Highroad Cross, use the gesture on Dane at the Moorth Ruins and defeat him (Dane's Hat)"
+text = "Pick up Monk's Missive and May the Best Win at the Highroad Cross, use the gesture on Dane at the Moorth Ruins and defeat him (Dryleaf Arts, Dane's Hat)"
 at = "grace:Moorth Ruins"
 done = "flag:400730"
 [[quest.step]]
@@ -756,7 +758,7 @@ kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
 summary = "Jolán, a Swordhand of Night, in the Cathedral of Manus Metyr. Runs alongside Ymir's questline."
 [[quest.step]]
-text = "Meet Jolán in the Cathedral of Manus Metyr; she can help at the Finger Ruins of Dheo"
+text = "Meet Jolán in the Cathedral of Manus Metyr; she can be summoned against Messmer"
 at = "grace:Cathedral of Manus Metyr"
 done = "manual"
 [[quest.step]]
@@ -773,7 +775,7 @@ kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
 summary = "Messmer's crusader, a spirit ash in the Church District."
 [[quest.step]]
-text = "Give Fire Knight Queelign an Iris of Grace in the Shadow Keep Church District prayer room: his spirit ashes"
+text = "Defeat Queelign's invasions in Belurat and at the Church of the Crusade, then give him an Iris of Grace in the Shadow Keep Church District prayer room: his spirit ashes"
 done = "flag:400690"
 [[quest.step]]
 text = "Or give him the Iris of Occultation: Queelign's Greatsword. Killing him as an invader the first time gives the Crusade Insignia"
@@ -830,3 +832,4 @@ result = "He fights you in the Enir-Ilim battle with Leda; loot his gear there."
 [[choice.option]]
 label = "Remain sad forever"
 result = "He dies after your next rest; loot him outside the Church of the Crusade. Enir-Ilim is easier."
+
