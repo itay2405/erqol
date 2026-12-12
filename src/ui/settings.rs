@@ -70,6 +70,8 @@ pub(super) fn hud_tab(ui: &Ui, st: &mut UiState) {
             let mut ch = kit::slider_f(ui, "Minimap size", "", &mut size, super::SIZE_MIN, super::SIZE_MAX, "%.0f");
             ch |= kit::row(ui, "mmr", "Minimap shows", "Radius around you.", |ui| { ui.set_next_item_width(kit::ctrl_w(ui)); ui.slider_config("##r", super::RANGE_MIN, super::RANGE_MAX).display_format("%.0f m").flags(super::imgui::SliderFlags::LOGARITHMIC).build(&mut range) });
             if ch { st.view.minimap_size = size; st.view.minimap_zoom = c.minimap_range.max(1.0) / range.clamp(super::RANGE_MIN, super::RANGE_MAX); st.save_view(); }
+            let mut mo = (c.minimap_opacity * 100.0).round() as i32;
+            if kit::slider_i(ui, "Minimap opacity", "Lower it to see the game through the map.", &mut mo, 20, 100, "%d%%") { c.minimap_opacity = mo as f32 / 100.0; }
             kit::toggle(ui, "Runes to the next level", "Under the minimap.", &mut c.show_level_cost);
         });
         kit::section(ui, "Enemies");
@@ -77,9 +79,8 @@ pub(super) fn hud_tab(ui: &Ui, st: &mut UiState) {
         let on = c.status_overlay;
         kit::sub(ui, on, |ui| {
             kit::toggle(ui, "Stance bar", "How close an enemy is to a stance break.", &mut c.show_posture);
-            kit::toggle(ui, "Damage numbers", "", &mut c.damage_numbers);
+            kit::toggle(ui, "Damage numbers", "How hard each hit landed.", &mut c.damage_numbers);
             kit::slider_f(ui, "Show bars within", "", &mut c.overlay_range, 10.0, 100.0, "%.0f m");
-            kit::slider_f(ui, "Boss panel height", "Where the boss's bars sit on screen.", &mut c.boss_panel_y, 0.3, 0.95, "%.2f");
         });
         kit::section(ui, "Alerts");
         kit::toggle(ui, "Low HP warning", "The screen edges pulse red.", &mut c.low_hp_warning);
@@ -112,6 +113,12 @@ pub(super) fn interface_tab(ui: &Ui) {
             let labels: Vec<String> = super::FONT_SIZES.iter().map(|f| format!("{f:.0}")).collect();
             let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
             if let Some(k) = super::seg(ui, "fontsize", &lr, cur) { c.ui_font_size = super::FONT_SIZES[k]; }
+        });
+        kit::section(ui, "Window");
+        let mut op = (c.window_opacity * 100.0).round() as i32;
+        if kit::slider_i(ui, "Window opacity", "How much of the game shows through this window.", &mut op, 40, 100, "%d%%") { c.window_opacity = op as f32 / 100.0; }
+        kit::row(ui, "wsize", "Window size", "Auto keeps the size you drag it to. Presets center the window.", |ui| {
+            if let Some(k) = super::seg(ui, "wsz", &["Auto", "Small", "Medium", "Large", "Full"], c.window_size as usize) { c.window_size = k as u8; }
         });
         kit::section(ui, "Details");
         kit::toggle(ui, "Hide extra details", "Leave out item lore, sell prices and storage limits. Effects, stats and warnings always show.", &mut c.hide_extra);

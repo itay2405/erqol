@@ -8,7 +8,7 @@ use crate::world::{InvItem, Place};
 fn sample() -> UiData {
     let me = GPos { world: 60, x: 3000.0, y: 100.0, z: 2500.0 };
     let place = |kind, name: &str, region: &str, dx: f32, done| Place {
-        kind, id: 0, name: name.into(), region: region.into(), flag: 0, done, layer: 0, inside: 0,
+        kind, id: 0, name: name.into(), region: region.into(), flag: 0, done, layer: 0, inside: 0, area: 60,
         pos: Some(GPos { x: me.x + dx, z: me.z + dx * 0.6, ..me }),
     };
     let places = vec![

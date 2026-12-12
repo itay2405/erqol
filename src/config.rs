@@ -27,8 +27,6 @@ pub struct Config {
     pub damage_numbers: bool,
     /// Max distance (m) for enemy bars.
     pub overlay_range: f32,
-    /// Vertical anchor of the boss panel (0 = top, 1 = bottom of the screen).
-    pub boss_panel_y: f32,
     /// Key that shows/hides the whole overlay.
     pub overlay_toggle_key: String,
     /// Skip the publisher/engine logos at startup.
@@ -81,6 +79,12 @@ pub struct Config {
     pub low_hp_at: f32,
     /// Mod manager text size in pixels at 1080p (one of ui::FONT_SIZES).
     pub ui_font_size: f32,
+    /// Mod manager background opacity (0.4 to 1).
+    pub window_opacity: f32,
+    /// Mod manager size preset: 0 auto, 1 small, 2 medium, 3 large, 4 full screen.
+    pub window_size: u8,
+    /// Minimap opacity (0.2 to 1).
+    pub minimap_opacity: f32,
     /// Pop-up when you carry a lot of runes you'd lose on death (only while rune loss is on).
     pub rune_reminder: bool,
     /// Hide details most players never need (item lore, sell prices, storage limits).
@@ -121,7 +125,6 @@ impl Default for Config {
             show_posture: true,
             damage_numbers: true,
             overlay_range: 40.0,
-            boss_panel_y: 0.80,
             overlay_toggle_key: "F8".into(),
             skip_intro_logos: true,
             auto_continue: true,
@@ -148,6 +151,9 @@ impl Default for Config {
             low_hp_warning: true,
             low_hp_at: 0.3,
             ui_font_size: 21.0,
+            window_opacity: 0.97,
+            window_size: 0,
+            minimap_opacity: 1.0,
             setup_done: false,
             rune_reminder: true,
             hide_extra: true,

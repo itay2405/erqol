@@ -287,6 +287,7 @@ npc_at = "grace:Table of Lost Grace"
 start = "talk:3190 | talk:3192"
 [[quest.step]]
 text = "Meet D in Stormhill (or later in the Roundtable Hold)"
+warn = "Don't kill D yourself: his twin turns on you when you bring him the Twinned Set, and Fia's dagger step is lost."
 done = "talk:319006000"
 [[quest.step]]
 text = "Defeat the Tibia Mariner at Summonwater Village and show D a Deathroot: he points you to Gurranq (Bestial Sanctum)"
@@ -333,7 +334,7 @@ done = "flag:400420 | talk:334001110"
 text = "Find her under the bridge to the Village of the Albinaurics and defeat the Omenkiller"
 at = "boss:1035420800"
 done = "boss:1035420800"
-warn = "Do this before you rest at the Forge of the Giants grace, or Nepheli vanishes and her questline ends."
+warn = "Do this before you burn the Erdtree at the Forge of the Giants, or Nepheli vanishes and her questline ends."
 [[quest.step]]
 text = "Talk to her by the first fog wall downstairs in the Roundtable Hold, then ask Gideon about her"
 done = "manual"
@@ -348,7 +349,7 @@ warn = "Roderika must be tuning spirit ashes in the Roundtable Hold first."
 text = "Defeat Morgott, rest at the Godrick the Grafted grace, then talk to her in Stormveil's throne room (Ancient Dragon Smithing Stone)"
 at = "boss:11000800"
 done = "flag:400422"
-warn = "Keep Gideon alive until then, and don't give her Seluvis's Potion."
+warn = "Do this before you defeat Maliketh, or her questline fails. Keep Gideon alive until then, and don't give her Seluvis's Potion. Keep Gatekeeper Gostoc alive until then: he sells the second Ancient Dragon Smithing Stone there."
 
 [[quest]]
 id = "npc_kenneth"
@@ -395,6 +396,7 @@ at = "grace:Table of Lost Grace"
 done = "manual"
 [[quest.step]]
 text = "Defeat Maliketh: Gideon leaves the Roundtable Hold"
+warn = "Before this, tell Gideon each time you reach the Haligtree, defeat Malenia, reach Mohgwyn Palace and defeat Mohg: his rewards (Black Flame's Protection, Lord's Divine Fortification, Fevor's Cookbook [3], Law of Causality) are only sold by the Twin Maiden Husks afterwards."
 at = "boss:13000800"
 done = "boss:13000800"
 [[quest.step]]
@@ -456,7 +458,7 @@ done = "manual"
 [[quest.step]]
 text = "Find 5 Seedbed Curses and feed them to his body in his cell: Mending Rune of the Fell Curse"
 done = "flag:400382 | item:Mending Rune of the Fell Curse"
-warn = "Finish Boggart's questline first: he drops a Seedbed Curse. Don't give the Dung Eater Seluvis's Potion."
+warn = "Only six exist: Boggart's body, Volcano Manor, two in the Haligtree and two in Leyndell, one of which (Fortified Manor) is gone once Maliketh turns Leyndell to ash. Finish Boggart's questline, and don't give the Dung Eater Seluvis's Potion."
 
 [[quest]]
 id = "npc_boggart"
@@ -499,6 +501,7 @@ start = "talk:3010"
 note = "Killing Varré when he waits by the Dynasty Mausoleum Midpoint grace ends his questline. Mohgwyn Palace is also reachable by a hidden waygate in the Consecrated Snowfield."
 [[quest.step]]
 text = "Meet Varré at The First Step"
+warn = "Don't kill Varré: his questline and the Pureblood Knight's Medal are lost (Mohgwyn is still reachable through the Consecrated Snowfield waygate)."
 at = "grace:The First Step"
 done = "talk:3010"
 [[quest.step]]
@@ -513,6 +516,7 @@ done = "flag:400030 | talk:1020011"
 npc_at = "grace:Folly on the Lake"
 [[quest.step]]
 text = "Varré moves to the Rose Church in Liurnia (islet southwest of the lake): talk to him by its north entrance"
+warn = "Answer \"They didn't seem right\" to get his Festering Bloody Fingers (if you said \"They were magnificent\", talk to him again and change your answer)."
 done = "flag:400030"
 npc_at = "grace:Folly on the Lake"
 [[quest.step]]
@@ -520,6 +524,7 @@ text = "Invade three players with the Festering Bloody Finger, or offline invade
 done = "flag:400036 | flag:400031 | flag:400033"
 [[quest.step]]
 text = "Agree to join his order: Lord of Blood's Favor. Soak it in a maiden's blood (Church of Inhibition is closest) and show Varré"
+warn = "Use the maiden at the Church of Inhibition (or the one in the Chapel of Anticipation). Killing Irina ends Irina's, Edgar's and Hyetta's questlines; killing Hyetta ends hers."
 at = "grace:Church of Inhibition"
 done = "flag:400032"
 [[quest.step]]
@@ -605,6 +610,7 @@ npc_at = "boss:1044360800"
 start = "talk:3160"
 [[quest.step]]
 text = "Meet Sellen in the Waypoint Ruins cellar (after the Mad Pumpkin Head) and accept her teaching"
+warn = "Don't attack her: she leaves for good."
 at = "boss:1044360800"
 done = "flag:400100 | talk:3160"
 [[quest.step]]
@@ -670,6 +676,7 @@ npc = "Alexander"
 start = "talk:2200"
 [[quest.step]]
 text = "Free Alexander in Stormhill, then meet him in the Gael Tunnel (skipped if the Radahn Festival already started)"
+warn = "Don't attack him before Crumbling Farum Azula: an early kill loses Alexander's Innards (and Jar-Bairn's ending)."
 at = "grace:Gael Tunnel"
 done = "talk:220003207"
 [[quest.step]]
@@ -706,6 +713,7 @@ npc_at = "grace:Jarburg"
 start = "talk:2260"
 [[quest.step]]
 text = "Meet Jar-Bairn at Jarburg, rest at its grace and talk to him again"
+warn = "Don't break any of the living jars in Jarburg: Jar-Bairn's questline locks."
 at = "grace:Jarburg"
 done = "talk:2260"
 [[quest.step]]
@@ -841,6 +849,7 @@ text = "Read the next letter in Bernahl's room; defeat Rileigh the Idle in the A
 done = "manual"
 [[quest.step]]
 text = "Read the red letter in Bernahl's room; defeat Juno Hoslow in the Mountaintops of the Giants; tell Tanith (Taker's Cameo)"
+warn = "Give Rya the Serpent's Amnion before you defeat Juno Hoslow, or Tanith's Tonic of Forgetfulness step is gone."
 done = "flag:400075"
 [[quest.step]]
 text = "Accept her offer to meet her Lord: defeat Rykard, Lord of Blasphemy, then talk to her (reload)"
@@ -1025,7 +1034,7 @@ note = "Killing Irina stops Hyetta's questline before it starts."
 text = "Meet Irina beyond the Bridge of Sacrifice and take her letter"
 at = "grace:Bridge of Sacrifice"
 done = "talk:310006000"
-warn = "Deliver it before you rest at a Liurnia grace: that kills Irina."
+warn = "Deliver it before you defeat Godrick or discover any Liurnia grace: either one kills Irina before Edgar reads her letter (and loses his summon at Castle Morne). Never kill Irina yourself: Hyetta then never appears."
 [[quest.step]]
 text = "Give Irina's Letter to Edgar on the Castle Morne ramparts, defeat the Leonine Misbegotten, talk to him again"
 at = "boss:1043300800"
@@ -1042,16 +1051,16 @@ done = "manual"
 id = "radahn_festival"
 quest = "npc_blaidd"
 step = 0
-question = "Rest at an Altus Plateau or Mt. Gelmir grace? It starts the Radahn Festival."
+question = "Head up to the Altus Plateau? Discovering any Altus Plateau or Mt. Gelmir grace starts the Radahn Festival."
 near = "grace:Grand Lift of Dectus | grace:Ruin-Strewn Precipice Overlook"
 radius = 250.0
 always = true
-unless = "boss:1052380800"
+unless = "flag:9411 | flag:9412 | boss:1052380800"
 [[choice.option]]
 label = "Not yet - finish Limgrave and Liurnia NPCs first"
 result = "Blaidd's and Alexander's early meetings stay available."
 [[choice.option]]
-label = "Rest there now"
+label = "Go up now"
 result = "The festival starts (so does telling Blaidd about Radahn): Blaidd moves to Redmane Castle. Blaidd's and Alexander's early meetings are skipped."
 
 [[choice]]
@@ -1148,12 +1157,493 @@ result = "His Bell Bearing drops (the Twin Maiden Husks sell his wares), but he 
 ends = ["npc_patches"]
 
 [[choice]]
+id = "yura_agheel"
+quest = "npc_yura"
+step = 0
+question = "Flying Dragon Agheel: talk to Yura at the Seaside Ruins first?"
+near = "boss:1043360800"
+radius = 150.0
+always = true
+unless = "flag:1043369200 | flag:1043359256 | boss:1043360800"
+[[choice.option]]
+label = "Talk to Yura first"
+result = "Exhaust his dialogue at the Seaside Ruins (west of Agheel Lake): once the dragon has shown itself he waits by the lake with a summon sign. Afterwards he tells you about the Church of Dragon Communion."
+[[choice.option]]
+label = "Fight it now"
+result = "No Yura summon, and you miss that talk. His questline goes on at Murkwater Cave."
+
+[[choice]]
+id = "blaidd_darriwil"
+quest = "npc_blaidd"
+step = 1
+question = "Bloodhound Knight Darriwil: meet Blaidd in the Mistwood first?"
+near = "boss:1044350800"
+radius = 150.0
+always = true
+unless = "flag:1044349257 | boss:1044350800"
+[[choice.option]]
+label = "Meet Blaidd first"
+result = "Ask Kalé about the howling, use Finger Snap in the Mistwood Ruins and exhaust Blaidd's dialogue: his sign appears at the evergaol."
+[[choice.option]]
+label = "Fight it now"
+result = "No Blaidd summon for this fight. His questline still goes on."
+
+[[choice]]
+id = "nepheli_godrick"
+quest = "npc_nepheli"
+step = 0
+question = "Godrick: talk to Nepheli in Stormveil first?"
+near = "boss:10000800"
+radius = 150.0
+always = true
+unless = "flag:10009709 | boss:10000800"
+[[choice.option]]
+label = "Talk to her first"
+result = "Exhaust her dialogue in the tower on the west rampart (Rampart Tower grace): her sign appears before Godrick's fog gate."
+[[choice.option]]
+label = "Fight it now"
+result = "No Nepheli summon for Godrick. Her questline still goes on."
+
+[[choice]]
+id = "nepheli_omenkiller"
+quest = "npc_nepheli"
+step = 3
+question = "Omenkiller (Village of the Albinaurics): talk to Nepheli in the village first?"
+near = "boss:1035420800"
+radius = 120.0
+always = true
+unless = "flag:1034429209 | boss:1035420800"
+[[choice.option]]
+label = "Talk to her first"
+result = "Exhaust her dialogue in the village: her sign appears near the Omenkiller, and the fight moves her questline on."
+[[choice.option]]
+label = "Fight it now"
+result = "No Nepheli summon for this fight."
+
+[[choice]]
+id = "nepheli_godfrey"
+quest = "npc_nepheli"
+step = 7
+question = "Godfrey (Ashen Capital): bring Nepheli?"
+near = "boss:11050800"
+radius = 150.0
+always = true
+unless = "flag:10009719 | boss:11050800"
+when = "boss:13000800"
+[[choice.option]]
+label = "Finish her questline first"
+result = "Once she rules Limgrave from Stormveil's throne room, exhaust her dialogue there: her sign appears for Godfrey."
+[[choice.option]]
+label = "Fight it now"
+result = "No Nepheli summon for the final Godfrey fight."
+
+[[choice]]
+id = "d_mariner"
+quest = "npc_d"
+step = 1
+question = "Tibia Mariner (Liurnia, below the Divine Tower bridge): bring D?"
+near = "boss:1039440800"
+radius = 120.0
+always = true
+unless = "flag:11109648 | boss:1039440800"
+[[choice.option]]
+label = "Talk to D at the Roundtable first"
+result = "Meet D outside Summonwater Village (or talk to Gurranq in the Bestial Sanctum), then talk to D at the Roundtable Hold: his signs appear for this Tibia Mariner (Liurnia) and the Black Knife Assassin in the Black Knife Catacombs."
+[[choice.option]]
+label = "Fight it now"
+result = "No D summon for this fight."
+
+[[choice]]
+id = "d_blackknife"
+quest = "npc_d"
+step = 1
+question = "Black Knife Assassin (Black Knife Catacombs): bring D?"
+near = "boss:30050850"
+radius = 150.0
+always = true
+unless = "flag:11109649 | boss:30050850"
+[[choice.option]]
+label = "Talk to D at the Roundtable first"
+result = "Meet D outside Summonwater Village (or talk to Gurranq in the Bestial Sanctum), then talk to D at the Roundtable Hold: his signs appear for this Tibia Mariner (Liurnia) and the Black Knife Assassin in the Black Knife Catacombs."
+[[choice.option]]
+label = "Fight it now"
+result = "No D summon for this fight."
+
+[[choice]]
+id = "d_twin_gargoyles"
+quest = "npc_d"
+step = 4
+question = "Valiant Gargoyles: give D's twin the Twinned Set first?"
+near = "boss:12020800"
+radius = 150.0
+always = true
+unless = "flag:12029019 | boss:12020800"
+[[choice.option]]
+label = "Give him the Twinned Set first"
+result = "D's twin waits just before the gargoyles in the Siofra Aqueduct; give him the set and his sign appears."
+[[choice.option]]
+label = "Fight it now"
+result = "No twin summon for the gargoyles."
+
+[[choice]]
+id = "edgar_misbegotten"
+quest = "npc_irina_edgar"
+step = 1
+question = "Leonine Misbegotten (Castle Morne): give Edgar Irina's Letter first?"
+near = "boss:1043300800"
+radius = 150.0
+always = true
+unless = "flag:1043319209 | boss:1043300800"
+[[choice.option]]
+label = "Deliver the letter first"
+result = "Take Irina's Letter (Bridge of Sacrifice) to Edgar on the Castle Morne ramparts and talk to him: his sign appears for the boss."
+[[choice.option]]
+label = "Fight it now"
+result = "No Edgar summon for this fight."
+
+[[choice]]
+id = "sellen_redwolf"
+quest = "npc_sellen"
+step = 6
+question = "Red Wolf of Radagon: bring Sellen?"
+near = "boss:14000850"
+radius = 150.0
+always = true
+unless = "flag:1034509259 | boss:14000850"
+[[choice.option]]
+label = "Advance Sellen first"
+result = "Her sign appears once her questline sends her back to the Academy."
+[[choice.option]]
+label = "Fight it now"
+result = "No Sellen summon for the Red Wolf."
+
+[[choice]]
+id = "alexander_firegiant"
+quest = "npc_alexander"
+step = 5
+question = "Fire Giant: bring Alexander?"
+near = "boss:1052520800"
+radius = 150.0
+always = true
+unless = "flag:1035539209 | boss:1052520800"
+[[choice.option]]
+label = "Advance Alexander first"
+result = "Free him in Stormhill and from the cliff above Jarburg, then talk to him on Mt. Gelmir: his sign appears for the Fire Giant."
+[[choice.option]]
+label = "Fight it now"
+result = "No Alexander summon for this fight."
+
+[[choice]]
+id = "boggart_makar"
+quest = "npc_boggart"
+step = 1
+question = "Magma Wyrm Makar: bring Boggart?"
+near = "boss:39200800"
+radius = 150.0
+always = true
+unless = "flag:39209250 | boss:39200800"
+[[choice.option]]
+label = "Advance Boggart first"
+result = "Buy his Boiled Prawns and exhaust his dialogue at the Boilprawn Shack: his sign appears for Makar."
+[[choice.option]]
+label = "Fight it now"
+result = "No Boggart summon for this fight."
+
+[[choice]]
+id = "millicent_makar"
+quest = "npc_millicent"
+step = 1
+question = "Magma Wyrm Makar: bring Millicent?"
+near = "boss:39200800"
+radius = 150.0
+always = true
+unless = "flag:1042559206 | boss:39200800"
+[[choice.option]]
+label = "Advance Millicent first"
+result = "Cure her (Unalloyed Gold Needle) and exhaust her dialogue at Gowry's Shack: her sign appears here until you give her the Valkyrie's Prosthesis."
+[[choice.option]]
+label = "Fight it now"
+result = "No Millicent summon for Makar."
+
+[[choice]]
+id = "millicent_apostle"
+quest = "npc_millicent"
+step = 4
+question = "Godskin Apostle (Windmill Village): give Millicent the Valkyrie's Prosthesis first?"
+near = "boss:1042550800"
+radius = 150.0
+always = true
+unless = "flag:1042559207 | boss:1042550800"
+[[choice.option]]
+label = "Give it to her first"
+result = "She leaves her sign here, and fighting beside her moves her questline on."
+[[choice.option]]
+label = "Fight it now"
+result = "No Millicent summon, and her questline stalls before the Haligtree."
+
+[[choice]]
+id = "millicent_sentinel"
+quest = "npc_millicent"
+step = 5
+question = "Draconic Tree Sentinel: bring Millicent?"
+near = "boss:1045520800"
+radius = 150.0
+always = true
+unless = "flag:1042559208 | boss:1045520800"
+[[choice.option]]
+label = "Advance Millicent first"
+result = "Give her the Valkyrie's Prosthesis and beat the Godskin Apostle with her at Windmill Village: her sign appears here."
+[[choice.option]]
+label = "Fight it now"
+result = "No Millicent summon for this fight."
+
+[[choice]]
+id = "millicent_kindred"
+quest = "npc_millicent"
+step = 6
+question = "Black Blade Kindred (Forbidden Lands): bring Millicent?"
+near = "boss:1049520800"
+radius = 150.0
+always = true
+unless = "flag:1042559209 | boss:1049520800"
+[[choice.option]]
+label = "Advance Millicent first"
+result = "Her sign appears here after the Windmill Village fight with her."
+[[choice.option]]
+label = "Fight it now"
+result = "No Millicent summon for this fight."
+
+[[choice]]
+id = "dungeater_morgott"
+quest = "npc_dungeater"
+step = 3
+question = "Morgott: bring the Dung Eater?"
+near = "boss:11000800"
+radius = 150.0
+always = true
+unless = "flag:35009317 | boss:11000800"
+[[choice.option]]
+label = "Free him first"
+result = "Show him a Seedbed Curse for the Sewer-Gaol Key and open his cell in the Subterranean Shunning-Grounds: his sign appears for Morgott and Mohg, the Omen."
+[[choice.option]]
+label = "Fight it now"
+result = "No Dung Eater summon for Morgott."
+
+[[choice]]
+id = "dungeater_mohg"
+quest = "npc_dungeater"
+step = 3
+question = "Mohg, the Omen: bring the Dung Eater?"
+near = "boss:35000800"
+radius = 150.0
+always = true
+unless = "flag:35009318 | boss:35000800"
+[[choice.option]]
+label = "Free him first"
+result = "Show him a Seedbed Curse for the Sewer-Gaol Key and open his cell: his sign appears for Mohg, the Omen."
+[[choice.option]]
+label = "Fight it now"
+result = "No Dung Eater summon for this fight."
+
+[[choice]]
+id = "freyja_hippo"
+quest = "dlc_freyja"
+step = 0
+question = "Golden Hippopotamus: bring Freyja?"
+near = "boss:21000850"
+radius = 150.0
+always = true
+unless = "flag:2046429373 | boss:21000850"
+[[choice.option]]
+label = "Talk to Freyja first"
+result = "Exhaust Freyja's dialogue (Highroad Cross, then Castle Front): her sign appears for the hippopotamus."
+[[choice.option]]
+label = "Fight it now"
+result = "No Freyja summon for this fight."
+
+[[choice]]
+id = "hornsent_messmer"
+quest = "dlc_main"
+step = 0
+question = "Messmer: bring Hornsent?"
+near = "boss:21010800"
+radius = 100.0
+always = true
+unless = "flag:2048459220 | flag:2048459210 | boss:21010800"
+[[choice.option]]
+label = "Talk to Hornsent first"
+result = "Exhaust Hornsent's dialogue (with Leda's group at the Highroad Cross): his sign appears in Messmer's arena. Only one of Hornsent and Jolán can be summoned."
+[[choice.option]]
+label = "Fight it now"
+result = "No Hornsent summon for Messmer."
+
+[[choice]]
+id = "jolan_messmer"
+quest = "dlc_jolan"
+step = 0
+question = "Messmer: bring Jolán?"
+near = "boss:21010800"
+radius = 100.0
+always = true
+unless = "flag:2051459750 | flag:2051459708 | flag:2051459719 | flag:2051459720 | boss:25000800 | boss:21010800"
+[[choice.option]]
+label = "Advance Ymir's quest first"
+result = "Ring the bell at the Finger Ruins of Rhia, report to Ymir and talk to Jolán, all before you defeat Metyr: her sign appears on the left inside Messmer's arena."
+[[choice.option]]
+label = "Fight it now"
+result = "No Jolán summon for Messmer."
+
+[[choice]]
+id = "ansbach_consort"
+quest = "dlc_ansbach"
+step = 4
+question = "Promised Consort Radahn: bring Ansbach?"
+near = "boss:20010800"
+radius = 150.0
+always = true
+unless = "flag:20019220 | boss:20010800"
+[[choice.option]]
+label = "Finish his questline first"
+result = "Keep Ansbach alive and progress his questline (Specimen Storehouse talks): his sign appears for the final fight."
+[[choice.option]]
+label = "Fight it now"
+result = "Ansbach doesn't join the final fight."
+
+[[choice]]
+id = "thiollier_consort"
+quest = "dlc_thiollier"
+step = 3
+question = "Promised Consort Radahn: bring Thiollier?"
+near = "boss:20010800"
+radius = 150.0
+always = true
+unless = "flag:22009232 | boss:20010800"
+[[choice.option]]
+label = "Finish his questline first"
+result = "Progress Thiollier's questline until he accepts your vision at St. Trina's: his sign appears for the final fight."
+[[choice.option]]
+label = "Fight it now"
+result = "Thiollier doesn't join the final fight."
+
+[[choice]]
+id = "jolan_metyr"
+quest = "dlc_jolan"
+step = 0
+question = "Metyr: defeating her removes Jolán's summon signs."
+near = "boss:25000800"
+radius = 200.0
+always = true
+unless = "boss:21010800 & boss:2048380850 & flag:2050470400"
+[[choice.option]]
+label = "Not yet - use Jolán first"
+result = "Jolán can join Messmer, the Ghostflame Dragon (Cerulean Coast) and the Tree Sentinels (Hinterland) while Metyr lives."
+[[choice.option]]
+label = "Defeat Metyr now"
+result = "Jolán's signs for those three fights are gone."
+
+[[choice]]
+id = "igon_bayle"
+quest = "dlc_igon"
+step = 2
+question = "Bayle the Dread: get Igon's Furled Finger first?"
+near = "boss:2054390800"
+radius = 200.0
+always = true
+unless = "item:Igon's Furled Finger | boss:2054390800"
+[[choice.option]]
+label = "Get it first"
+result = "Talk to Igon (Pillar Path Waypoint), reach the Grand Altar, beat the two drakes at the Foot of the Jagged Peak, then talk to him: he joins you against Bayle."
+[[choice.option]]
+label = "Fight it now"
+result = "No Igon for Bayle, and his questline ends without his rewards."
+
+[[choice]]
+id = "yura_rold"
+quest = "npc_yura"
+step = 4
+question = "Ride the Grand Lift of Rold? Yura disappears once you reach the Mountaintops."
+near = "grace:Grand Lift of Rold"
+radius = 150.0
+[[choice.option]]
+label = "Not yet - finish Yura first"
+result = "Talk to him at the Second Church of Marika and defeat Eleonora, Violet Bloody Finger."
+[[choice.option]]
+label = "Ride it now"
+result = "Yura is gone and his questline ends (Shabriri takes his body later)."
+ends = ["npc_yura"]
+
+[[choice]]
+id = "irina_letter"
+quest = "npc_irina_edgar"
+step = 0
+question = "You carry Irina's Letter: give it to Edgar before you defeat Godrick or discover a Liurnia grace?"
+alert = "item:Irina's Letter"
+always = true
+unless = "flag:1043319206 | flag:3386"
+[[choice.option]]
+label = "Deliver it first"
+result = "Edgar is on the Castle Morne ramparts (Weeping Peninsula). Irina's questline goes on."
+[[choice.option]]
+label = "Godrick or Liurnia first"
+result = "Irina dies before Edgar reads her letter: no Edgar summon for the Leonine Misbegotten."
+
+[[choice]]
+id = "irina_godrick"
+quest = "npc_irina_edgar"
+step = 0
+question = "Godrick: Irina's letter isn't with Edgar yet. Defeating Godrick kills Irina."
+near = "boss:10000800"
+radius = 150.0
+unless = "flag:1043319206 | flag:3386 | boss:10000800"
+[[choice.option]]
+label = "Deliver the letter first"
+result = "Give it to Edgar on the Castle Morne ramparts (Weeping Peninsula): his summon sign appears for the Leonine Misbegotten."
+[[choice.option]]
+label = "Defeat Godrick now"
+result = "Irina dies before Edgar reads her letter: no Edgar summon for the Leonine Misbegotten."
+
+[[choice]]
+id = "thiollier_trina"
+quest = "dlc_moore"
+step = 3
+question = "Thiollier: tell him where St. Trina is?"
+near = "grace:Pillar Path Cross"
+radius = 150.0
+always = true
+unless = "flag:400645 | flag:400632"
+[[choice.option]]
+label = "Finish Moore first"
+result = "Get the Black Syrup, all seven cookbooks and answer Moore's question before you tell Thiollier."
+[[choice.option]]
+label = "Tell him now"
+result = "Moore's questline fails."
+ends = ["dlc_moore"]
+
+[[choice]]
+id = "great_rune_break"
+quest = "dlc_ansbach"
+step = 1
+question = "Go on toward the Shadow Keep? A few steps ahead Miquella's great rune breaks."
+near = "pos:61,48,46,101,428,179 | pos:61,51,44,99,289,217 | pos:61,51,44,33,284,136"
+radius = 120.0
+always = true
+unless = "flag:4927"
+[[choice.option]]
+label = "Not yet - talk to everyone first"
+result = "Exhaust Leda's, Hornsent's, Freyja's, Ansbach's and Dane's dialogue at the Highroad Cross, and give Thiollier Moore's Black Syrup: otherwise later talks, signs and invasions can be missed."
+[[choice.option]]
+label = "Keep going"
+result = "The great rune breaks and the DLC questlines move on: NPCs leave their spots, and talks you skipped are gone."
+
+[[choice]]
 id = "tanith_rya"
 quest = "npc_boggart"
 step = 1
 question = "Enter Volcano Manor before you talk to Rya about her necklace?"
 near = "grace:Volcano Manor"
 radius = 150.0
+unless = "talk:3130 | grace:Volcano Manor"
+always = true
 [[choice.option]]
 label = "Talk to Rya first"
 result = "Boggart's questline stays open."
@@ -1184,12 +1674,13 @@ step = 4
 question = "Defeat Rykard now? (completes Volcano Manor)"
 near = "boss:16000800"
 radius = 200.0
+unless = "boss:16000800"
 [[choice.option]]
 label = "Not yet - finish the Manor NPCs"
 result = "Rya's dungeon talk, Patches's and Bernahl's contracts and Diallos's Manor talks stay open."
 [[choice.option]]
 label = "Defeat Rykard now"
-result = "Rya disappears if you haven't talked to her in the dungeon; Patches leaves the Manor."
+result = "Rya disappears if you haven't talked to her in the dungeon; Patches leaves the Manor; any contract not yet done (Istvan, Rileigh, Juno) and Diallos's Manor talks are gone."
 ends = ["npc_rya"]
 
 [[choice]]
@@ -1225,7 +1716,7 @@ quest = "npc_millicent"
 step = 6
 question = "At the Haligtree, Millicent leaves two signs: assist her or challenge her?"
 near = "grace:Drainage Channel"
-radius = 300.0
+radius = 150.0
 [[choice.option]]
 label = "Assist her against her sisters"
 result = "Rotten Winged Sword Insignia, then her Unalloyed Gold Needle (Miquella's Needle)."
@@ -1257,10 +1748,151 @@ near = "grace:Forge of the Giants"
 always = true
 [[choice.option]]
 label = "Not yet - finish Leyndell first"
-result = "Solve Goldmask's riddle, finish Nepheli in Stormveil, and anything else in the Royal Capital first."
+result = "Solve Goldmask's riddle, finish Nepheli in Stormveil, give D Fia's Weathered Dagger, and anything else in the Royal Capital first."
 [[choice.option]]
 label = "Burn it now"
-result = "Point of no return: Leyndell becomes the Ashen Capital. Nepheli's and Corhyn's unfinished questlines fail; the Age of Order is lost if the riddle isn't solved."
+result = "Point of no return: Leyndell becomes the Ashen Capital. Nepheli's and Corhyn's unfinished questlines fail, D is found dead (the dagger hand-over is lost), and the Age of Order is lost if the riddle isn't solved."
 ends = ["npc_nepheli", "npc_corhyn", "end_order"]
 detect = "boss:13000850 | boss:13000800"
 
+
+[[choice]]
+id = "maliketh"
+quest = "main_farum"
+step = 1
+question = "Defeat Maliketh? Leyndell becomes the Ashen Capital."
+near = "boss:13000800"
+radius = 120.0
+always = true
+unless = "boss:13000800"
+[[choice.option]]
+label = "Not yet - finish what needs the Royal Capital"
+result = "Nepheli in Stormveil's throne room, Gideon's reports (Haligtree, Malenia, Mohgwyn, Mohg), Bernahl's Leyndell invasion, and Leyndell's items: Bolt of Gransax, the Fortified Manor (Sanctified Whetblade, Coded Sword, a Seedbed Curse, Two Fingers' Prayerbook), the Duelist set."
+[[choice.option]]
+label = "Defeat him now"
+result = "Point of no return: Leyndell turns to ash and Gideon leaves the Roundtable Hold. Nepheli's questline fails if she isn't ruling Stormveil yet."
+ends = ["npc_nepheli"]
+
+[[choice]]
+id = "latenna_medallion"
+quest = "npc_latenna"
+step = 1
+question = "Castle Sol: take the Haligtree Secret Medallion (Left) before you've met Latenna?"
+near = "grace:Castle Sol Rooftop"
+radius = 150.0
+always = true
+unless = "item:Haligtree Secret Medallion (Left) | talk:2280"
+[[choice.option]]
+label = "Meet Latenna first"
+result = "Show her the right half at the Slumbering Wolf's Shack (end of the Lakeside Crystal Cave, Liurnia) and accept her request."
+[[choice.option]]
+label = "Take it now"
+result = "Latenna is found dead: only her spirit ashes remain, no Somber Ancient Dragon Smithing Stone."
+ends = ["npc_latenna"]
+
+[[choice]]
+id = "messmer_enter"
+quest = "dlc_main"
+step = 2
+question = "Messmer's arena: entering it ends some DLC questline steps."
+near = "boss:21010800"
+radius = 100.0
+always = true
+unless = "boss:21010800"
+[[choice.option]]
+label = "Not yet"
+result = "First settle Leda's fight with Hornsent (signs on the burning-boat battlements before the Storehouse lift), and talk to the Hornsent Grandam in Belurat with the Divine Beast Head on."
+[[choice.option]]
+label = "Go in"
+result = "Leda's and Hornsent's signs on the burning-boat battlements (before the Storehouse, First Floor lift) are gone, with Swift Slash or the Lacerating Crossed-Tree. Defeating Messmer before you've talked to the Hornsent Grandam loses her questline."
+
+[[choice]]
+id = "thiollier_syrup"
+quest = "dlc_thiollier"
+step = 0
+question = "Thiollier leaves the Pillar Path once you go on: give him Moore's Black Syrup first?"
+near = "boss:21000850 | grace:Church District Entrance | grace:Fissure Depths"
+radius = 150.0
+always = true
+unless = "item:Thiollier's Concoction | boss:21000850 | grace:Church District Entrance | grace:Fissure Depths"
+[[choice.option]]
+label = "Give him the syrup first"
+result = "Moore (Main Gate Cross) gives you the Black Syrup after you've met Thiollier; Thiollier gives Thiollier's Concoction (better Dragon Communion priestess rewards)."
+[[choice.option]]
+label = "Go on"
+result = "Going into the Shadow Keep (the Golden Hippopotamus), the Church District or the Fissure Depths sends Thiollier away: the syrup and concoction are lost."
+
+[[choice]]
+id = "sealing_tree"
+quest = "dlc_main"
+step = 4
+question = "Burn the sealing tree? This is the DLC's point of no return."
+near = "grace:Church of the Bud"
+radius = 200.0
+always = true
+unless = "grace:Enir-Ilim: Outer Wall | boss:20010800"
+when = "boss:2044450800"
+[[choice.option]]
+label = "Not yet - finish the DLC questlines"
+result = "Leda's Storehouse fights, Thiollier and St. Trina (his invasion), Moore's question, Ansbach's scroll, Freyja's letter and the Hornsent Grandam's Gourmet Scorpion Stew all need to be done first. Jolán, Ymir, Igon and Queelign can still be finished afterwards."
+[[choice.option]]
+label = "Burn it now"
+result = "Leda, Thiollier, Ansbach, Freyja, Dane and Moore move to Enir-Ilim; the steps you skipped are gone."
+
+[[choice]]
+id = "varre_blood"
+quest = "npc_varre"
+step = 5
+question = "Whose blood soaks the Lord of Blood's Favor?"
+[[choice.option]]
+label = "The maiden's corpse at the Church of Inhibition"
+result = "Nothing is lost (the Chapel of Anticipation corpse works too)."
+[[choice.option]]
+label = "Kill Irina"
+result = "Irina's, Edgar's and Hyetta's questlines end."
+ends = ["npc_irina_edgar", "npc_hyetta"]
+[[choice.option]]
+label = "Kill Hyetta"
+result = "Hyetta's questline ends (and with it the Frenzied Flame Seal from her)."
+ends = ["npc_hyetta"]
+
+[[quest]]
+id = "npc_thops"
+name = "Thops"
+kind = "NPC Quest"
+region = "Liurnia (Church of Irith) / Raya Lucaria"
+summary = "The stranded Academy sorcerer. Bring him a spare Academy Glintstone Key."
+npc = "Thops"
+start = "talk:3330"
+[[quest.step]]
+text = "Meet Thops at the Church of Irith (south Liurnia) and donate 10 runes"
+done = "talk:3330"
+warn = "Don't kill him: his questline ends (you keep his staff and Bell Bearing)."
+[[quest.step]]
+text = "Find a second Academy Glintstone Key inside Raya Lucaria Academy (on the rafters above the Church of the Cuckoo)"
+[[quest.step]]
+text = "Give Thops the key (Erudition gesture); he leaves for the Academy"
+[[quest.step]]
+text = "Find his body by the Schoolhouse Classroom grace: Thops's Barrier, Academy Glintstone Staff and his Bell Bearing; a Teardrop Scarab at the church drops Ash of War: Thops's Barrier"
+at = "grace:Schoolhouse Classroom"
+done = "item:Thops's Barrier"
+
+[[quest]]
+id = "npc_gostoc"
+name = "Gatekeeper Gostoc"
+kind = "NPC Quest"
+region = "Stormveil Castle"
+summary = "The castle's thieving gatekeeper. Keep him alive for an Ancient Dragon Smithing Stone."
+npc = "Gostoc"
+npc_at = "grace:Stormveil Main Gate"
+start = "talk:3020"
+[[quest.step]]
+text = "Talk to Gostoc in the gatehouse beside Stormveil's main gate (take his side path)"
+at = "grace:Stormveil Main Gate"
+done = "talk:3020"
+warn = "Don't kill him before Nepheli rules Stormveil: you lose his Ancient Dragon Smithing Stone (his Bell Bearing doesn't sell it). Nepheli's questline still finishes."
+[[quest.step]]
+text = "Defeat Godrick: Gostoc reopens his shop by the boss room"
+done = "boss:10000800"
+[[quest.step]]
+text = "After Nepheli rules Stormveil (her questline), buy the Ancient Dragon Smithing Stone from Gostoc in the throne room"

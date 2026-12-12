@@ -27,6 +27,8 @@ pub struct Enemy {
     pub boss_slot: Option<usize>,
     /// The game's own HP tag position (raw FE coordinates) when visible.
     pub tag: Option<[f32; 2]>,
+    /// The same tag one frame earlier.
+    pub tag_prev: Option<[f32; 2]>,
 }
 
 #[derive(Clone)]
@@ -55,7 +57,9 @@ pub struct Snapshot {
 pub static SNAPSHOT: Mutex<Option<Snapshot>> = Mutex::new(None);
 
 #[derive(Default)]
-struct Prev { hp: i32, posture: f32, status: [f32; 7], last_seen: u64 }
+struct Prev { hp: i32, posture: f32, status: [f32; 7], last_seen: u64, tag: Option<[f32; 2]> }
+/// Dev A/B switch: draw from last frame's tag position (the game renders its tag a frame late).
+pub static TAG_LAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PREV: Mutex<Option<(u64, HashMap<u64, Prev>)>> = Mutex::new(None);
 
 /// Raw view of the (unmapped) CSChrResistModule: container slot 4.
@@ -104,7 +108,8 @@ pub fn collect(range: f32, show_all: bool) {
     if let Some(fe) = fe {
         for t in fe.enemy_chr_tag_displays.iter().filter(|t| !t.field_ins_handle.is_empty()) {
             engaged.insert(handle_key(&t.field_ins_handle), None);
-            if t.is_visible { tags.insert(handle_key(&t.field_ins_handle), [t.screen_pos.0, t.screen_pos.1]); }
+            // is_visible flickers mid-fight; the tag lives (and the game draws its bar) until 1.5 s without an update.
+            if t.last_update_time_delta < 1.5 { tags.insert(handle_key(&t.field_ins_handle), [t.screen_pos.0, t.screen_pos.1]); }
         }
         for (i, b) in fe.boss_health_displays.iter().enumerate().filter(|(_, b)| !b.field_ins_handle.is_empty()) {
             engaged.insert(handle_key(&b.field_ins_handle), Some(i));
@@ -150,7 +155,7 @@ pub fn collect(range: f32, show_all: bool) {
         let head = [p.position.0, p.position.1 + p.chr_hit_height.max(1.0) * 1.05, p.position.2];
 
         // Popups from frame-to-frame changes.
-        let pv = prev.entry(key).or_insert_with(|| Prev { hp: data.hp, posture, status: status.map(|s| s.unwrap_or(0.0)), last_seen: *frame });
+        let pv = prev.entry(key).or_insert_with(|| Prev { hp: data.hp, posture, status: status.map(|s| s.unwrap_or(0.0)), last_seen: *frame, tag: None });
         if *frame - pv.last_seen <= 2 {
             let dmg = pv.hp - data.hp;
             if dmg > 0 {
@@ -169,10 +174,12 @@ pub fn collect(range: f32, show_all: bool) {
                 snap.popups.push(Popup { at: head, tagged: false, text: "STANCE BROKEN".into(), kind: PopupKind::PostureBreak });
             }
         }
-        *pv = Prev { hp: data.hp, posture, status: status.map(|s| s.unwrap_or(0.0)), last_seen: *frame };
+        let tag = tags.get(&key).copied();
+        let tag_prev = pv.tag.or(tag);
+        *pv = Prev { hp: data.hp, posture, status: status.map(|s| s.unwrap_or(0.0)), last_seen: *frame, tag };
 
         if show_all || engaged.contains_key(&key) || hurt {
-            snap.enemies.push(Enemy { head, posture, status, boss_slot, tag: tags.get(&key).copied() });
+            snap.enemies.push(Enemy { head, posture, status, boss_slot, tag, tag_prev });
         }
     }
     let f = *frame;

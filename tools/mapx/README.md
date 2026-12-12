@@ -26,3 +26,12 @@ Rebuilds `Game/erqol/erqol_map.pak` (read-only access to the game archives; need
 `data/boss_npc.tsv` maps each boss (GameAreaParam row) to an NpcParam row, matched by name against Paramdex's
 `ER/Names/NpcParam.txt` (spirit-summon rows skipped, "(Boss)" variants preferred, a few set by hand). The mod reads that
 row's damage negation and status resistance live, so it follows game patches.
+
+## Event scripts (choice/summon research)
+
+`emevd.py` parses `/event/*.emevd.dcx` (events, instructions, parameter slots); instruction names come from DarkScript3's
+`er-common.emedf.json`. Used to read NPC boss summons straight from the game: every `Place NPC Summon Sign` goes through
+`common_func` event 90005780 (args: boss flag, summon flag, dismiss flag, NPC entity, sign type, region, **required flag**),
+and the quest-manager events `common` 3000-4999 show which bosses/graces/story flags move each NPC on. Story flags seen:
+110 Erdtree burned, 3062/3063/3064 any Liurnia/Altus/Caelid grace discovered, 9101 Godrick, 9116 Maliketh, 9118 Rennala,
+9122 Rykard, 9130 Radahn, 9411 festival started, 4927 Miquella's great rune broken.

@@ -184,6 +184,9 @@ pub(crate) fn align_right(ui: &Ui, w: f32) {
     if x > ui.cursor_pos()[0] { ui.set_cursor_pos([x, ui.cursor_pos()[1]]); }
 }
 
+/// Window size presets (fraction of the screen): small, medium, large, full.
+pub(crate) const WINDOW_SIZES: [[f32; 2]; 4] = [[0.55, 0.62], [0.68, 0.76], [0.82, 0.88], [0.98, 0.96]];
+
 fn c32(c: [u8; 3], a: f32) -> ImColor32 { ImColor32::from_rgba(c[0], c[1], c[2], (a.clamp(0.0, 1.0) * 255.0) as u8) }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -257,6 +260,8 @@ pub struct UiState {
     walk: AutoWalk,
     /// Mod manager window position after you drag it by its header.
     win_pos: Option<[f32; 2]>,
+    /// Size preset last applied to the window (None: not yet this session).
+    win_size_applied: Option<u8>,
     /// Death counter and position last frame (a rise means you died there).
     last_deaths: Option<u32>,
     last_pos: Option<GPos>,
@@ -570,11 +575,16 @@ fn choice_banner(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, s: f32) 
     // Only when it matters to you: the choice's questline, or one it would end, is under way
     // (or, for `always` choices, could still be).
     let live = |id: &str, always: bool| d.quests.iter().any(|q| q.id == id && (q.started || always) && !q.complete() && q.ended.is_none());
-    let Some(c) = d.alerts.iter().filter(|a| a.cond || d.player.is_some_and(|p| {
+    let mut here = d.alerts.iter().filter(|a| a.cond || d.player.is_some_and(|p| {
         let r = crate::quests::choices().iter().find(|c| c.id == a.id).map_or(200.0, |c| c.radius);
-        a.near.iter().any(|n| n.world == p.world && n.dist2d(&p) < r)
+        // Same dungeon (open world counts as one), then true 3D distance: no warnings through cliffs, floors or walls of another map.
+        let open = |a: u8| a >= 60;
+        a.near.iter().any(|(n, area)| n.world == p.world && (*area == d.player_area || open(*area) && open(d.player_area)) && n.dist3d(&p) < r)
     })).filter_map(|a| crate::quests::choices().iter().find(|c| c.id == a.id))
-        .find(|c| live(&c.quest, c.always) || c.option.iter().any(|o| o.ends.iter().any(|e| live(e, c.always)))) else { return };
+        .filter(|c| live(&c.quest, c.always) || c.option.iter().any(|o| o.ends.iter().any(|e| live(e, c.always))));
+    let Some(c) = here.next() else { return };
+    // Several warnings can share a spot (Messmer has three): the first in full, the rest one line each.
+    let others: Vec<String> = here.map(|o| format!("Also ahead: {}", o.question)).collect();
     let plan = st.plans().get(&c.id).copied();
     let mut lines: Vec<(String, [u8; 3])> = vec![(format!("Choice ahead: {}", c.question), hud::EMBER)];
     let since = *st.banner_since.entry(c.id.clone()).or_insert(ui.time());
@@ -590,6 +600,7 @@ fn choice_banner(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, s: f32) 
         let ends: Vec<&str> = o.ends.iter().filter_map(|e| d.quests.iter().find(|q| &q.id == e)).filter(|q| !q.complete() && q.ended.is_none()).map(|q| q.name.as_str()).collect();
         if !ends.is_empty() { for l in wrap(&format!("Ends: {}", ends.join(", ")), 80) { lines.push((format!("    {l}"), hud::EMBER)); } }
     }
+    lines.extend(others.into_iter().map(|t| (t, hud::EMBER)));
     let dl = ui.get_background_draw_list();
     let lh = ui.text_line_height_with_spacing();
     let wd = lines.iter().map(|(t, _)| ui.calc_text_size(t)[0]).fold(0.0, f32::max);
@@ -805,6 +816,8 @@ fn clip_to_circle(mut poly: Vec<Vtx>, c: [f32; 2], r: f32, n: usize) -> Vec<Vtx>
 
 #[allow(clippy::too_many_arguments)]
 fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w: f32, s: f32, cam: &Cam, tgt: Option<&Waypoint>, aim: Option<&Aim>, tiles: Option<&mut crate::maptiles::Tiles>) {
+    let op = cfg.minimap_opacity.clamp(0.2, 1.0);
+    let c32 = |c: [u8; 3], a: f32| c32(c, a * op); // every minimap colour fades with the opacity setting
     let Some(p) = d.player else { return };
     let dl = ui.get_background_draw_list();
     let r = st.view.minimap_size * s;
@@ -1166,7 +1179,17 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
         .position([w * 0.5 - (650.0 * k).min(w * 0.5 - 20.0), h * 0.07], Condition::FirstUseEver)
         .size_constraints([760.0 * e, 480.0 * e], [w, h])
         .title_bar(false).collapsible(false).scroll_bar(false).scrollable(false);
+    // A size preset applies once when picked (and at launch); dragging the edges still works after.
+    let cfg_now = crate::cfg();
+    if cfg_now.window_size > 0 && st.win_size_applied != Some(cfg_now.window_size) {
+        let f = WINDOW_SIZES[(cfg_now.window_size as usize - 1).min(3)];
+        let sz = [w * f[0], h * f[1]];
+        win = win.size(sz, Condition::Always).position([(w - sz[0]) * 0.5, (h - sz[1]) * 0.5], Condition::Always);
+        st.win_pos = None;
+    }
+    st.win_size_applied = Some(cfg_now.window_size);
     if let Some(p) = st.win_pos { win = win.position(p, Condition::Always); }
+    let _bg = ui.push_style_color(C::WindowBg, [0.067, 0.067, 0.075, cfg_now.window_opacity.clamp(0.4, 1.0)]);
     let _pad = ui.push_style_var(V::WindowPadding([0.0, 0.0]));
     win.build(|| {
             drop(_pad);

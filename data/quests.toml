@@ -62,7 +62,7 @@ kind = "Main Story"
 region = "Caelid"
 summary = "Answer the festival call at Redmane Castle and fell the Starscourge."
 [[quest.step]]
-text = "Rest at any Altus Plateau or Mt. Gelmir grace (not Volcano Manor), or tell Blaidd in the Siofra River: the festival is announced"
+text = "Discover any Altus Plateau or Mt. Gelmir grace (not Volcano Manor), or tell Blaidd in the Siofra River: the festival is announced"
 done = "boss:1052380800 | grace:Chamber Outside the Plaza | grace:Redmane Castle Plaza"
 [[quest.step]]
 text = "Go to Redmane Castle (southeast Caelid), talk to Witch-Hunter Jerren and take the waygate in the plaza"
@@ -419,6 +419,7 @@ at = "boss:2044450800"
 done = "boss:2044450800"
 [[quest.step]]
 text = "Burn the sealing tree past the Church of the Bud with Messmer's Kindling"
+warn = "Point of no return for the DLC questlines: finish Leda's group (Storehouse), Thiollier, Moore, Ansbach and Freyja first."
 done = "boss:20010800"
 [[quest.step]]
 text = "Defeat Promised Consort Radahn in Enir-Ilim"
@@ -486,6 +487,7 @@ text = "Deathroot 3: Bestial Vitality"
 done = "flag:400236"
 [[quest.step]]
 text = "Deathroot 4: Ash of War: Beast's Roar"
+warn = "He attacks you after this one: reload, hit him until he stops fighting (don't kill him), then talk to him again."
 done = "flag:400235"
 [[quest.step]]
 text = "Deathroot 5: Beast Claw"
@@ -518,6 +520,7 @@ at = "grace:Stormhill Shack"
 done = "flag:400190"
 [[quest.step]]
 text = "Find the Chrysalids' Memento in Stormveil's Rampart Tower and bring it to her (or rest at a Liurnia grace): she moves to the Roundtable Hold (Golden Seed)"
+warn = "Bring it before you defeat Godrick or rest at a Liurnia grace: otherwise she moves on her own and leaves the Golden Seed on the shack floor."
 done = "manual"
 npc_at = "grace:Table of Lost Grace"
 [[quest.step]]
@@ -539,6 +542,7 @@ at = "grace:Village of the Albinaurics"
 done = "item:Haligtree Secret Medallion (Right)"
 [[quest.step]]
 text = "Clear the Lakeside Crystal Cave, show Latenna at the Slumbering Wolf's Shack the medallion and accept her request (her spirit ashes)"
+warn = "Do this before you take the Medallion (Left) at Castle Sol, or Latenna is found dead (only her spirit ashes remain)."
 at = "grace:Slumbering Wolf's Shack"
 done = "flag:400410"
 [[quest.step]]
@@ -729,6 +733,7 @@ text = "After Radahn and Mohg, talk to Leda by Miquella's cocoon and enter the R
 done = "manual"
 [[quest.step]]
 text = "Talk to Leda at the Highroad Cross; break the great rune, talk again"
+warn = "Don't attack Leda: she leaves for Enir-Ilim and her Storehouse events are gone."
 at = "grace:Highroad Cross"
 done = "manual"
 [[quest.step]]
@@ -759,7 +764,7 @@ kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
 summary = "Jolán, a Swordhand of Night, in the Cathedral of Manus Metyr. Runs alongside Ymir's questline."
 [[quest.step]]
-text = "Meet Jolán in the Cathedral of Manus Metyr; she can be summoned against Messmer"
+text = "Meet Jolán in the Cathedral of Manus Metyr. Her Messmer summon needs the Rhia bell rung for Ymir (and Metyr alive)"
 at = "grace:Cathedral of Manus Metyr"
 done = "manual"
 [[quest.step]]
@@ -788,7 +793,7 @@ quest = "dlc_leda"
 step = 2
 question = "At the Storehouse, First Floor, Leda (red sign) hunts Hornsent (gold sign). Whose side do you take?"
 near = "grace:Storehouse, First Floor"
-radius = 300.0
+radius = 100.0
 [[choice.option]]
 label = "Help Leda"
 result = "Hornsent dies: Falx, Hornsent's set and Lacerating Crossed-Tree (talk to Leda after). No Swift Slash, no Hornsent against Messmer."
@@ -805,7 +810,7 @@ quest = "dlc_leda"
 step = 2
 question = "Later, Leda (red sign) hunts Sir Ansbach (gold sign) at the Storehouse. Whose side do you take?"
 near = "grace:Storehouse, First Floor"
-radius = 300.0
+radius = 100.0
 [[choice.option]]
 label = "Help Leda"
 result = "Ansbach dies: Ansbach's Longbow and set, Retaliatory Crossed-Tree. No Obsidian Lamina, Furious Blade or Leda's Rune, and no Ansbach in Enir-Ilim."

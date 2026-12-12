@@ -16,6 +16,7 @@ pub struct GPos { pub world: u8, pub x: f32, pub y: f32, pub z: f32 }
 
 impl GPos {
     pub fn dist2d(&self, o: &GPos) -> f32 { ((self.x - o.x).powi(2) + (self.z - o.z).powi(2)).sqrt() }
+    pub fn dist3d(&self, o: &GPos) -> f32 { ((self.x - o.x).powi(2) + (self.y - o.y).powi(2) + (self.z - o.z).powi(2)).sqrt() }
 }
 
 #[derive(Clone, Copy)]
@@ -38,6 +39,8 @@ pub struct Place {
     pub layer: u8,
     /// Where it is: 0 outdoors, 1 inside a legacy dungeon (castles, Leyndell...), 2 inside a cave, catacomb, tunnel or similar.
     pub inside: u8,
+    /// Game map area number (60/61 open world, 10-29 legacy dungeons, 30+ small dungeons).
+    pub area: u8,
 }
 
 /// Map areas: 60/61 open world, 10-29 legacy dungeons (12 = the underground, its own map layer), 30+ small dungeons.
@@ -82,6 +85,8 @@ pub struct UiData {
     pub player_yaw: f32,
     /// Map art layer for the minimap: 0 Lands Between, 1 underground, 2 Realm of Shadow.
     pub map_layer: u8,
+    /// Map area the player is in (see Place::area).
+    pub player_area: u8,
     pub level: u32,
     pub runes: u32,
     /// New Game+ cycle (0 = first playthrough).
@@ -126,13 +131,21 @@ fn boss_names() -> HashMap<u32, (String, String)> {
     }).collect()
 }
 
-fn to_global(conv: &[Conv], area: u8, gx: u8, gz: u8, p: [f32; 3]) -> Option<GPos> {
+fn to_global(conv: &[Conv], area: u8, gx: u8, gz: u8, p: [f32; 3]) -> Option<GPos> { to_global_d(conv, area, gx, gz, p, 0) }
+
+/// A legacy map can have several conversion rows (the Ashen Capital's first one points at the Elden Beast's
+/// map, which has none): try open-world targets first, then the others, a few hops deep.
+fn to_global_d(conv: &[Conv], area: u8, gx: u8, gz: u8, p: [f32; 3], depth: u8) -> Option<GPos> {
     if area == 60 || area == 61 {
         return Some(GPos { world: area, x: gx as f32 * 256.0 + p[0], y: p[1], z: gz as f32 * 256.0 + p[2] });
     }
-    let c = conv.iter().find(|c| c.src == (area, gx, gz))?;
-    let q = [c.dst_pos[0] + p[0] - c.src_pos[0], c.dst_pos[1] + p[1] - c.src_pos[1], c.dst_pos[2] + p[2] - c.src_pos[2]];
-    to_global(conv, c.dst.0, c.dst.1, c.dst.2, q)
+    if depth > 4 { return None; }
+    let mut cs: Vec<&Conv> = conv.iter().filter(|c| c.src == (area, gx, gz)).collect();
+    cs.sort_by_key(|c| c.dst.0 < 60);
+    cs.into_iter().find_map(|c| {
+        let q = [c.dst_pos[0] + p[0] - c.src_pos[0], c.dst_pos[1] + p[1] - c.src_pos[1], c.dst_pos[2] + p[2] - c.src_pos[2]];
+        to_global_d(conv, c.dst.0, c.dst.1, c.dst.2, q, depth + 1)
+    })
 }
 
 /// Item lots carry a permanent event flag per slot ("already received"), stored in the save.
@@ -205,15 +218,20 @@ fn build_static() -> Option<Static> {
         // The grace itself (from the map files) beats the param's travel spot, which can be ~20 m away behind a wall.
         let pos = grace_pos(id).and_then(|(a, x, z, p)| to_global(&conv, a, x, z, p))
             .or_else(|| to_global(&conv, r.area_no(), r.grid_x_no(), r.grid_z_no(), [r.pos_x(), r.pos_y(), r.pos_z()]));
-        places.push(Place { kind: Kind::Grace, id, name: name.into(), region: grace_region(id).into(), flag: r.eventflag_id(), pos, done: false, layer: layer_of(r.area_no(), pos), inside: inside_of(r.area_no()) });
+        places.push(Place { kind: Kind::Grace, id, name: name.into(), region: grace_region(id).into(), flag: r.eventflag_id(), pos, done: false, layer: layer_of(r.area_no(), pos), inside: inside_of(r.area_no()), area: r.area_no() });
     }
     if places.is_empty() { return None; } // text not loaded yet
     let names = boss_names();
     for (id, r) in repo.rows::<GameAreaParam>() {
         if r.defeat_boss_flag_id() == 0 { continue; }
         let (name, region) = names.get(&id).cloned().unwrap_or_else(|| (format!("Boss {id}"), String::new()));
-        let pos = to_global(&conv, r.boss_map_area_no(), r.boss_map_block_no(), r.boss_map_map_no(), [r.boss_pos_x(), r.boss_pos_y(), r.boss_pos_z()]);
-        places.push(Place { kind: Kind::Boss, id, name: name.into(), region: region.into(), flag: r.defeat_boss_flag_id(), pos, done: false, layer: layer_of(r.boss_map_area_no(), pos), inside: inside_of(r.boss_map_area_no()) });
+        let mut pos = to_global(&conv, r.boss_map_area_no(), r.boss_map_block_no(), r.boss_map_map_no(), [r.boss_pos_x(), r.boss_pos_y(), r.boss_pos_z()]);
+        let mut area = r.boss_map_area_no();
+        // shortcut: the param copies Malenia's arena for these two Shadow Keep bosses; use the grace in their arena. Re-check after game patches.
+        if let Some(g) = match id { 21000850 => Some("Main Gate Plaza"), 21010800 => Some("Messmer's Dark Chamber"), _ => None } {
+            if let Some(gp) = places.iter().find(|p| p.kind == Kind::Grace && &*p.name == g) { pos = gp.pos; area = gp.area; }
+        }
+        places.push(Place { kind: Kind::Boss, id, name: name.into(), region: region.into(), flag: r.defeat_boss_flag_id(), pos, done: false, layer: layer_of(area, pos), inside: inside_of(area), area });
     }
     // World pickups (tools/mapx/itemlocs.py): labelled with the nearest grace so lists read "near X".
     let graces: Vec<(std::sync::Arc<str>, GPos)> = places.iter().filter(|p| p.kind == Kind::Grace).filter_map(|p| Some((p.name.clone(), p.pos?))).collect();
@@ -223,7 +241,7 @@ fn build_static() -> Option<Static> {
         let (Ok(a), Ok(x), Ok(z), Ok(px), Ok(py), Ok(pz), Ok(flag)) = (a.parse::<u8>(), x.parse::<u8>(), z.parse::<u8>(), px.parse::<f32>(), py.parse::<f32>(), pz.parse::<f32>(), flag.parse::<u32>()) else { continue };
         let Some(pos) = to_global(&conv, a, x, z, [px, py, pz]) else { continue };
         let near = graces.iter().filter(|(_, g)| g.world == pos.world).min_by(|p, q| p.1.dist2d(&pos).total_cmp(&q.1.dist2d(&pos))).map(|(n, _)| format!("near {n}")).unwrap_or_default();
-        places.push(Place { kind: Kind::Item, id: i as u32, name: name.into(), region: near.into(), flag, pos: Some(pos), done: false, layer: layer_of(a, Some(pos)), inside: inside_of(a) });
+        places.push(Place { kind: Kind::Item, id: i as u32, name: name.into(), region: near.into(), flag, pos: Some(pos), done: false, layer: layer_of(a, Some(pos)), inside: inside_of(a), area: a });
     }
     crate::log!("[world] {} graces+bosses, {} legacy map conversions", places.len(), conv.len());
     let lot_flags = item_lot_flags(repo);
@@ -286,6 +304,7 @@ fn refresh_inner() {
     ui.map_layer = match (bid.area(), ui.player.map(|g| g.world)) { (12, _) => 1, (_, Some(61)) => 2, _ => 0 };
     if let Some(g) = ui.player { ui.local_offset = [g.x - ph.0, g.y - ph.1, g.z - ph.2]; }
     ui.player_yaw = bp.yaw;
+    ui.player_area = bid.area() as u8;
     ui.level = pgd.level;
     ui.runes = pgd.rune_count;
 
@@ -389,5 +408,19 @@ mod tests {
     fn inside_areas() {
         use super::inside_of;
         assert_eq!([60, 61, 12, 10, 16, 30, 31, 32, 43].map(inside_of), [0, 0, 0, 1, 1, 2, 2, 2, 2]);
+    }
+}
+
+#[cfg(test)]
+mod conv_tests {
+    use super::*;
+    #[test]
+    fn ashen_capital_skips_dead_end_row() {
+        let c = |src, dst, d: [f32; 3]| Conv { src, src_pos: [0.0; 3], dst, dst_pos: d };
+        // (11,5,0) lists the Elden Beast's map first, which converts nowhere.
+        let conv = [c((11, 5, 0), (19, 0, 0), [0.0; 3]), c((11, 5, 0), (60, 45, 52), [10.0, 0.0, 20.0])];
+        let g = to_global(&conv, 11, 5, 0, [1.0, 2.0, 3.0]).unwrap();
+        assert_eq!((g.world, g.x, g.y, g.z), (60, 45.0 * 256.0 + 11.0, 2.0, 52.0 * 256.0 + 23.0));
+        assert!(to_global(&conv, 19, 0, 0, [0.0; 3]).is_none());
     }
 }

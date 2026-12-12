@@ -254,6 +254,7 @@ pub fn tick() {
                     .unwrap_or_else(|| "no such quest".into());
                 out(dev, &format!("{cmd} => {r}"));
             }
+            "taglag" => { crate::status::TAG_LAG.store(a.get(1) == Some(&"1"), std::sync::atomic::Ordering::Relaxed); out(dev, &cmd); }
             "hunt" => { dev.hunt = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(600); out(dev, &cmd); }
             "pkeys" => { let r = pad_keys(a.get(1) == Some(&"menu")); out(dev, &format!("{cmd} => {r}")); }
             "key" => {

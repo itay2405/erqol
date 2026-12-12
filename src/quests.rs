@@ -30,6 +30,9 @@ pub struct Choice {
     /// Warn even if the player hasn't started that questline (the action locks out its start).
     #[serde(default)]
     pub always: bool,
+    /// Only warn once this condition holds (e.g. the boss before the point of no return is dead).
+    #[serde(default)]
+    pub when: String,
     /// No warning once this holds (the moment has passed or it no longer matters).
     #[serde(default)]
     pub unless: String,
@@ -39,7 +42,8 @@ fn radius() -> f32 { 200.0 }
 
 /// A choice to warn about right now's inputs: alert condition holds, and the near place's position.
 #[derive(Clone)]
-pub struct Alert { pub id: String, pub cond: bool, pub near: Vec<GPos> }
+/// `near`: spot and its map area; a spot inside a dungeon only counts from inside that dungeon.
+pub struct Alert { pub id: String, pub cond: bool, pub near: Vec<(GPos, u8)> }
 
 #[derive(Deserialize, Clone)]
 pub struct ChoiceOption {
@@ -189,18 +193,36 @@ pub fn find_place<'a>(places: &'a [Place], spec: &str) -> Option<&'a Place> {
     }
 }
 
+/// `pos:area,gx,gz,x,y,z`: an open-world spot in map-tile coordinates (for triggers no grace or boss sits near).
+fn pos_spec(spec: &str) -> Option<(GPos, u8)> {
+    let v: Vec<f32> = spec.trim().strip_prefix("pos:")?.split(',').map(|s| s.trim().parse().ok()).collect::<Option<_>>()?;
+    let [a, gx, gz, x, y, z] = v[..] else { return None };
+    Some((GPos { world: a as u8, x: gx * 256.0 + x, y, z: gz * 256.0 + z }, a as u8))
+}
+
 /// Returns Some(done) for automatic conditions, None for manual-only ones.
 pub fn choices() -> &'static [Choice] { &db().choice }
 
 fn cond(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str, spec: &str, unresolved: &mut Vec<String>) -> Option<bool> {
     let mut any_auto = false;
     let mut result = false;
+    // " | " separates alternatives; " & " joins parts that must all hold.
     for alt in spec.split(" | ") {
-        let alt = alt.trim();
-        if alt == "manual" { continue; }
-        let Some((k, v)) = alt.split_once(':') else { continue };
+        let (mut all, mut any) = (true, false);
+        for part in alt.split(" & ") {
+            if let Some(r) = cond1(places, has_item, char_name, part.trim(), unresolved) { any = true; all &= r; }
+        }
+        if any { any_auto = true; result |= all; }
+    }
+    any_auto.then_some(result)
+}
+
+fn cond1(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str, alt: &str, unresolved: &mut Vec<String>) -> Option<bool> {
+    {
+        if alt == "manual" { return None; }
+        let (k, v) = alt.split_once(':')?;
         let v = v.trim();
-        let r = match k.trim() {
+        match k.trim() {
             "item" => Some(has_item(&v.to_lowercase())),
             "flag" => v.parse().ok().map(crate::world::flag),
             "talk" => if crate::talk::valid(v) { Some(crate::talk::heard(char_name, v)) } else { unresolved.push(alt.to_string()); None },
@@ -209,10 +231,8 @@ fn cond(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &str, spec
                 None => { unresolved.push(alt.to_string()); None }
             },
             _ => { unresolved.push(alt.to_string()); None }
-        };
-        if let Some(r) = r { any_auto = true; result |= r; }
+        }
     }
-    any_auto.then_some(result)
 }
 
 /// Quests, choices already made in game (choice id -> option index), unresolved references.
@@ -229,9 +249,10 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
     let alerts = db().choice.iter().filter(|c| !made.contains_key(&c.id))
         .filter_map(|c| {
             if !c.unless.is_empty() && cond(places, has_item, char_name, &c.unless, &mut unresolved) == Some(true) { return None; }
+            if !c.when.is_empty() && cond(places, has_item, char_name, &c.when, &mut unresolved) != Some(true) { return None; }
             let cond = !c.alert.is_empty() && cond(places, has_item, char_name, &c.alert, &mut unresolved) == Some(true);
             let near = c.near.split(" | ").filter(|n| !n.trim().is_empty()).filter_map(|n| {
-                let p = find_place(places, n).and_then(|p| p.pos);
+                let p = pos_spec(n).or_else(|| find_place(places, n).and_then(|p| Some((p.pos?, p.area))));
                 if p.is_none() { unresolved.push(n.trim().to_string()); }
                 p
             }).collect();
@@ -298,6 +319,18 @@ pub fn evaluate(places: &[Place], has_item: &dyn Fn(&str) -> bool, char_name: &s
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn all_of_and_any_of() {
+        let has = |n: &str| n == "a";
+        let c = |s: &str| super::cond(&[], &has, "", s, &mut vec![]);
+        assert_eq!(c("item:a & item:b"), Some(false));
+        assert_eq!(c("item:a & item:b | item:a"), Some(true));
+        assert_eq!(c("item:b | item:a & item:a"), Some(true));
+        let (g, a) = super::pos_spec("pos:61,48,46,101,428,179").unwrap();
+        assert_eq!((a, g.x, g.y, g.z), (61, 48.0 * 256.0 + 101.0, 428.0, 46.0 * 256.0 + 179.0));
+        assert!(super::pos_spec("pos:61,48").is_none());
+    }
+
     #[test]
     fn data_is_consistent() {
         let db = super::load().unwrap();

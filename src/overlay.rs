@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use hudhook::{ImguiRenderLoop, RenderContext, imgui::{self, Context, FontId, FontSource, ImColor32, Ui}};
 
-use crate::status::{Cam, Enemy, PopupKind, SNAPSHOT, STATUS_NAMES};
+use crate::status::{Cam, Enemy, PopupKind, SNAPSHOT};
 use crate::ui::hud;
 
 pub const STATUS_COLORS: [[u8; 3]; 7] = [
@@ -303,7 +303,9 @@ impl ImguiRenderLoop for Overlay {
             let busy = e.posture > 0.01 || e.status.iter().flatten().any(|v| *v > 0.01);
             if e.tag.is_none() && !busy && !self.cfg.overlay_show_all { continue; }
             let proj = project(&snap.cam, e.head, w, h);
-            let anchor = match (e.tag, proj) {
+            // Our bars hang under the game's own HP bar; with no game bar on screen there's nothing to attach to.
+            let tag = if crate::status::TAG_LAG.load(std::sync::atomic::Ordering::Relaxed) { e.tag_prev.filter(|_| e.tag.is_some()) } else { e.tag };
+            let anchor = match (tag, proj) {
                 (Some(t), Some(p)) => {
                     // Learn which UI space the tags use by comparing x with our own projection.
                     for m in 0..2 {
@@ -312,10 +314,10 @@ impl ImguiRenderLoop for Overlay {
                     }
                     let m = if self.tag_err[0] <= self.tag_err[1] { 0 } else { 1 };
                     let [x, y] = tag_to_screen(t, w, h, m);
-                    Some([x - 8.0 * s, y + 12.0 * s]) // centred just under the game's HP bar
+                    Some([x - 2.5 * s, y + 6.0 * s]) // measured in game: the tag is the bar's centre
                 }
-                (Some(t), None) => { let m = if self.tag_err[0] <= self.tag_err[1] { 0 } else { 1 }; let [x, y] = tag_to_screen(t, w, h, m); Some([x - 8.0 * s, y + 12.0 * s]) }
-                (None, p) => p,
+                (None, Some(p)) if self.cfg.overlay_show_all => Some(p),
+                _ => None,
             };
             let Some([cx, cy]) = anchor else { continue };
             draw_enemy(&dl, ui, e, cx, cy, s, pulse, &self.cfg);
@@ -323,7 +325,7 @@ impl ImguiRenderLoop for Overlay {
         // Dev harness: sample bars to check their look without a fight.
         if DEMO.load(std::sync::atomic::Ordering::Relaxed) {
             let st = [Some(0.35), None, Some(0.86), None, Some(0.6), None, None];
-            let e = Enemy { head: [0.0; 3], posture: 0.55, status: st, boss_slot: Some(0), tag: None };
+            let e = Enemy { head: [0.0; 3], posture: 0.55, status: st, boss_slot: Some(0), tag: None, tag_prev: None };
             draw_enemy(&dl, ui, &Enemy { boss_slot: None, ..e.clone() }, w * 0.5, h * 0.42, s, pulse, &self.cfg);
             draw_boss(&dl, ui, &e, w, h, s, pulse, &self.cfg);
         }
@@ -376,13 +378,13 @@ fn low_hp(ui: &Ui, left: f32) {
 
 fn draw_enemy(dl: &imgui::DrawListMut, ui: &Ui, e: &Enemy, cx: f32, cy: f32, s: f32, pulse: f32, cfg: &crate::config::Config) {
     let _ = ui;
-    let bw = 132.0 * s; // the game's enemy HP bar width at 1080p
+    let bw = 136.0 * s; // the game's enemy HP bar width at 1080p (measured in game)
     let x = cx - bw * 0.5;
     let mut y = cy;
     let hot = |v: f32| if v > 0.8 { pulse } else { 0.0 };
     if cfg.show_posture {
         hud::bar(dl, x, y, bw, 4.0 * s, e.posture, if e.posture > 0.8 { POSTURE_HOT } else { POSTURE }, hot(e.posture), false);
-        y += 4.0 * s + 4.0 * s;
+        y += 4.0 * s + 2.0 * s;
     }
     // Buildup: thinner bars, each marked by a diamond in its status colour (the game's own colours).
     for (i, st) in e.status.iter().enumerate() {
@@ -390,35 +392,31 @@ fn draw_enemy(dl: &imgui::DrawListMut, ui: &Ui, e: &Enemy, cx: f32, cy: f32, s: 
         if v < 0.01 { continue; }
         hud::diamond(dl, [x - 7.0 * s, y + 1.5 * s], 3.5 * s, hud::c(STATUS_COLORS[i], 1.0), true);
         hud::bar(dl, x, y, bw, 3.0 * s, v, STATUS_COLORS[i], hot(v), false);
-        y += 3.0 * s + 4.0 * s;
+        y += 3.0 * s + 2.0 * s;
     }
 }
 
 fn draw_boss(dl: &imgui::DrawListMut, ui: &Ui, e: &Enemy, w: f32, h: f32, s: f32, pulse: f32, cfg: &crate::config::Config) {
+    let _ = ui;
+    // Hangs right under the game's own boss bar, same width (measured in game: fill 994 px wide
+    // at 1080p, centred, bottom edge at 81.3% of the screen height).
+    // shortcut: extra boss bars are assumed to stack upwards 5.2% apart; measure in a two-boss fight.
     let slot = e.boss_slot.unwrap_or(0) as f32;
-    let bw = 0.5 * h * 16.0 / 9.0 * 0.62; // roughly the game's boss bar width
+    let bw = 994.0 / 1080.0 * h;
     let x = w * 0.5 - bw * 0.5;
-    let mut y = h * cfg.boss_panel_y - slot * 0.065 * h;
-    let mut rows: Vec<(&str, f32, [u8; 3], f32)> = vec![];
+    let mut y = h * (0.813 - slot * 0.052) + 3.0 * s;
+    let hot = |v: f32| if v > 0.8 { pulse } else { 0.0 };
     if cfg.show_posture {
-        rows.push(("Stance", e.posture, if e.posture > 0.8 { POSTURE_HOT } else { POSTURE }, 5.0));
+        hud::diamond(dl, [x - 8.0 * s, y + 2.5 * s], 4.0 * s, hud::c(POSTURE, 1.0), true);
+        hud::bar(dl, x, y, bw, 5.0 * s, e.posture, if e.posture > 0.8 { POSTURE_HOT } else { POSTURE }, hot(e.posture), false);
+        y += 5.0 * s + 3.0 * s;
     }
     for (i, st) in e.status.iter().enumerate() {
-        if let Some(v) = *st { if v >= 0.01 { rows.push((STATUS_NAMES[i], v, STATUS_COLORS[i], 3.0)); } }
-    }
-    // Drawn upwards from the anchor so the panel never covers the boss bar. Labels sit at the left
-    // above each bar, like the boss name over the game's own bar.
-    let lh = ui.text_line_height();
-    for (label, v, c, th) in rows.iter().rev() {
-        let bh = th * s;
-        y -= bh + 10.0 * s;
-        hud::bar(dl, x, y, bw, bh, *v, *c, if *v > 0.8 { pulse } else { 0.0 }, *th > 4.0);
-        y -= lh + 2.0 * s;
-        hud::diamond(dl, [x + 5.0 * s, y + lh * 0.5], 3.5 * s, hud::c(*c, 1.0), true);
-        hud::text(dl, [x + 14.0 * s, y], hud::TEXT, 0.95, label);
-        let pct = format!("{:.0}%", v * 100.0);
-        let pw = ui.calc_text_size(&pct)[0];
-        hud::text(dl, [x + bw - pw, y], hud::DIM, 0.9, &pct);
+        let Some(v) = *st else { continue };
+        if v < 0.01 { continue; }
+        hud::diamond(dl, [x - 8.0 * s, y + 2.0 * s], 4.0 * s, hud::c(STATUS_COLORS[i], 1.0), true);
+        hud::bar(dl, x, y, bw, 4.0 * s, v, STATUS_COLORS[i], hot(v), false);
+        y += 4.0 * s + 3.0 * s;
     }
 }
 
