@@ -85,6 +85,8 @@ pub struct Config {
     pub rune_reminder: bool,
     /// Hide details most players never need (item lore, sell prices, storage limits).
     pub hide_extra: bool,
+    /// The first-launch setup was finished or skipped.
+    pub setup_done: bool,
     /// Cheats (offline): no death, one-hit kills, no stamina / FP / item / arrow use, enemies ignore you,
     /// frozen enemies, free shops, no stat requirements.
     pub cheat_no_death: bool,
@@ -145,7 +147,8 @@ impl Default for Config {
             overlay_show_all: false,
             low_hp_warning: true,
             low_hp_at: 0.3,
-            ui_font_size: 17.0,
+            ui_font_size: 21.0,
+            setup_done: false,
             rune_reminder: true,
             hide_extra: true,
             cheat_no_death: false,

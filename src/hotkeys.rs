@@ -37,6 +37,16 @@ pub const TAB_WHERE: u8 = 17;
 pub const TAB_CHEATS: u8 = 18;
 pub const TAB_GIB: u8 = 19;
 pub const TAB_GIGA: u8 = 20;
+pub const TAB_HOME: u8 = 21;
+pub const TAB_EQUIP: u8 = 22;
+pub const TAB_LOADOUTS: u8 = 23;
+pub const TAB_OPTIMIZER: u8 = 24;
+pub const TAB_CHEAT_WORLD: u8 = 25;
+pub const TAB_CHEAT_DLC: u8 = 26;
+pub const TAB_DISPLAY: u8 = 27;
+pub const TAB_HUD: u8 = 28;
+pub const TAB_INTERFACE: u8 = 29;
+pub const TAB_SETUP: u8 = 30;
 
 pub fn overlay_visible() -> bool { OVERLAY_ON.load(Ordering::Relaxed) }
 pub fn journal_open() -> bool { JOURNAL_ON.load(Ordering::Relaxed) }

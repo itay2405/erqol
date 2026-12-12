@@ -98,19 +98,22 @@ fn shots() {
     crate::overlay::theme(&mut ctx);
     let font = { let t = ctx.fonts().build_rgba32_texture(); (t.data.to_vec(), t.width, t.height) };
     ctx.fonts().tex_id = TextureId::from(1usize);
-    let (w, h) = (1600usize, 900usize);
+    let (w, h) = (1920usize, 1080usize);
     let d = sample();
     let mut st = UiState::default();
     st.loaded = true;
-    let pages = [("map", TAB_MAP), ("where", TAB_WHERE), ("bosses", TAB_BOSSES), ("pins", TAB_PINS), ("items", TAB_ITEMS), ("collect", TAB_COLLECT),
-        ("quests", TAB_QUESTS), ("npcs", TAB_NPCS), ("endings", TAB_ENDINGS), ("flow", TAB_FLOW), ("choices", TAB_CHOICES), ("storage", TAB_STORAGE),
-        ("build", TAB_BUILD), ("tools", TAB_TOOLS), ("mods", TAB_MODS), ("keys", TAB_KEYS), ("cheats", TAB_CHEATS), ("gib", TAB_GIB), ("giga", TAB_GIGA)];
+    let pages = [("home", TAB_HOME), ("where", TAB_WHERE), ("map", TAB_MAP), ("bosses", TAB_BOSSES), ("graces", TAB_GRACES), ("collect", TAB_COLLECT), ("items", TAB_ITEMS), ("pins", TAB_PINS),
+        ("quests", TAB_QUESTS), ("npcs", TAB_NPCS), ("choices", TAB_CHOICES), ("endings", TAB_ENDINGS), ("flow", TAB_FLOW),
+        ("storage", TAB_STORAGE), ("equip", TAB_EQUIP), ("loadouts", TAB_LOADOUTS), ("optimizer", TAB_OPTIMIZER), ("build", TAB_BUILD), ("tools", TAB_TOOLS),
+        ("cheats", TAB_CHEATS), ("cheatworld", TAB_CHEAT_WORLD), ("gib", TAB_GIB), ("giga", TAB_GIGA), ("gigadlc", TAB_CHEAT_DLC),
+        ("interface", TAB_INTERFACE), ("hud", TAB_HUD), ("mods", TAB_MODS), ("display", TAB_DISPLAY), ("keys", TAB_KEYS), ("setup", TAB_SETUP),
+        ("wiz0", 200), ("wiz1", 201), ("wiz2", 202), ("wiz3", 203), ("wiz4", 204)];
     let _ = crate::CONFIG.set(std::sync::RwLock::new(crate::config::Config::default()));
-    // Every page at the default text size, then a few at a larger one (the layout must follow).
-    let big = [("npcs_21", TAB_NPCS), ("storage_21", TAB_STORAGE), ("build_21", TAB_BUILD), ("mods_21", TAB_MODS), ("bosses_21", TAB_BOSSES)];
+    // Every page at the default text size (21), then a few at 17 (the layout must follow).
+    let big = [("npcs_17", TAB_NPCS), ("storage_17", TAB_STORAGE), ("hud_17", TAB_HUD), ("home_17", TAB_HOME)];
     for (name, id) in pages.into_iter().chain(big) {
-        if name.ends_with("_21") { crate::CONFIG.get().unwrap().write().unwrap().ui_font_size = 21.0; }
-        st.page = id;
+        if name.ends_with("_17") { crate::CONFIG.get().unwrap().write().unwrap().ui_font_size = 17.0; }
+        if id >= 200 { st.wizard = Some(id - 200); } else { st.wizard = None; st.page = id; }
         if id == TAB_ITEMS { st.query = "golden seed".into(); } else { st.query.clear(); }
         let mut img = vec![];
         for _ in 0..4 {

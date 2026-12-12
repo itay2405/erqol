@@ -1,78 +1,70 @@
-//! Cheats page: Player (flags, runes, world), Item Gib (any item), Giga Gib (everything of a kind).
+//! Cheats pages: Player (debug switches), Runes and shops, Item Gib (any item), and Giga Gib (everything of a kind) for the base game and for Shadow of the Erdtree.
 use std::cell::RefCell;
 
 use super::imgui::{TableFlags, Ui};
-use super::{UiData, DIM, GOLD};
+use super::{kit, UiData, DIM, GOLD};
 use crate::cheats::{self, Group, GROUPS, INFUSIONS};
 
 const WARN: [f32; 4] = [0.95, 0.62, 0.38, 1.0];
 
 #[derive(Default)]
-struct S { query: String, group: Option<usize>, sel: Option<u32>, qty: i32, level: i32, infusion: usize, max_level: bool, dlc: bool, confirm: Option<usize>, runes: i32 }
+struct S { query: String, group: Option<usize>, sel: Option<u32>, qty: i32, level: i32, infusion: usize, max_level: bool, confirm: Option<usize>, runes: i32, expansion: u8, bless: Option<(i32, i32)> }
 
-thread_local! { static ST: RefCell<S> = RefCell::new(S { qty: 1, dlc: true, runes: 50_000, ..Default::default() }); }
+thread_local! { static ST: RefCell<S> = RefCell::new(S { qty: 1, runes: 50_000, ..Default::default() }); }
 
-pub(super) fn player(ui: &Ui, d: &UiData) {
+pub(super) fn player(ui: &Ui) {
+    let old = crate::cfg();
+    let mut c = old.clone();
+    status(ui);
+    ui.child_window("cheats_player").build(|| {
+        if !cheats::flags_available() { ui.text_colored(WARN, "The game's debug switches weren't found on this game version: these toggles do nothing."); }
+        kit::section(ui, "Survival");
+        kit::toggle(ui, "No death", "Your HP never drops below 1.", &mut c.cheat_no_death);
+        kit::toggle(ui, "Infinite stamina", "", &mut c.cheat_stamina);
+        kit::toggle(ui, "Infinite FP", "", &mut c.cheat_fp);
+        kit::toggle(ui, "Items aren't used up", "Flasks and consumables keep their count.", &mut c.cheat_items);
+        kit::toggle(ui, "Infinite arrows and bolts", "", &mut c.cheat_arrows);
+        kit::section(ui, "Combat");
+        kit::toggle(ui, "One-hit kills", "Every hit you land kills, bosses included.", &mut c.cheat_one_hit);
+        kit::section(ui, "Enemies");
+        kit::toggle(ui, "Enemies don't notice you", "You're invisible and silent to them.", &mut c.cheat_hidden);
+        kit::toggle(ui, "Freeze enemies", "Their AI stops: they stand still.", &mut c.cheat_freeze);
+    });
+    if c != old { crate::set_cfg(c); }
+}
+
+/// Runes, shops and requirements: cheats that change your character's economy.
+pub(super) fn world(ui: &Ui, d: &UiData) {
     let old = crate::cfg();
     let mut c = old.clone();
     let e = super::em(ui);
     status(ui);
-    ui.child_window("cheats_player").build(|| {
-        if !cheats::flags_available() { ui.text_colored(WARN, "The game's debug flags weren't found on this version: the toggles below do nothing."); }
-        let col = |ui: &Ui, title: &str, rows: &mut [(&str, &mut bool, &str)]| {
-            super::heading(ui, title);
-            for (label, v, tip) in rows.iter_mut() {
-                ui.checkbox(*label, *v);
-                if !tip.is_empty() { super::help(ui, tip); }
+    ui.child_window("cheats_world").build(|| {
+        kit::section(ui, "Runes");
+        kit::row(ui, "have", "Runes held", "", |ui| { let _f = super::fonts()[1].map(|f| ui.push_font(f)); ui.text_colored(GOLD, super::group(d.runes)); });
+        kit::row(ui, "quick", "Quick add", "", |ui| {
+            let bw = (kit::ctrl_w(ui) - 2.0 * 6.0 * e) / 3.0;
+            for (i, (n, l)) in [(10_000, "+10k"), (100_000, "+100k"), (1_000_000, "+1M")].into_iter().enumerate() {
+                if i > 0 { ui.same_line_with_spacing(0.0, 6.0 * e); }
+                if ui.button_with_size(l, [bw, 0.0]) { cheats::add_runes(n); }
             }
-        };
-        let w = ui.content_region_avail()[0];
-        let half = (w - 24.0 * e) * 0.5;
-        let y0 = ui.cursor_pos()[1];
-        ui.group(|| {
-            col(ui, "You", &mut [
-                ("No death", &mut c.cheat_no_death, "Your HP never drops below 1."),
-                ("One-hit kills", &mut c.cheat_one_hit, "Every hit you land kills."),
-                ("Infinite stamina", &mut c.cheat_stamina, ""),
-                ("Infinite FP", &mut c.cheat_fp, ""),
-                ("Items aren't used up", &mut c.cheat_items, "Flasks and consumables keep their count."),
-                ("Infinite arrows and bolts", &mut c.cheat_arrows, ""),
-            ]);
         });
-        let y1 = ui.cursor_pos()[1];
-        ui.set_cursor_pos([half + 24.0 * e, y0]);
-        ui.group(|| {
-            col(ui, "Enemies", &mut [
-                ("Enemies don't notice you", &mut c.cheat_hidden, "You're invisible and silent to enemies."),
-                ("Freeze enemies", &mut c.cheat_freeze, "Enemy AI stops: they stand still."),
-            ]);
-            ui.dummy([0.0, 10.0 * e]);
-            col(ui, "World", &mut [
-                ("Free shopping", &mut c.cheat_free_shops, "Merchants charge 0 runes. Undone when you turn it off."),
-                ("No stat requirements", &mut c.cheat_no_reqs, "Wield any weapon and cast any spell. Undone when you turn it off."),
-            ]);
-        });
-        ui.set_cursor_pos([ui.cursor_pos()[0].min(ui.window_content_region_min()[0]), ui.cursor_pos()[1].max(y1)]);
-        ui.dummy([0.0, 14.0 * e]);
-        super::heading(ui, "Runes");
-        ui.same_line_with_spacing(0.0, 12.0 * e);
-        ui.text_colored(DIM, format!("you have {}", super::group(d.runes)));
         ST.with(|s| {
             let s = &mut *s.borrow_mut();
-            for n in [10_000, 100_000, 1_000_000] {
-                if ui.button(format!("+{}", super::group(n as u32))) { cheats::add_runes(n); }
-                ui.same_line();
-            }
-            ui.dummy([12.0 * e, 0.0]);
-            ui.same_line();
-            ui.set_next_item_width(120.0 * e);
-            ui.input_scalar("##runes", &mut s.runes).build();
-            s.runes = s.runes.clamp(0, 999_999_999);
-            ui.same_line();
-            if ui.button("Add") { cheats::add_runes(s.runes as i64); }
-            ui.same_line();
-            if ui.button("Remove") { cheats::add_runes(-(s.runes as i64)); }
+            kit::row(ui, "amount", "Exact amount", "Add or take away any number.", |ui| {
+                let bw = 64.0 * e;
+                ui.set_next_item_width(kit::ctrl_w(ui) - 2.0 * (bw + 6.0 * e));
+                ui.input_scalar("##runes", &mut s.runes).build();
+                s.runes = s.runes.clamp(0, 999_999_999);
+                ui.same_line_with_spacing(0.0, 6.0 * e);
+                if ui.button_with_size("Add", [bw, 0.0]) { cheats::add_runes(s.runes as i64); }
+                ui.same_line_with_spacing(0.0, 6.0 * e);
+                if ui.button_with_size("Take", [bw, 0.0]) { cheats::add_runes(-(s.runes as i64)); }
+            });
         });
+        kit::section(ui, "Shops and requirements");
+        kit::toggle(ui, "Free shopping", "Merchants charge nothing. Prices return when you switch it off.", &mut c.cheat_free_shops);
+        kit::toggle(ui, "No stat requirements", "Wield any weapon and cast any spell. Undone when you switch it off.", &mut c.cheat_no_reqs);
     });
     if c != old { crate::set_cfg(c); }
 }
@@ -80,9 +72,18 @@ pub(super) fn player(ui: &Ui, d: &UiData) {
 /// Last result, one quiet line at the top.
 fn status(ui: &Ui) {
     let msg = cheats::LAST.lock().unwrap().as_ref().filter(|(_, t)| t.elapsed().as_secs() < 6).map(|(m, _)| m.clone());
-    ui.text_colored(DIM, "Offline only. Items and runes go into your save.");
-    if let Some(m) = msg { ui.same_line_with_spacing(0.0, 16.0 * super::em(ui)); ui.text_colored([0.6, 0.85, 0.55, 1.0], m); }
-    ui.dummy([0.0, 4.0 * super::em(ui)]);
+    // A banner, so it can't be missed: these change your save.
+    let e = super::em(ui);
+    let p = ui.cursor_screen_pos();
+    let w = ui.content_region_avail()[0];
+    let h = ui.frame_height() + 8.0 * e;
+    ui.get_window_draw_list().add_rect(p, [p[0] + w, p[1] + h], super::imgui::ImColor32::from_rgba(230, 150, 90, 22)).filled(true).rounding(8.0 * e).build();
+    ui.set_cursor_screen_pos([p[0] + 12.0 * e, p[1] + (h - ui.text_line_height()) * 0.5]);
+    match msg {
+        Some(m) => ui.text_colored([0.6, 0.85, 0.55, 1.0], format!("\u{e73e}  {m}")),
+        None => ui.text_colored(WARN, "\u{e7ba}  For offline play. Items and runes are saved with your character."),
+    }
+    ui.set_cursor_screen_pos([p[0], p[1] + h + 4.0 * e]);
 }
 
 pub(super) fn item_gib(ui: &Ui) {
@@ -106,9 +107,11 @@ pub(super) fn item_gib(ui: &Ui) {
                     if ui.selectable_config(*n).selected(s.group == Some(k)).build() { s.group = Some(k); }
                 }
             }
+            if let Some(k) = super::seg(ui, "gibexp", &["All", "Base game", "Shadow of the Erdtree"], s.expansion as usize) { s.expansion = k as u8; }
             let q = s.query.trim().to_lowercase();
             let rows: Vec<&cheats::Entry> = cat.iter()
                 .filter(|x| s.group.is_none_or(|g| GROUPS[g].0 == x.group))
+                .filter(|x| match s.expansion { 1 => !x.dlc, 2 => x.dlc, _ => true })
                 .filter(|x| q.is_empty() || x.name.to_lowercase().contains(&q)).collect();
             let flags = TableFlags::ROW_BG | TableFlags::SCROLL_Y | TableFlags::SIZING_STRETCH_PROP | TableFlags::PAD_OUTER_X;
             if let Some(_t) = ui.begin_table_with_flags("gib_t", 2, flags) {
@@ -170,46 +173,59 @@ fn give(s: &S, x: &cheats::Entry) {
     cheats::give(id, s.qty as u32, -1);
 }
 
-pub(super) fn giga_gib(ui: &Ui) {
+/// Everything of a kind at once, from one expansion: the base game, or Shadow of the Erdtree.
+pub(super) fn giga_gib(ui: &Ui, dlc: bool) {
     let e = super::em(ui);
     status(ui);
-    if !cheats::gib_available() { ui.text_colored(WARN, "The game's add-item function wasn't found on this version."); return; }
-    let Some(cat) = cheats::catalog() else { super::empty(ui, "\u{e7b8}", "Load a character first"); return };
+    ui.child_window(if dlc { "giga_dlc" } else { "giga_base" }).build(|| {
+    if dlc {
+        kit::section(ui, "Blessings");
+        match cheats::blessings() {
+            None => ui.text_colored(DIM, "Load a character first."),
+            Some(cur) => ST.with(|s| {
+                let s = &mut *s.borrow_mut();
+                let b = s.bless.get_or_insert((cur.0 as i32, cur.1 as i32));
+                kit::slider_i(ui, "Scadutree Blessing", "Your damage and damage negation in the Land of Shadow. 20 is the most.", &mut b.0, 0, 20, "%d");
+                kit::slider_i(ui, "Revered Spirit Ash Blessing", "The same for spirit ashes and Torrent. 10 is the most.", &mut b.1, 0, 10, "%d");
+                let changed = (b.0 as u8, b.1 as u8) != cur;
+                kit::row(ui, "apply", "", "", |ui| {
+                    let _d = (!changed).then(|| ui.begin_disabled(true));
+                    if kit::primary(ui, if changed { "Apply blessings" } else { "Up to date" }, kit::ctrl_w(ui)) { cheats::set_blessings(b.0 as u8, b.1 as u8); }
+                });
+            }),
+        }
+    }
+    kit::section(ui, if dlc { "Shadow of the Erdtree items" } else { "Base game items" });
+    if !cheats::gib_available() { ui.text_colored(WARN, "The game's add-item function wasn't found on this game version."); return; }
+    let Some(cat) = cheats::catalog() else { ui.text_colored(DIM, "Load a character first."); return };
     ST.with(|s| {
         let s = &mut *s.borrow_mut();
-        ui.checkbox("Include Shadow of the Erdtree items", &mut s.dlc);
-        ui.same_line_with_spacing(0.0, 24.0 * e);
-        ui.checkbox("Fully upgraded (weapons, spirit ashes)", &mut s.max_level);
-        ui.dummy([0.0, 6.0 * e]);
-        let flags = TableFlags::ROW_BG | TableFlags::SIZING_STRETCH_PROP | TableFlags::PAD_OUTER_X;
-        if let Some(_t) = ui.begin_table_with_flags("giga", 3, flags) {
-            super::head(ui, &[("Everything of a kind", 0.5), ("Items", 0.2), ("", 170.0)]);
-            for (k, (g, name)) in GROUPS.iter().enumerate() {
-                let items: Vec<&cheats::Entry> = cat.iter().filter(|x| x.group == *g && (s.dlc || !x.dlc)).collect();
-                ui.table_next_row();
-                ui.table_next_column();
-                ui.align_text_to_frame_padding();
-                ui.text(*name);
-                if *g == Group::Key { super::help(ui, "Key items, remembrances and notes. Getting them early can skip or break quests."); }
-                ui.table_next_column();
-                ui.align_text_to_frame_padding();
-                ui.text_colored(DIM, items.len().to_string());
-                ui.table_next_column();
-                let _id = ui.push_id_usize(k);
-                let sure = s.confirm == Some(k);
-                let label = if sure { "Click again to add" } else { "Add all" };
+        kit::toggle(ui, "Fully upgraded", "Weapons, shields and spirit ashes come at their highest level.", &mut s.max_level);
+        ui.dummy([0.0, 4.0 * e]);
+        for (k, (g, name)) in GROUPS.iter().enumerate() {
+            let items: Vec<&cheats::Entry> = cat.iter().filter(|x| x.group == *g && x.dlc == dlc).collect();
+            if items.is_empty() { continue; }
+            let stack = matches!(g, Group::Consumables | Group::Materials | Group::Upgrades);
+            let desc = match g {
+                Group::Key => format!("{} items. Key items, remembrances and notes: getting them early can skip or break quests.", items.len()),
+                _ if stack => format!("{} items, 99 of each", items.len()),
+                _ => format!("{} items", items.len()),
+            };
+            let sure = s.confirm == Some(k);
+            let clicked = kit::row(ui, name, name, &desc, |ui| {
                 let _c = sure.then(|| ui.push_style_color(super::imgui::StyleColor::Text, WARN));
-                if ui.button_with_size(label, [160.0 * e, 0.0]) {
-                    if *g == Group::Key && !sure { s.confirm = Some(k); }
-                    else {
-                        s.confirm = None;
-                        let stack = matches!(g, Group::Consumables | Group::Materials | Group::Upgrades);
-                        cheats::give_many(items.iter().map(|x| (x.id + if s.max_level { x.max_level as u32 } else { 0 }, if stack { 99 } else { 1 })));
-                    }
+                ui.button_with_size(if sure { "Click again to add" } else { "Add all" }, [kit::ctrl_w(ui), 0.0])
+            });
+            if clicked {
+                if *g == Group::Key && !sure { s.confirm = Some(k); }
+                else {
+                    s.confirm = None;
+                    cheats::give_many(items.iter().map(|x| (x.id + if s.max_level { x.max_level as u32 } else { 0 }, if stack { 99 } else { 1 })));
                 }
             }
         }
         let n = cheats::pending();
-        if n > 0 { ui.dummy([0.0, 6.0 * e]); ui.text_colored(GOLD, format!("Adding... {n} left")); }
+        if n > 0 { ui.text_colored(GOLD, format!("Adding... {n} left")); }
+    });
     });
 }

@@ -16,8 +16,6 @@ pub struct StorageState {
     equipped_only: bool,
     /// Selected row: raw id and Ash of War.
     sel: Option<(u32, Option<std::sync::Arc<str>>)>,
-    /// 0 items, 1 equipment, 2 loadouts, 3 armor optimizer.
-    view: u8,
     pub gear: super::gear::GearState,
 }
 
@@ -68,21 +66,15 @@ pub fn groups<'a>(items: &[&'a InvItem]) -> Vec<Group<'a>> {
 }
 
 pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
-    if let Some(k) = seg(ui, "msview", &["Items", "Equipment", "Loadouts", "Armor optimizer"], st.storage.view as usize) { st.storage.view = k as u8; }
-    let bw = 160.0;
+    let bw = 170.0 * super::em(ui);
     super::align_right(ui, bw);
+    ui.set_cursor_pos([ui.cursor_pos()[0], ui.cursor_pos()[1] - ui.frame_height() - 14.0 * super::em(ui)]);
     if ui.button_with_size("Open storage chest", [bw, 0.0]) {
         crate::menu::request(crate::menu::Action::Storage);
         crate::hotkeys::set_journal(false);
     }
     if ui.is_item_hovered() { ui.tooltip_text("The game's own chest, from anywhere: move items between your inventory and the chest."); }
-    ui.dummy([0.0, 2.0]);
-    match st.storage.view {
-        1 => super::gear::equipment(ui, st, d),
-        2 => super::gear::loadouts(ui, st, d),
-        3 => super::gear::optimizer(ui, st, d),
-        _ => items_view(ui, st, d),
-    }
+    items_view(ui, st, d);
 }
 
 fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {

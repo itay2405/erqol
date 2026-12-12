@@ -19,8 +19,8 @@ kind = "Main Story"
 region = "Limgrave"
 summary = "Reach Stormveil Castle and claim Godrick's Great Rune."
 [[quest.step]]
-text = "Get Torrent from Melina (rest at the grace near Gatefront Ruins or Church of Elleh)"
-at = "grace:Church of Elleh"
+text = "Rest at the Gatefront grace: Melina appears and gives you Torrent"
+at = "grace:Gatefront"
 done = "item:Spectral Steed Whistle"
 [[quest.step]]
 text = "Defeat Margit, the Fell Omen at the Stormveil gate"
@@ -42,6 +42,10 @@ text = "Find the Academy Glintstone Key (guarded by Glintstone Dragon Smarag)"
 at = "boss:1034450800"
 done = "item:Academy Glintstone Key"
 [[quest.step]]
+text = "Use the key at the South Raya Lucaria Gate seal"
+at = "grace:South Raya Lucaria Gate"
+done = "boss:14000850 | grace:South Raya Lucaria Gate"
+[[quest.step]]
 text = "Defeat the Red Wolf of Radagon"
 at = "boss:14000850"
 done = "boss:14000850"
@@ -57,7 +61,10 @@ kind = "Main Story"
 region = "Caelid"
 summary = "Answer the festival call at Redmane Castle and fell the Starscourge."
 [[quest.step]]
-text = "Travel to Redmane Castle in southeast Caelid when the festival is announced"
+text = "Reach the Altus Plateau or Mt. Gelmir (any grace) or follow Blaidd: the festival is announced"
+done = "boss:1052380800 | grace:Chamber Outside the Plaza | grace:Redmane Castle Plaza"
+[[quest.step]]
+text = "Go to Redmane Castle (southeast Caelid) and talk to Witch-Hunter Jerren to start the festival"
 at = "boss:1051360800"
 done = "grace:Chamber Outside the Plaza | grace:Redmane Castle Plaza"
 [[quest.step]]
@@ -72,16 +79,20 @@ kind = "Main Story"
 region = "Altus Plateau / Leyndell"
 summary = "With two Great Runes, ascend to the Altus Plateau and take Leyndell."
 [[quest.step]]
-text = "Obtain the Dectus Medallion (Left) in Fort Haight, Limgrave (top of the tower, past the knight)"
+text = "Take the Dectus Medallion (Left) from the chest atop Fort Haight's tallest tower, Limgrave"
 at = "grace:Fort Haight West"
-requires = "main_stormveil"
 done = "item:Dectus Medallion (Left)"
+requires = "main_stormveil"
 [[quest.step]]
-text = "Obtain the Dectus Medallion (Right) in Fort Faroth, Caelid"
+text = "Take the Dectus Medallion (Right) from the chest atop Fort Faroth's eastern tower, Dragonbarrow"
 at = "grace:Fort Faroth"
 done = "item:Dectus Medallion (Right)"
 [[quest.step]]
-text = "Defeat the Draconic Tree Sentinel at the Capital Rampart"
+text = "Ride the Grand Lift of Dectus (north Liurnia) to the Altus Plateau"
+at = "grace:Grand Lift of Dectus"
+done = "grace:Grand Lift of Dectus | boss:1045520800"
+[[quest.step]]
+text = "Defeat the Draconic Tree Sentinel at Leyndell's side entrance (Capital Outskirts)"
 at = "boss:1045520800"
 done = "boss:1045520800"
 [[quest.step]]
@@ -100,15 +111,18 @@ kind = "Main Story"
 region = "Mountaintops of the Giants"
 summary = "Take the Grand Lift of Rold and reach the Forge of the Giants."
 [[quest.step]]
-text = "Receive the Rold Medallion after Morgott (from Melina)"
-requires = "main_capital"
+text = "After Morgott, rest at the Elden Throne grace: Melina gives you the Rold Medallion"
 done = "item:Rold Medallion"
+requires = "main_capital"
+[[quest.step]]
+text = "Ride the Grand Lift of Rold to the Mountaintops of the Giants"
+done = "boss:1052520800 | grace:Grand Lift of Rold"
 [[quest.step]]
 text = "Defeat the Fire Giant"
 at = "boss:1052520800"
 done = "boss:1052520800"
 [[quest.step]]
-text = "Rest at the Forge of the Giants grace and let Melina burn the Erdtree"
+text = "Rest at the Forge of the Giants grace and talk to Melina: she burns the Erdtree and you wake in Crumbling Farum Azula"
 at = "grace:Forge of the Giants"
 done = "boss:13000850 | boss:13000800"
 
@@ -117,14 +131,14 @@ id = "main_farum"
 name = "Crumbling Farum Azula"
 kind = "Main Story"
 region = "Crumbling Farum Azula"
-summary = "Find a way through the thorns at the Erdtree."
+summary = "Crumbling Farum Azula, beyond time: the way back to the burning Erdtree."
 [[quest.step]]
 text = "Defeat the Godskin Duo"
-requires = "main_giants"
 at = "boss:13000850"
 done = "boss:13000850"
+requires = "main_giants"
 [[quest.step]]
-text = "Defeat Maliketh, the Black Blade"
+text = "Defeat Maliketh, the Black Blade (Beast Clergyman)"
 at = "boss:13000800"
 done = "boss:13000800"
 
@@ -151,78 +165,79 @@ done = "boss:19000800"
 # ---------------------------------------------------------------- Endings
 [[quest]]
 id = "end_fracture"
-note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others (Miquella's Needle can cure it)."
 name = "Age of Fracture / Elden Lord"
 kind = "Ending"
 region = "Erdtree"
-summary = "The default endings: mend the ring (or not) after the Elden Beast."
+summary = "The default endings: after the Elden Beast, mend the Elden Ring without a Mending Rune."
 [[quest.step]]
 text = "Defeat the Elden Beast"
 at = "boss:19000800"
 done = "boss:19000800"
 requires = "main_ashen"
 [[quest.step]]
-text = "Choose to mend the Elden Ring (with or without a Mending Rune)"
+text = "Touch Marika's remains and choose \"Mend the Elden Ring\" without using a Mending Rune"
 done = "manual"
 
 [[quest]]
 id = "end_stars"
-note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others (Miquella's Needle can cure it)."
 name = "Age of the Stars"
 kind = "Ending"
 region = "Liurnia / Ainsel River / Lake of Rot"
 summary = "Ranni's ending. Follow her questline to the end, then summon her after the Elden Beast."
 [[quest.step]]
 text = "Complete Ranni's questline (see 'Ranni the Witch')"
-requires = "npc_ranni"
 done = "item:Dark Moon Ring"
+requires = "npc_ranni"
 [[quest.step]]
 text = "Defeat the Elden Beast"
 at = "boss:19000800"
 done = "boss:19000800"
 requires = "main_ashen"
 [[quest.step]]
-text = "Use the summoning sign to call Ranni and choose her age"
+text = "Use the blue summon sign near Marika's remains to call Ranni (no Frenzied Flame, or cured)"
+done = "manual"
 
 [[quest]]
 id = "end_frenzy"
-note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others (Miquella's Needle can cure it)."
 name = "Lord of Frenzied Flame"
 kind = "Ending"
 region = "Subterranean Shunning-Grounds"
-summary = "Embrace the Three Fingers beneath Leyndell. Shabriri's Woe and later talks with Hyetta help, but are optional."
+summary = "Embrace the Three Fingers beneath Leyndell. Hyetta's questline leads there but is optional."
 [[quest.step]]
 text = "Reach the Frenzied Flame Proscription deep in the Subterranean Shunning-Grounds (behind Mohg, the Omen)"
 at = "boss:35000800"
 done = "grace:Frenzied Flame Proscription"
 [[quest.step]]
-text = "Remove all armour and embrace the Three Fingers (Frenzied Flame Seal / Frenzyflame Stone gift)"
-warn = "Embracing the flame locks every other ending and Melina leaves you, unless you later cure it with Miquella's Needle (Dragonlord Placidusax's arena)."
+text = "Strip your armour and open the door to the Three Fingers; talk to Hyetta after (Frenzied Flame Seal, Frenzyflame Stones)"
 done = "flag:400089"
+warn = "This locks every other ending unless you cure it with Miquella's Needle (Dragonlord Placidusax's arena). Taken before the Forge of the Giants, Melina leaves you."
 [[quest.step]]
 text = "Defeat the Elden Beast"
 at = "boss:19000800"
 done = "boss:19000800"
 requires = "main_ashen"
+[[quest.step]]
+text = "Touch Marika's remains and choose to become the Lord of Frenzied Flame"
+done = "manual"
 
 [[quest]]
 id = "end_duskborn"
-note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others (Miquella's Needle can cure it)."
 name = "Age of the Duskborn"
 kind = "Ending"
 region = "Deeproot Depths"
-summary = "Fia's ending. Help her reach Deeproot Depths and defeat the Lichdragon."
+summary = "Fia's ending: help her reach the Prince of Death, then use her Mending Rune."
 [[quest.step]]
 text = "Meet Fia at the Roundtable Hold and accept her embrace"
 done = "item:Baldachin's Blessing | flag:400333 | flag:400331"
 [[quest.step]]
-text = "Take Fia's Weathered Dagger to D"
+text = "After the Radahn Festival starts, take Fia's Weathered Dagger to D"
 done = "flag:400331"
 [[quest.step]]
-text = "After Fia leaves, take D's Twinned set from his body at the Roundtable"
-done = "flag:400348 | flag:400349"
-[[quest.step]]
-text = "Meet Fia in Deeproot Depths (Prince of Death's Throne)"
+text = "Meet Fia in Deeproot Depths (arena north of the Across the Roots grace)"
 at = "grace:Prince of Death's Throne"
 done = "grace:Prince of Death's Throne"
 [[quest.step]]
@@ -230,47 +245,64 @@ text = "Defeat Fia's Champions"
 at = "boss:12030800"
 done = "boss:12030800"
 [[quest.step]]
+text = "Give Fia the Cursemark of Death (Ranni's questline) and let her hold you"
+done = "manual"
+[[quest.step]]
 text = "Defeat Lichdragon Fortissax"
 at = "boss:12030850"
 done = "boss:12030850"
 [[quest.step]]
 text = "Take the Mending Rune of the Death-Prince from Fia"
 done = "item:Mending Rune of the Death-Prince"
+[[quest.step]]
+text = "Touch Marika's remains and use the Mending Rune of the Death-Prince"
+done = "manual"
 
 [[quest]]
 id = "end_order"
-note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others (Miquella's Needle can cure it)."
 name = "Age of Order"
 kind = "Ending"
 region = "Altus Plateau / Leyndell"
-summary = "Goldmask and Brother Corhyn. Solve Goldmask's riddle on the broken Leyndell bridge."
+summary = "Goldmask and Brother Corhyn: solve Goldmask's riddle in Leyndell before the Erdtree burns."
 [[quest.step]]
 text = "Find Corhyn and Goldmask at the Altus Plateau (Corhyn moves there from the Roundtable)"
 at = "grace:Altus Highway Junction"
 done = "grace:Altus Highway Junction"
 [[quest.step]]
-text = "Learn the Law of Regression (Leyndell, Fortified Manor) and show Goldmask the broken bridge"
+text = "Learn the Law of Regression (Golden Order Principia, Erdtree Sanctuary) and cast it at the statue west of the Erdtree Sanctuary grace"
 done = "item:Law of Regression"
+warn = "Before you burn the Erdtree."
 [[quest.step]]
-text = "Take the Mending Rune of Perfect Order from Goldmask's body"
+text = "After Crumbling Farum Azula, Goldmask gives you the Mending Rune of Perfect Order (Ashen Capital)"
 done = "item:Mending Rune of Perfect Order"
+[[quest.step]]
+text = "Touch Marika's remains and use the Mending Rune of Perfect Order"
+done = "manual"
 
 [[quest]]
 id = "end_despair"
-note = "Only one ending per playthrough: you pick it after the Elden Beast (Frenzied Flame is locked in earlier)."
+note = "Only one ending per playthrough: you pick it at Marika after the Elden Beast. Taking the Frenzied Flame locks the others (Miquella's Needle can cure it)."
 name = "Blessing of Despair"
 kind = "Ending"
 region = "Leyndell"
-summary = "The Dung Eater's ending. Free him with the Sewer-Gaol Key and give him the Seedbed Curses."
+summary = "The Dung Eater's ending: free him and feed him five Seedbed Curses."
 [[quest.step]]
-text = "Find the Sewer-Gaol Key in Leyndell's Subterranean Shunning-Grounds"
+text = "Show the Dung Eater a Seedbed Curse: he gives you the Sewer-Gaol Key"
 done = "item:Sewer-Gaol Key"
 [[quest.step]]
-text = "Give the Dung Eater five Seedbed Curses (find them in Leyndell, Volcano Manor, Haligtree...)"
+text = "Free him in the Subterranean Shunning-Grounds, then defeat him when he invades at the outer moat"
 done = "manual"
+[[quest.step]]
+text = "Feed his body five Seedbed Curses in his cell"
+done = "manual"
+warn = "Finish Big Boggart's questline first (he drops one), and don't give the Dung Eater Seluvis's Potion."
 [[quest.step]]
 text = "Take the Mending Rune of the Fell Curse"
 done = "item:Mending Rune of the Fell Curse"
+[[quest.step]]
+text = "Touch Marika's remains and use the Mending Rune of the Fell Curse"
+done = "manual"
 
 # ---------------------------------------------------------------- NPC questlines
 [[quest]]
@@ -278,15 +310,23 @@ id = "npc_haligtree"
 name = "Miquella's Haligtree"
 kind = "NPC Quest"
 region = "Consecrated Snowfield / Haligtree"
-summary = "Reunite the Haligtree Secret Medallion and ride the lift at the Grand Lift of Rold."
+summary = "Join both halves of the Haligtree Secret Medallion, ride the Grand Lift of Rold to the Consecrated Snowfield, and reach the Haligtree through Ordina."
 [[quest.step]]
-text = "Haligtree Secret Medallion (Left): Albus in the Village of the Albinaurics, Liurnia"
+text = "Haligtree Secret Medallion (Left): roof of Castle Sol's northeast tower, after Commander Niall (Mountaintops)"
+at = "boss:1051570800"
+done = "item:Haligtree Secret Medallion (Right)"
+[[quest.step]]
+text = "Haligtree Secret Medallion (Right): strike the pot past the Depraved Perfumer near the Village of the Albinaurics (Albus), talk twice"
 at = "grace:Village of the Albinaurics"
 done = "item:Haligtree Secret Medallion (Left)"
 [[quest.step]]
-text = "Haligtree Secret Medallion (Right): Castle Sol, Mountaintops"
-at = "boss:1051570800"
-done = "item:Haligtree Secret Medallion (Right)"
+text = "At the Grand Lift of Rold, choose \"Hoist Secret Medallion\" to reach the Consecrated Snowfield"
+at = "grace:Grand Lift of Rold"
+done = "grace:Inner Consecrated Snowfield | boss:15000850"
+[[quest.step]]
+text = "Light the four candles in Ordina, Liturgical Town to open the Haligtree waygate"
+at = "grace:Ordina, Liturgical Town"
+done = "boss:15000850"
 [[quest.step]]
 text = "Defeat Loretta, Knight of the Haligtree"
 at = "boss:15000850"
@@ -301,13 +341,13 @@ id = "npc_mohg"
 name = "Lord of Blood"
 kind = "NPC Quest"
 region = "Mohgwyn Palace"
-summary = "White Mask Varre's path to Mohgwyn (or the teleporter in the Consecrated Snowfield)."
+summary = "Reach Mohgwyn Palace: Varré's Pureblood Knight's Medal, or the Consecrated Snowfield waygate."
 [[quest.step]]
-text = "Follow Varre's task, or take the waygate in the Consecrated Snowfield"
+text = "Use Varré's Pureblood Knight's Medal, or kill the Sanguine Noble near Yelough Anix Ruins (Consecrated Snowfield) to open the waygate there"
 at = "grace:Palace Approach Ledge-Road"
 done = "grace:Palace Approach Ledge-Road"
 [[quest.step]]
-text = "Defeat Mohg, Lord of Blood"
+text = "Climb through the Dynasty Mausoleum and defeat Mohg, Lord of Blood (Mohg's Great Rune)"
 at = "boss:12050800"
 done = "boss:12050800"
 
@@ -318,11 +358,11 @@ kind = "NPC Quest"
 region = "Siofra / Nokron / Ainsel"
 summary = "The underground rivers and their guardians."
 [[quest.step]]
-text = "Defeat the Ancestor Spirit in Siofra River"
+text = "Siofra River: light the 8 pillars, touch the deer at Hallowhorn Grounds and defeat the Ancestor Spirit"
 at = "boss:12080800"
 done = "boss:12080800"
 [[quest.step]]
-text = "Defeat the Mimic Tear in Nokron"
+text = "After Radahn, reach Nokron and defeat the Mimic Tear"
 at = "boss:12020850"
 done = "boss:12020850"
 [[quest.step]]
@@ -360,21 +400,24 @@ kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
 summary = "The DLC's main route to Enir-Ilim. Collect Scadutree Fragments along the way."
 [[quest.step]]
-text = "Defeat the Divine Beast Dancing Lion in Belurat"
+text = "Defeat the Divine Beast Dancing Lion in Belurat Tower Settlement"
 at = "boss:20000800"
 done = "boss:20000800 | boss:2046460800"
 [[quest.step]]
-text = "Defeat Rellana, Twin Moon Knight in Castle Ensis"
+text = "Defeat Rellana, Twin Moon Knight in Castle Ensis (or skip her through the sealed Spiritspring in the Gravesite Plain)"
 at = "boss:2048440800"
 done = "boss:2048440800"
 [[quest.step]]
-text = "Defeat Messmer the Impaler in Shadow Keep"
+text = "Defeat Messmer the Impaler in Shadow Keep and take Messmer's Kindling"
 at = "boss:21010800"
 done = "boss:21010800"
 [[quest.step]]
-text = "Defeat Romina, Saint of the Bud at the Ancient Ruins of Rauh"
+text = "Defeat Romina, Saint of the Bud at the Church of the Bud (Ancient Ruins of Rauh)"
 at = "boss:2044450800"
 done = "boss:2044450800"
+[[quest.step]]
+text = "Burn the sealing tree past the Church of the Bud with Messmer's Kindling"
+done = "boss:20010800"
 [[quest.step]]
 text = "Defeat Promised Consort Radahn in Enir-Ilim"
 at = "boss:20010800"
@@ -387,31 +430,31 @@ kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
 summary = "Major optional bosses of the DLC."
 [[quest.step]]
-text = "Defeat the Golden Hippopotamus"
+text = "Defeat the Golden Hippopotamus (Shadow Keep, Main Gate Plaza)"
 at = "boss:21000850"
 done = "boss:21000850"
 [[quest.step]]
-text = "Defeat Commander Gaius"
+text = "Defeat Commander Gaius (Scadu Altus)"
 at = "boss:2049480800"
 done = "boss:2049480800"
 [[quest.step]]
-text = "Defeat the Scadutree Avatar"
+text = "Defeat the Scadutree Avatar (Shadow Keep, Church District)"
 at = "boss:2050480800"
 done = "boss:2050480800"
 [[quest.step]]
-text = "Defeat the Putrescent Knight"
+text = "Defeat the Putrescent Knight (Stone Coffin Fissure, Cerulean Coast)"
 at = "boss:22000800"
 done = "boss:22000800"
 [[quest.step]]
-text = "Defeat Metyr, Mother of Fingers"
+text = "Defeat Metyr, Mother of Fingers (Finger Birthing Grounds)"
 at = "boss:25000800"
 done = "boss:25000800"
 [[quest.step]]
-text = "Defeat Midra, Lord of Frenzied Flame"
+text = "Defeat Midra, Lord of Frenzied Flame (Abyssal Woods)"
 at = "boss:28000800"
 done = "boss:28000800"
 [[quest.step]]
-text = "Defeat Bayle the Dread"
+text = "Defeat Bayle the Dread (Jagged Peak)"
 at = "boss:2054390800"
 done = "boss:2054390800"
 
@@ -421,16 +464,17 @@ id = "npc_gurranq"
 name = "Gurranq, Beast Clergyman"
 kind = "NPC Quest"
 region = "Bestial Sanctum (Caelid)"
-summary = "Bring Deathroot to Gurranq. Take the waygate in the Third Church of Marika or walk to Dragonbarrow."
+summary = "Bring Deathroot to Gurranq at the Bestial Sanctum. D points the way; the waygate is in east Limgrave."
 npc = "Gurranq"
 npc_at = "grace:Bestial Sanctum"
 start = "grace:Bestial Sanctum"
+note = "After the 4th Deathroot he turns hostile: hit him until he stops, talk, reload, then go on. He leaves after the 9th."
 [[quest.step]]
-text = "Reach the Bestial Sanctum and meet Gurranq (Beast Eye)"
+text = "Defeat the Tibia Mariner, tell D, then take the waygate in east Limgrave to the Bestial Sanctum and meet Gurranq"
 at = "grace:Bestial Sanctum"
 done = "grace:Bestial Sanctum | flag:400239"
 [[quest.step]]
-text = "Deathroot 1: Clawmark Seal"
+text = "Deathroot 1: Clawmark Seal and Beast Eye"
 done = "flag:400238"
 [[quest.step]]
 text = "Deathroot 2: Bestial Sling"
@@ -470,9 +514,12 @@ start = "grace:Stormhill Shack"
 text = "Meet Roderika at Stormhill Shack (Spirit Jellyfish Ashes)"
 at = "grace:Stormhill Shack"
 done = "flag:400190"
+[[quest.step]]
+text = "Find the Chrysalids' Memento in Stormveil's Rampart Tower and bring it to her (or rest at a Liurnia grace): she moves to the Roundtable Hold"
+done = "manual"
 npc_at = "grace:Table of Lost Grace"
 [[quest.step]]
-text = "Send her to the Roundtable and have Hewg train her; she tunes spirits (Golden Seed)"
+text = "Ask Hewg about her, tell her, then ask Hewg again: she becomes the spirit tuner (Golden Seed)"
 done = "flag:400191"
 
 [[quest]]
@@ -480,19 +527,25 @@ id = "npc_latenna"
 name = "Latenna the Albinauric"
 kind = "NPC Quest"
 region = "Liurnia / Consecrated Snowfield"
-summary = "Take Latenna to the Apostate Derelict to find the Haligtree Medallion's other half."
+summary = "Bring Latenna's spirit to the Apostate Derelict. Get the Right medallion half from Albus first; the Left half (Castle Sol) is what she seeks."
 npc = "Latenna"
 npc_at = "grace:Slumbering Wolf's Shack"
+note = "Taking the Left half (Castle Sol) before meeting Latenna kills her: only her ashes remain and her questline ends."
 [[quest.step]]
-text = "Get Latenna's ashes at the Slumbering Wolf's Shack, Liurnia"
+text = "Get the Haligtree Secret Medallion (Right) from Albus near the Village of the Albinaurics"
+at = "grace:Village of the Albinaurics"
+done = "item:Haligtree Secret Medallion (Right)"
+[[quest.step]]
+text = "Clear the Lakeside Crystal Cave, show Latenna at the Slumbering Wolf's Shack the medallion and accept her request (her spirit ashes)"
 at = "grace:Slumbering Wolf's Shack"
 done = "flag:400410"
 [[quest.step]]
-text = "Haligtree Secret Medallion (Left) from Albus"
+text = "Get the Haligtree Secret Medallion (Left) at Castle Sol"
+at = "boss:1051570800"
 done = "item:Haligtree Secret Medallion (Left)"
 npc_at = "grace:Apostate Derelict"
 [[quest.step]]
-text = "Bring her to the Apostate Derelict in the Consecrated Snowfield (Somber Ancient Dragon Smithing Stone)"
+text = "Summon her at the giant Albinauric at the Apostate Derelict (Consecrated Snowfield): Somber Ancient Dragon Smithing Stone"
 at = "grace:Apostate Derelict"
 done = "flag:400411"
 
@@ -501,19 +554,30 @@ id = "dlc_ymir"
 name = "Count Ymir & the Mother of Fingers"
 kind = "Shadow of the Erdtree"
 region = "Cathedral of Manus Metyr (Scadu Altus)"
-summary = "High Priest Ymir's search for the Mother of Fingers."
+summary = "High Priest Ymir sends you to ring the bells of the Finger Ruins, to the Mother of Fingers."
 npc = "Ymir"
 npc_at = "grace:Cathedral of Manus Metyr"
+note = "Ymir's and Jolán's questlines run side by side. If Ymir leaves his throne and the quest stalls, ring your current bell again."
 [[quest.step]]
-text = "Meet Ymir in the Cathedral of Manus Metyr (Hole-Laden Necklace, Ruins Map)"
+text = "Talk to Ymir on his throne in the Cathedral of Manus Metyr (Hole-Laden Necklace, Ruins Map)"
 at = "grace:Cathedral of Manus Metyr"
 done = "flag:400660"
 [[quest.step]]
-text = "Follow the first map; return to Ymir (Ruins Map 2nd, Beloved Stardust)"
+text = "Ring the bell in the Finger Ruins of Rhia with the necklace"
+at = "grace:Finger Ruins of Rhia"
+done = "item:Crimson Seed Talisman +1"
+[[quest.step]]
+text = "Return to Ymir: Ruins Map (2nd) and Beloved Stardust"
 done = "flag:400661"
 [[quest.step]]
-text = "Follow the second map (Ruins Map 3rd)"
+text = "Ring the bell in the Finger Ruins of Dheo (from Shadow Keep, Back Gate through the Hinterland); Jolán can help"
+done = "item:Cerulean Seed Talisman +1"
+[[quest.step]]
+text = "Return to Ymir for the Ruins Map (3rd), ask about the world, reload and climb down the ladder under his throne"
 done = "flag:400662"
+[[quest.step]]
+text = "In the Finger Ruins of Miyr, defeat the invader Swordhand of Night Anna, then ring the bell"
+done = "item:Claws of Night"
 [[quest.step]]
 text = "Reach the Finger Birthing Grounds"
 at = "grace:Finger Birthing Grounds"
@@ -523,7 +587,7 @@ text = "Defeat Metyr, Mother of Fingers"
 at = "boss:25000800"
 done = "boss:25000800"
 [[quest.step]]
-text = "Ymir's end (Ymir's Bell Bearing, Maternal Staff, High Priest set)"
+text = "Back at the cathedral, touch the throne: defeat Jolán (invader) and then Count Ymir (High Priest set, Bell Bearing, Maternal Staff)"
 done = "flag:400664"
 
 [[quest]]
@@ -531,15 +595,26 @@ id = "dlc_thiollier"
 name = "Thiollier"
 kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
-summary = "St. Trina's devoted poisoner."
+summary = "St. Trina's devoted poisoner. Get his concoction before he leaves the Gravesite Plain."
 [[quest.step]]
-text = "Meet Thiollier (Thiollier's Concoction)"
+text = "Meet Thiollier at the Pillar Path Cross; give him Moore's Black Syrup and say you are weary of life (Thiollier's Concoction)"
+at = "grace:Pillar Path Cross"
 done = "flag:400630"
+warn = "Once Thiollier leaves the Gravesite Plain, the Black Syrup and his concoction are lost."
 [[quest.step]]
-text = "Find St. Trina's sleep with him (St. Trina's Smile)"
+text = "Break Miquella's great rune (Shadow Keep front entrance, then north from the Bridge Leading to the Village), talk to him again"
+done = "manual"
+[[quest.step]]
+text = "Find St. Trina past the Putrescent Knight (Stone Coffin Fissure) and tell him, or let him search"
+at = "grace:Garden of Deep Purple"
+done = "boss:22000800"
+[[quest.step]]
+text = "Drink St. Trina's nectar, pass on her words to him, then defeat him when he invades (St. Trina's Smile)"
+at = "grace:Garden of Deep Purple"
 done = "flag:400632"
+warn = "Do this before the Enir-Ilim battle with Leda, or he disappears."
 [[quest.step]]
-text = "End of his story after the Enir-Ilim gate (Thiollier's Hidden Needle and set)"
+text = "Summon him in Enir-Ilim (optional); after Radahn, loot his Hidden Needle and set near the Enir-Ilim entrance"
 done = "flag:400634 | flag:400636"
 
 [[quest]]
@@ -549,17 +624,24 @@ kind = "Shadow of the Erdtree"
 region = "Grand Altar of Dragon Communion / Jagged Peak"
 summary = "The dragon hunter's revenge on Bayle the Dread."
 npc = "Igon"
-npc_at = "grace:Grand Altar of Dragon Communion"
+npc_at = "grace:Foot of the Jagged Peak"
 [[quest.step]]
-text = "Meet Igon at the Grand Altar of Dragon Communion (Igon's Furled Finger)"
+text = "Talk to Igon past the Pillar Path Waypoint until he repeats himself"
+done = "item:Igon's Furled Finger | boss:2054390800"
+[[quest.step]]
+text = "Reach the Grand Altar of Dragon Communion and talk to the priestess"
 at = "grace:Grand Altar of Dragon Communion"
+done = "grace:Grand Altar of Dragon Communion"
+[[quest.step]]
+text = "Defeat the two Jagged Peak Drakes, then take Igon's Furled Finger from him by the red-smoke canyon"
+at = "grace:Foot of the Jagged Peak"
 done = "flag:400710"
 [[quest.step]]
-text = "Defeat Bayle the Dread with Igon's help"
+text = "Climb past Ancient Dragon Senessax to Bayle's arena; summon Igon from the sign inside once Bayle lands, and defeat Bayle"
 at = "boss:2054390800"
 done = "boss:2054390800"
 [[quest.step]]
-text = "Igon's set and Greatbow"
+text = "Loot Igon's Greatbow, set and Bell Bearing where you met him by the drakes"
 done = "flag:400711 | flag:400712 | flag:400714"
 
 [[quest]]
@@ -567,15 +649,20 @@ id = "dlc_moore"
 name = "Moore"
 kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
-summary = "The verdigris knight and his trade."
+summary = "The Forager Brood's leader and his cookbooks. Get the Black Syrup and all seven cookbooks before you answer his question."
 [[quest.step]]
-text = "Meet Moore (Moore's Bell Bearing)"
+text = "Talk to Moore at the Main Gate Cross and buy something"
+at = "grace:Main Gate Cross"
 done = "flag:400644"
 [[quest.step]]
-text = "Black Syrup"
+text = "Meet Thiollier at the Pillar Path Cross, then return to Moore: Black Syrup"
 done = "flag:400642"
+warn = "Kill two friendly Forager Brood and Moore invades; killing him before you have the syrup loses it."
 [[quest.step]]
-text = "End of his story (Verdigris set)"
+text = "Find Forager Brood Cookbooks 1-6 and warm the shivering pest north of the Church of the Crusade (Warming Stone); Moore gives Cookbook 7"
+done = "manual"
+[[quest.step]]
+text = "After the great rune breaks, answer \"Must we be sad forever?\" (see Leda's battle); loot his Verdigris set and Bell Bearing"
 done = "flag:400645"
 
 [[quest]]
@@ -583,15 +670,23 @@ id = "dlc_ansbach"
 name = "Sir Ansbach"
 kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
-summary = "Mohg's old retainer, investigating Messmer."
+summary = "Mohg's old retainer investigates Miquella. Tell him about Freyja before you give him the Secret Rite Scroll."
 [[quest.step]]
-text = "Help Ansbach (Letter for Freyja)"
+text = "Talk to Ansbach at the Main Gate Cross; find Miquella's Crosses (Belurat, Scaduview, Cerulean Coast) and tell him"
+at = "grace:Main Gate Cross"
+done = "manual"
+[[quest.step]]
+text = "Break Miquella's great rune, then talk to him again: he moves to Shadow Keep"
+done = "manual"
+[[quest.step]]
+text = "Tell him (Storehouse, First Floor) about Freyja, give him the Secret Rite Scroll (Storehouse, Fourth Floor), rest, accept the Letter for Freyja"
 done = "flag:400620 | flag:400625"
+warn = "Tell him about Freyja first, or he can leave and lock Freyja's questline."
 [[quest.step]]
-text = "Ansbach's longbow"
+text = "If Leda attacks him at the Storehouse, side with him (gold sign) to keep him alive (Ansbach's Longbow)"
 done = "flag:400623 | flag:400625 | flag:400627"
 [[quest.step]]
-text = "End of his story (Ansbach's set / Obsidian Lamina)"
+text = "Summon him in Enir-Ilim (optional); after Radahn, loot Ansbach's set, Obsidian Lamina and Furious Blade"
 done = "flag:400622 | flag:400624 | flag:400625 | flag:400627"
 
 [[quest]]
@@ -599,9 +694,23 @@ id = "dlc_freyja"
 name = "Redmane Freyja"
 kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
-summary = "Radahn's knight among Miquella's followers."
+summary = "Radahn's knight among Miquella's followers. Give her Ansbach's letter or she misses the end."
 [[quest.step]]
-text = "End of her story (Freyja's Greatsword and set)"
+text = "Talk to Freyja at the Three-Path Cross; get the Cross Map from Hornsent"
+at = "grace:Three-Path Cross"
+done = "item:Cross Map"
+[[quest.step]]
+text = "Break Miquella's great rune and talk to her again: she moves to Shadow Keep"
+done = "manual"
+[[quest.step]]
+text = "Defeat the Golden Hippopotamus (summon her), then find her on the Storehouse, Seventh Floor"
+at = "grace:Storehouse, Seventh Floor"
+done = "boss:21000850"
+[[quest.step]]
+text = "Give her the Letter for Freyja from Ansbach: Golden Lion Shield"
+done = "item:Golden Lion Shield"
+[[quest.step]]
+text = "Defeat her in the Enir-Ilim battle with Leda: Freyja's Greatsword and set"
 done = "flag:400602"
 
 [[quest]]
@@ -609,12 +718,20 @@ id = "dlc_leda"
 name = "Needle Knight Leda"
 kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
-summary = "Miquella's followers and the knight who leads them."
+summary = "Miquella's followers' leader. Your Shadow Keep choices decide who fights beside you in Enir-Ilim."
+note = "Summon her for Rellana before the great rune breaks. Settle the Storehouse summon signs before you first enter Messmer's arena: entering removes them."
 [[quest.step]]
-text = "Leda's runes"
+text = "After Mohg, talk to Leda by Miquella's cocoon and enter the Realm of Shadow; read her messages in Belurat and at Castle Ensis"
+done = "manual"
+[[quest.step]]
+text = "Talk to Leda at the Highroad Cross; break the great rune, talk again"
+at = "grace:Highroad Cross"
+done = "manual"
+[[quest.step]]
+text = "At the Storehouse, First Floor summon signs, side with Leda (red), Hornsent (gold) or neither; then Leda or Ansbach (see the choices)"
 done = "flag:400594 | flag:400595 | flag:400596"
 [[quest.step]]
-text = "End of her story (Leda's armour)"
+text = "In Enir-Ilim, defeat Leda and her allies (Cleansing Chamber Anteroom): Leda's armour and sword"
 done = "flag:400598"
 
 [[quest]]
@@ -622,12 +739,13 @@ id = "dlc_dane"
 name = "Dryleaf Dane"
 kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
-summary = "The monk of the Dryleaf arts."
+summary = "The Dryleaf monk: an optional duel, and a foe in Enir-Ilim."
 [[quest.step]]
-text = "Dane's Hat"
+text = "Pick up Monk's Missive and May the Best Win at the Highroad Cross, use the gesture on Dane at the Moorth Ruins and defeat him (Dane's Hat)"
+at = "grace:Moorth Ruins"
 done = "flag:400730"
 [[quest.step]]
-text = "Dane's Footwork"
+text = "Defeat him in the Enir-Ilim battle with Leda: Dane's Footwork"
 done = "flag:400732"
 
 [[quest]]
@@ -635,12 +753,16 @@ id = "dlc_jolan"
 name = "Swordhand of Night Jolán"
 kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
-summary = "The night's sword."
+summary = "Jolán, a Swordhand of Night, in the Cathedral of Manus Metyr. Runs alongside Ymir's questline."
 [[quest.step]]
-text = "Swordhand of Night Jolán (ashes)"
+text = "Meet Jolán in the Cathedral of Manus Metyr; she can help at the Finger Ruins of Dheo"
+at = "grace:Cathedral of Manus Metyr"
+done = "manual"
+[[quest.step]]
+text = "After Ymir, rest and talk to her: give her the Iris of Grace (her spirit ashes)"
 done = "flag:400670"
 [[quest.step]]
-text = "Sword of Night / Claws of Night"
+text = "Or give her the Iris of Occultation: Sword of Night (her questline ends)"
 done = "flag:400671 | flag:400672"
 
 [[quest]]
@@ -648,12 +770,62 @@ id = "dlc_queelign"
 name = "Fire Knight Queelign"
 kind = "Shadow of the Erdtree"
 region = "Realm of Shadow"
-summary = "Messmer's crusader."
+summary = "Messmer's crusader, a spirit ash in the Church District."
 [[quest.step]]
-text = "Fire Knight Queelign (ashes)"
+text = "Give Fire Knight Queelign an Iris of Grace in the Shadow Keep Church District prayer room: his spirit ashes"
 done = "flag:400690"
 [[quest.step]]
 text = "Queelign's Greatsword / Crusade Insignia"
 done = "flag:400692 | flag:400694"
 
-# Base-game NPC questlines and all split points ([[choice]]) are in data/npcs.toml.
+[[choice]]
+id = "leda_hornsent"
+quest = "dlc_leda"
+step = 2
+question = "At the Storehouse, First Floor, Leda (red sign) hunts Hornsent (gold sign). Whose side do you take?"
+near = "grace:Storehouse, First Floor"
+radius = 300.0
+[[choice.option]]
+label = "Help Leda"
+result = "Hornsent dies: Falx, Hornsent's set and Lacerating Crossed-Tree (talk to Leda after). No Swift Slash, no Hornsent against Messmer."
+[[choice.option]]
+label = "Help Hornsent"
+result = "Ash of War: Swift Slash and Leda's Rune. Leda waits for you in Enir-Ilim; no Crossed-Tree talismans or Ansbach's Longbow."
+[[choice.option]]
+label = "Help neither"
+result = "Both live on. No Lacerating Crossed-Tree, no Swift Slash. Leda goes after Ansbach next."
+
+[[choice]]
+id = "leda_ansbach"
+quest = "dlc_leda"
+step = 2
+question = "Later, Leda (red sign) hunts Sir Ansbach (gold sign) at the Storehouse. Whose side do you take?"
+near = "grace:Storehouse, First Floor"
+radius = 300.0
+[[choice.option]]
+label = "Help Leda"
+result = "Ansbach dies: Ansbach's Longbow and set, Retaliatory Crossed-Tree. No Obsidian Lamina or Furious Blade, and no Ansbach in Enir-Ilim."
+ends = ["dlc_ansbach"]
+[[choice.option]]
+label = "Help Ansbach"
+result = "Ansbach's Longbow and Leda's Rune. He stays summonable in Enir-Ilim."
+[[choice.option]]
+label = "Do nothing"
+result = "Ansbach lives and stays summonable. No Longbow, no Crossed-Tree."
+
+[[choice]]
+id = "moore_sad"
+quest = "dlc_moore"
+step = 3
+question = "Moore asks: \"Must we be sad forever?\""
+near = "grace:Main Gate Cross"
+radius = 200.0
+[[choice.option]]
+label = "I don't know"
+result = "He stays and you can answer later. Pick this until you have the Black Syrup and all seven cookbooks."
+[[choice.option]]
+label = "Put it behind you"
+result = "He fights you in the Enir-Ilim battle with Leda; loot his gear there."
+[[choice.option]]
+label = "Remain sad forever"
+result = "He dies after your next rest; loot him outside the Church of the Crusade. Enir-Ilim is easier."

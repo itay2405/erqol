@@ -111,9 +111,8 @@ fn width_k(name: &str, bold: bool) -> f32 {
 
 static SYMBOLS: [u32; 9] = [0x2190, 0x21FF, 0x2500, 0x25FF, 0x2600, 0x26FF, 0x2700, 0x27BF, 0];
 
-/// Segoe MDL2 icons used by the mod manager (pairs of first/last codepoint, 0-terminated).
-static ICONS: [u32; 35] = [0xE707, 0xE707, 0xE711, 0xE711, 0xE713, 0xE713, 0xE721, 0xE721, 0xE73E, 0xE73E, 0xE762, 0xE762, 0xE765, 0xE765,
-    0xE7B8, 0xE7BA, 0xE7C1, 0xE7C1, 0xE80A, 0xE80A, 0xE816, 0xE816, 0xE8EC, 0xE8EC, 0xE90F, 0xE90F, 0xE945, 0xE946, 0xE734, 0xE735, 0xE81D, 0xE81D, 0xE8A1, 0xE8A1, 0];
+/// Segoe MDL2 icons used by the mod manager (a test checks every one in the source is here).
+pub(crate) static ICONS: &[u32] = &[0xE1D2, 0xE706, 0xE707, 0xE708, 0xE710, 0xE711, 0xE713, 0xE716, 0xE718, 0xE719, 0xE721, 0xE72C, 0xE734, 0xE735, 0xE73E, 0xE762, 0xE765, 0xE768, 0xE77B, 0xE7B8, 0xE7BA, 0xE7C1, 0xE7F2, 0xE7F4, 0xE7F8, 0xE7FC, 0xE80A, 0xE80F, 0xE816, 0xE8AB, 0xE8B4, 0xE8C8, 0xE8C9, 0xE8D2, 0xE8D7, 0xE8F1, 0xE8F4, 0xE909, 0xE90F, 0xE945, 0xE946, 0xE95E, 0xE9D9];
 
 /// A Windows font file, read once and kept for the process (the atlas is rebuilt from it on font changes).
 fn read_font(f: &str) -> Option<&'static [u8]> {
@@ -133,7 +132,9 @@ fn load(ctx: &mut Context, data: &[u8], size: f32, icons: bool) -> Option<FontId
     }
     let ic = read_font("segmdl2.ttf").filter(|_| icons);
     if let Some(ic) = &ic {
-        let glyph_ranges = imgui::FontGlyphRanges::from_slice(&ICONS);
+        static RANGES: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+        let ranges = RANGES.get_or_init(|| ICONS.iter().flat_map(|c| [*c, *c]).chain([0]).collect());
+        let glyph_ranges = imgui::FontGlyphRanges::from_slice(ranges);
         // Icons sit a little low in MDL2; nudge them onto the text's centre line.
         src.push(FontSource::TtfData { data: ic, size_pixels: size * 0.95, config: Some(imgui::FontConfig { glyph_ranges, oversample_h: 2, glyph_offset: [0.0, size * 0.12], ..Default::default() }) });
     }
@@ -417,5 +418,17 @@ fn draw_boss(dl: &imgui::DrawListMut, ui: &Ui, e: &Enemy, w: f32, h: f32, s: f32
         let pct = format!("{:.0}%", v * 100.0);
         let pw = ui.calc_text_size(&pct)[0];
         hud::text(dl, [x + bw - pw, y], hud::DIM, 0.9, &pct);
+    }
+}
+
+#[cfg(test)]
+mod icon_tests {
+    #[test]
+    fn every_icon_is_loaded() {
+        let re = |s: &str| -> Vec<u32> { s.match_indices("\\u{e").filter_map(|(i, _)| u32::from_str_radix(&s[i + 3..i + 7], 16).ok()).collect() };
+        for f in std::fs::read_dir("src").unwrap().chain(std::fs::read_dir("src/ui").unwrap()).flatten() {
+            let Ok(s) = std::fs::read_to_string(f.path()) else { continue };
+            for c in re(&s) { assert!(super::ICONS.contains(&c), "icon {c:X} in {:?} isn't in overlay::ICONS", f.path()); }
+        }
     }
 }

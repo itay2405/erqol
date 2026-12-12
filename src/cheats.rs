@@ -69,6 +69,15 @@ pub fn give(id: u32, qty: u32, ash: i32) { QUEUE.lock().unwrap().push((id, qty, 
 pub fn give_many(ids: impl IntoIterator<Item = (u32, u32)>) { QUEUE.lock().unwrap().extend(ids.into_iter().map(|(i, q)| (i, q, -1))); }
 pub fn pending() -> usize { QUEUE.lock().unwrap().len() }
 pub fn add_runes(n: i64) { *RUNES.lock().unwrap() += n; }
+/// Shadow of the Erdtree blessings to set next frame: (Scadutree 0-20, Revered Spirit Ash 0-10).
+static BLESS: Mutex<Option<(u8, u8)>> = Mutex::new(None);
+pub fn set_blessings(scadu: u8, ash: u8) { *BLESS.lock().unwrap() = Some((scadu.min(20), ash.min(10))); }
+/// Current blessing levels, read from the save.
+pub fn blessings() -> Option<(u8, u8)> {
+    if cfg!(test) { return Some((0, 0)); } // offscreen shots: no game to read
+    let g = unsafe { GameDataMan::instance() }.ok()?;
+    Some((g.main_player_game_data.scadutree_blessing, g.main_player_game_data.reversed_spirit_ash))
+}
 fn say(m: String) { *LAST.lock().unwrap() = Some((m, std::time::Instant::now())); }
 
 pub fn tick(c: &Config) {
@@ -85,6 +94,13 @@ pub fn tick(c: &Config) {
     drop(applied);
     params(c.cheat_free_shops, c.cheat_no_reqs);
 
+    if let Some((sc, ash)) = BLESS.lock().unwrap().take() {
+        if let Ok(g) = unsafe { GameDataMan::instance_mut() } {
+            let pgd = &mut *g.main_player_game_data;
+            (pgd.scadutree_blessing, pgd.reversed_spirit_ash) = (sc, ash);
+            say(format!("Blessings: Scadutree {sc}, Revered Spirit Ash {ash}"));
+        }
+    }
     let n = std::mem::take(&mut *RUNES.lock().unwrap());
     if n != 0 {
         if let Ok(g) = unsafe { GameDataMan::instance_mut() } {
