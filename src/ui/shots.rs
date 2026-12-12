@@ -110,9 +110,10 @@ fn shots() {
         ("wiz0", 200), ("wiz1", 201), ("wiz2", 202), ("wiz3", 203), ("wiz4", 204)];
     let _ = crate::CONFIG.set(std::sync::RwLock::new(crate::config::Config::default()));
     // Every page at the default text size (21), then a few at 17 (the layout must follow).
-    let big = [("npcs_17", TAB_NPCS), ("storage_17", TAB_STORAGE), ("hud_17", TAB_HUD), ("home_17", TAB_HOME)];
+    let big = [("hud_off", TAB_HUD), ("npcs_17", TAB_NPCS), ("storage_17", TAB_STORAGE), ("hud_17", TAB_HUD), ("home_17", TAB_HOME)];
     for (name, id) in pages.into_iter().chain(big) {
-        if name.ends_with("_17") { crate::CONFIG.get().unwrap().write().unwrap().ui_font_size = 17.0; }
+        if name == "hud_off" { let mut c = crate::CONFIG.get().unwrap().write().unwrap(); c.minimap = false; c.status_overlay = false; }
+        if name.ends_with("_17") { let mut c = crate::CONFIG.get().unwrap().write().unwrap(); *c = crate::config::Config::default(); c.ui_font_size = 17.0; }
         if id >= 200 { st.wizard = Some(id - 200); } else { st.wizard = None; st.page = id; }
         if id == TAB_ITEMS { st.query = "golden seed".into(); } else { st.query.clear(); }
         let mut img = vec![];
@@ -123,6 +124,8 @@ fn shots() {
             journal(ui, &mut st, &d, w as f32, h as f32, None, None);
             img = raster(ctx.render(), &font, w, h);
         }
+        // Just showing a setup page must never change a setting (only clicks may).
+        if id >= 200 { assert!(*crate::CONFIG.get().unwrap().read().unwrap() == crate::config::Config::default(), "{name} changed the config"); }
         let mut f = format!("P6 {w} {h} 255\n").into_bytes();
         f.extend(img);
         std::fs::write(out.join(format!("{name}.ppm")), f).unwrap();

@@ -42,7 +42,9 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
         let (bd, bt) = bosses.fold((0, 0), |(a, b), p| (a + p.done as usize, b + 1));
         let graces = d.places.iter().filter(|p| p.kind == Kind::Grace);
         let (gd, gt) = graces.fold((0, 0), |(a, b), p| (a + p.done as usize, b + 1));
-        let qd = d.quests.iter().filter(|q| q.complete()).count();
+        // Endings are alternatives (one per playthrough), so they don't count toward questlines done.
+        let qs = d.quests.iter().filter(|q| q.kind != "Ending");
+        let (qd, qt) = qs.fold((0, 0), |(a, b), q| (a + q.complete() as usize, b + 1));
         kit::card(ui, "c_prog", [cw, ch], |ui| {
             kit::card_title(ui, "PROGRESS");
             let t = d.play_time_ms / 1000;
@@ -50,7 +52,7 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
             ui.dummy([0.0, 2.0 * e]);
             stat(ui, "Bosses defeated", &format!("{bd} / {bt}"));
             stat(ui, "Graces found", &format!("{gd} / {gt}"));
-            stat(ui, "Quests done", &format!("{qd} / {}", d.quests.len()));
+            stat(ui, "Questlines done", &format!("{qd} / {qt}"));
             stat(ui, "Deaths", &d.deaths.to_string());
             if d.ng > 0 { stat(ui, "Journey", &format!("NG+{}", d.ng)); }
         });
@@ -92,7 +94,6 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
                 }
                 if let Some(wn) = &g.warn { ui.text_colored(WARN, format!("\u{26a0} {wn}")); }
             });
-            let h = ui.item_rect_size()[1];
             let y = ui.cursor_pos()[1];
             ui.set_cursor_screen_pos([p0[0] + full - 2.0 * bw - 6.0 * e, p0[1]]);
             if ui.button_with_size("Details", [bw, 0.0]) { open = Some(g.quest.id.clone()); }
@@ -101,7 +102,6 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
                 if kit::primary(ui, "Go", bw) { go = Some(Waypoint { label: format!("{}: {}", g.quest.name, l), pos: *p }); }
             }
             ui.set_cursor_pos([x0, y.max(ui.cursor_pos()[1])]);
-            let _ = h;
             ui.dummy([0.0, 6.0 * e]);
         }
         if let Some(w) = go { st.waypoint = Some(w); }

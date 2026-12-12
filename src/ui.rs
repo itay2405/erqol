@@ -1132,12 +1132,22 @@ fn page_help(id: u8) -> &'static str {
         TAB_CHOICES => "Split points you've reached. Pick a plan and the tracker warns you before you get there, with what it would lock out.",
         TAB_STORAGE => "Everything you carry and everything in the storage chest. Copies of the same item are combined unless they're upgraded or infused differently.",
         TAB_BUILD => "A meta build planned through the whole game: which attribute to level next, what to pick up and where, what to upgrade, and what to use until the build's own gear is in your hands.",
-        TAB_TOOLS => "Game menus you can open from anywhere, and the minimap's size.",
-        TAB_CHEATS => "Toggles that change how the game plays, and runes. They use the game's own debug switches and are meant for offline play.",
+        TAB_TOOLS => "Open the game's rebirth, storage and level-up menus from anywhere, and pause the game.",
+        TAB_CHEATS => "Toggles that change how you and enemies behave. They use the game's own debug switches and are meant for offline play.",
+        TAB_CHEAT_WORLD => "Add or take runes, make shopping free and lift stat requirements. Free shopping and requirements are undone when you switch them off.",
+        TAB_CHEAT_DLC => "Set your Scadutree and Revered Spirit Ash blessings, or add every Shadow of the Erdtree item of a kind at once.",
         TAB_GIB => "Add any item to your inventory: search, pick quantity, upgrade level and affinity. Double-click a row to add one.",
-        TAB_GIGA => "Add every item of a kind at once, like the Giga Gib in community cheat tables.",
-        TAB_MODS => "Every feature can be switched on or off live.",
-        TAB_KEYS => "Click Change, then press the new key (Esc cancels). Avoid keys the game uses (WASD, E, Q, R, F, M, G...).",
+        TAB_GIGA => "Add every base game item of a kind at once, like the Giga Gib in community cheat tables.",
+        TAB_MODS => "Changes to the game itself. Each one applies the moment you switch it.",
+        TAB_HOME => "Your character and progress at a glance, and the next things to do. Go sets a waypoint.",
+        TAB_EQUIP => "Every equipment slot. Click a slot to pick what fits it from what you carry.",
+        TAB_LOADOUTS => "Save everything you wear under a name, and put it all back on with one click. Saved per character.",
+        TAB_OPTIMIZER => "Finds the best head, chest, arms and legs you carry for the protection you pick, within the roll you want.",
+        TAB_HUD => "What erqol draws over the game: quest tracker, compass, minimap, enemy bars and alerts.",
+        TAB_INTERFACE => "Text size and fonts for this window and the HUD.",
+        TAB_DISPLAY => "Screen and startup options. Some apply at the next launch, as noted.",
+        TAB_SETUP => "Run the first-time setup again, or reset every setting.",
+        TAB_KEYS => "Click a key, then press the new one (Esc cancels). Avoid keys the game uses (WASD, E, Q, R, F, M, G...).",
         _ => "",
     }
 }
@@ -1527,7 +1537,7 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
     let tracked = st.tracked();
     let status = |q: &QuestView| if q.complete() || q.ended.is_some() { 2 } else if q.started { 0 } else { 1 };
     let mut list: Vec<&QuestView> = list.to_vec();
-    let rank = |k: &str| match k { "Main Story" => 0, "Ending" => 1, "NPC Quest" => 2, "Shadow of the Erdtree" => 3, _ => 4 };
+    let rank = |k: &str| match k { "Main Story" => 0, "Ending" => 1, "Area" => 2, "NPC Quest" => 3, "Shadow of the Erdtree" => 4, _ => 5 };
     list.sort_by_key(|q| rank(&q.kind)); // stable: keeps the data file's order inside each group
     let list = list.as_slice();
     ui.child_window("qlist").size([ui.content_region_avail()[0] * 0.40, hh]).build(|| {
@@ -1555,12 +1565,14 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
         let labels: Vec<String> = ["Active", "Not started", "Done", "All"].iter().enumerate()
             .map(|(i, name)| format!("{name} {}", if i == 3 { list.len() } else { list.iter().filter(|q| status(q) == i as u8).count() })).collect();
         let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
-        if let Some(i) = seg(ui, "qf", &lr, st.quest_filter as usize) { st.quest_filter = i as u8; }
+        // Nothing under way yet (a new character): show what's waiting rather than an empty list.
+        let filter = if st.quest_filter == 0 && !list.iter().any(|q| status(q) == 0) { 1 } else { st.quest_filter };
+        if let Some(i) = seg(ui, "qf", &lr, filter as usize) { st.quest_filter = i as u8; }
         ui.dummy([0.0, 2.0]);
         let mut last_kind = "";
-        let shown: Vec<&&QuestView> = list.iter().filter(|q| st.quest_filter == 3 || status(q) == st.quest_filter).collect();
+        let shown: Vec<&&QuestView> = list.iter().filter(|q| filter == 3 || status(q) == filter).collect();
         for q in &shown {
-            if q.kind != last_kind { ui.dummy([0.0, 2.0]); ui.text_disabled(q.kind.to_uppercase()); last_kind = &q.kind; }
+            if q.kind != last_kind { ui.dummy([0.0, 2.0]); ui.text_disabled(match q.kind.as_str() { "Main Story" => "MAIN STORY", "Ending" => "ENDINGS", "Area" => "OPTIONAL AREAS", "NPC Quest" => "NPC QUESTLINES", "Shadow of the Erdtree" => "SHADOW OF THE ERDTREE", _ => "OTHER" }); last_kind = &q.kind; }
             let mark = if q.complete() { "\u{2713} " } else if q.ended.is_some() { "\u{2715} " } else if tracked.contains(&q.id) { "\u{25c6} " } else if q.started { "\u{25c7} " } else { "    " };
             let sel = st.selected_quest.as_deref() == Some(&q.id);
             if ui.selectable_config(format!("{mark}{}  {}/{}###{}", q.name, q.done, q.steps.len(), q.id)).selected(sel).build() {

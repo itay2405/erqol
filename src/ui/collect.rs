@@ -24,7 +24,7 @@ const LIST: &[(&str, &str)] = &[
     ("Great Grave Glovewort", "Upgrades spirit ashes to +10."),
     ("Deathroot", "Gurranq trades Deathroot for rewards (Bestial Sanctum)."),
     ("Seedbed Curse", "Dung Eater's quest needs five."),
-    ("Scadutree Fragment", "Shadow of the Erdtree: stronger attack and defence in the DLC."),
+    ("Scadutree Fragment", "Shadow of the Erdtree: stronger attack and defense in the DLC."),
     ("Revered Spirit Ash", "Shadow of the Erdtree: spirit ashes get stronger in the DLC."),
 ];
 

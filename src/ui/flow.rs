@@ -23,7 +23,7 @@ pub struct FlowState {
     rescroll: Option<([f32; 2], u8)>,
 }
 
-const GROUPS: [(&str, &str); 4] = [("Main Story", "Main story"), ("Ending", "Endings"), ("NPC Quest", "NPC questlines"), ("Shadow of the Erdtree", "Shadow of the Erdtree")];
+const GROUPS: [(&str, &str); 5] = [("Main Story", "Main story"), ("Ending", "Endings"), ("Area", "Optional areas"), ("NPC Quest", "NPC questlines"), ("Shadow of the Erdtree", "Shadow of the Erdtree")];
 
 /// You've reached this split point: made it, are at (or past) its step, or the game is warning about it.
 pub fn seen(d: &UiData, c: &Choice) -> bool {
@@ -41,7 +41,7 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     if let Some(k) = super::seg(ui, "flowmode", &["All questlines", "One questline"], st.flow.detail as usize) { st.flow.detail = k == 1; }
     if !st.flow.detail {
         ui.same_line_with_spacing(0.0, 24.0);
-        let names = ["Everything", "Main story & endings", "NPC questlines", "Shadow of the Erdtree"];
+        let names = ["Everything", "Story, endings & areas", "NPC questlines", "Shadow of the Erdtree"];
         ui.set_next_item_width(220.0 * super::em(ui));
         if let Some(_c) = ui.begin_combo("##ovfilter", names[st.flow.filter as usize]) {
             for (i, n) in names.iter().enumerate() {
@@ -70,7 +70,7 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
 }
 
 fn list(ui: &Ui, st: &mut UiState, d: &UiData) {
-    let names = ["Everything", "Main story & endings", "NPC questlines", "Shadow of the Erdtree"];
+    let names = ["Everything", "Story, endings & areas", "NPC questlines", "Shadow of the Erdtree"];
     ui.set_next_item_width(-1.0);
     if let Some(_c) = ui.begin_combo("##flowfilter", names[st.flow.filter as usize]) {
         for (i, n) in names.iter().enumerate() {
@@ -84,7 +84,7 @@ fn list(ui: &Ui, st: &mut UiState, d: &UiData) {
     let tracked = st.tracked();
     let current = st.flow.sel.clone().or_else(|| tracked.first().cloned());
     for (g, (kind, title)) in GROUPS.iter().enumerate() {
-        let show = match st.flow.filter { 1 => g < 2, 2 => g == 2, 3 => g == 3, _ => true };
+        let show = match st.flow.filter { 1 => g < 3, 2 => g == 3, 3 => g == 4, _ => true };
         if !show { continue; }
         let qs: Vec<&QuestView> = d.quests.iter()
             .filter(|q| q.kind == *kind && (!st.flow.only_started || q.started) && matches(&st.query, &[&q.name, &q.region, &q.summary]))
@@ -352,12 +352,12 @@ fn arrow(dl: &super::imgui::DrawListMut, tip: [f32; 2], dir: [f32; 2], size: f32
 }
 
 fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
-    let kinds: &[&str] = match st.flow.filter { 1 => &["Main Story", "Ending"], 2 => &["NPC Quest"], 3 => &["Shadow of the Erdtree"], _ => &["Main Story", "NPC Quest", "Ending", "Shadow of the Erdtree"] };
+    let kinds: &[&str] = match st.flow.filter { 1 => &["Main Story", "Ending", "Area"], 2 => &["NPC Quest"], 3 => &["Shadow of the Erdtree"], _ => &["Main Story", "NPC Quest", "Ending", "Area", "Shadow of the Erdtree"] };
     let mut qs: Vec<&QuestView> = d.quests.iter()
         .filter(|q| kinds.contains(&q.kind.as_str()) && (!st.flow.only_started || q.started) && matches(&st.query, &[&q.name, &q.region, &q.summary]))
         .collect();
     // Like the guide: NPC questlines first, then the story, endings and the DLC.
-    qs.sort_by_key(|q| ["NPC Quest", "Main Story", "Ending", "Shadow of the Erdtree"].iter().position(|k| *k == q.kind).unwrap_or(9));
+    qs.sort_by_key(|q| ["NPC Quest", "Main Story", "Ending", "Area", "Shadow of the Erdtree"].iter().position(|k| *k == q.kind).unwrap_or(9));
     if qs.is_empty() { ui.text_disabled("No questlines match."); return; }
     let spoil = st.flow.spoilers;
     if st.flow.zoom <= 0.0 { st.flow.zoom = 1.0; }

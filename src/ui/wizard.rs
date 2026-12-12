@@ -138,20 +138,20 @@ pub(super) fn draw(ui: &Ui, st: &mut UiState) {
                 ]);
             }
             3 => {
-                title(ui, "How do you like to play?", "These change the game itself. All are off unless you pick them.");
+                title(ui, "How do you like to play?", "These change the game itself. Untick anything you'd rather keep the way the game made it.");
                 let mut stacks = c.stack_multiplier > 1;
                 grid(ui, &mut [
                     ("\u{e8c9}", "No rune loss on death", "Keep your runes when you die.", &mut c.no_rune_loss),
                     ("\u{e7f2}", "No fall damage", "Falls don't hurt. Bottomless pits still kill.", &mut c.no_fall_damage),
                     ("\u{e72c}", "Fast respawn", "Skip the long fade after dying.", &mut c.fast_respawn),
                     ("\u{e7b8}", "Bigger stacks", "Carry three times as many of each consumable.", &mut stacks),
-                    ("\u{e8b4}", "Calmer camera", "No auto-rotate while moving, no snap on lock-on.", &mut c.disable_camera_auto_rotate),
+                    ("\u{e8b4}", "Calmer camera", "The camera stays where you put it while you move.", &mut c.disable_camera_auto_rotate),
                     ("\u{e7f4}", "Skip intro logos", "Straight to the title screen.", &mut c.skip_intro_logos),
                     ("\u{e768}", "Continue to your last save", "Skip the title screen too.", &mut c.auto_continue),
                     ("\u{e7f8}", "Ultrawide", "Fill wide monitors, no black bars.", &mut c.ultrawide),
                 ]);
-                c.disable_camera_reset = c.disable_camera_auto_rotate;
-                c.stack_multiplier = if stacks { c.stack_multiplier.max(3) } else { 1 };
+                // Only touch the multiplier when the card was clicked, so an existing x2 isn't bumped to x3.
+                if stacks != (c.stack_multiplier > 1) { c.stack_multiplier = if stacks { 3 } else { 1 }; }
                 ui.text_colored(DIM, "Cheats (infinite stamina, items, runes and more) are under Cheats in the sidebar. They're all off.");
             }
             _ => {

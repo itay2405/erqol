@@ -68,7 +68,7 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     if let Some(k) = here(d) {
         let (name, _, lo, hi) = REGIONS[k];
         let range = if hi == 0 { format!("{lo}+") } else { format!("{lo}-{hi}") };
-        let (txt, col) = if lvl + 10 < lo { ("under-levelled: enemies will hit very hard", RED) }
+        let (txt, col) = if lvl + 10 < lo { ("under-leveled: enemies will hit very hard", RED) }
             else if hi != 0 && lvl > hi + 15 { ("you out-level it", DIM) }
             else { ("a good fit", GREEN) };
         ui.same_line_with_spacing(0.0, 16.0);

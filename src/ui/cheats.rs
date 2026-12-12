@@ -8,7 +8,7 @@ use crate::cheats::{self, Group, GROUPS, INFUSIONS};
 const WARN: [f32; 4] = [0.95, 0.62, 0.38, 1.0];
 
 #[derive(Default)]
-struct S { query: String, group: Option<usize>, sel: Option<u32>, qty: i32, level: i32, infusion: usize, max_level: bool, confirm: Option<usize>, runes: i32, expansion: u8, bless: Option<(i32, i32)> }
+struct S { query: String, group: Option<usize>, sel: Option<u32>, qty: i32, level: i32, infusion: usize, max_level: bool, confirm: Option<usize>, runes: i32, expansion: u8, bless: Option<((u8, u8), (i32, i32))> }
 
 thread_local! { static ST: RefCell<S> = RefCell::new(S { qty: 1, runes: 50_000, ..Default::default() }); }
 
@@ -184,7 +184,9 @@ pub(super) fn giga_gib(ui: &Ui, dlc: bool) {
             None => ui.text_colored(DIM, "Load a character first."),
             Some(cur) => ST.with(|s| {
                 let s = &mut *s.borrow_mut();
-                let b = s.bless.get_or_insert((cur.0 as i32, cur.1 as i32));
+                // Re-read when the game's value moves (a fragment picked up, another character loaded).
+                if s.bless.map(|x| x.0) != Some(cur) { s.bless = Some((cur, (cur.0 as i32, cur.1 as i32))); }
+                let b = &mut s.bless.as_mut().unwrap().1;
                 kit::slider_i(ui, "Scadutree Blessing", "Your damage and damage negation in the Land of Shadow. 20 is the most.", &mut b.0, 0, 20, "%d");
                 kit::slider_i(ui, "Revered Spirit Ash Blessing", "The same for spirit ashes and Torrent. 10 is the most.", &mut b.1, 0, 10, "%d");
                 let changed = (b.0 as u8, b.1 as u8) != cur;

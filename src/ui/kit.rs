@@ -59,12 +59,15 @@ pub fn switch(ui: &Ui, id: &str, v: &mut bool) -> bool {
     let hit = ui.invisible_button(id, [w, h]);
     if hit { *v = !*v; }
     let hov = ui.is_item_hovered();
+    // Draw-list colours ignore style alpha, so fade by hand inside begin_disabled (it lowers style.alpha).
+    let k = ui.clone_style().alpha;
+    let c = |r: u8, g: u8, b: u8, a: u8| ImColor32::from_rgba(r, g, b, (a as f32 * k) as u8);
     let dl = ui.get_window_draw_list();
-    let bg = if *v { ImColor32::from_rgba(214, 178, 108, if hov { 255 } else { 235 }) } else { ImColor32::from_rgba(255, 255, 255, if hov { 46 } else { 30 }) };
+    let bg = if *v { c(214, 178, 108, if hov { 255 } else { 235 }) } else { c(255, 255, 255, if hov { 46 } else { 30 }) };
     dl.add_rect(p, [p[0] + w, p[1] + h], bg).filled(true).rounding(h * 0.5).build();
     let r = h * 0.5 - 3.0 * e;
     let cx = if *v { p[0] + w - h * 0.5 } else { p[0] + h * 0.5 };
-    dl.add_circle([cx, p[1] + h * 0.5], r, if *v { ImColor32::from_rgb(28, 24, 18) } else { ImColor32::from_rgb(200, 200, 206) }).filled(true).build();
+    dl.add_circle([cx, p[1] + h * 0.5], r, if *v { c(28, 24, 18, 255) } else { c(200, 200, 206, 255) }).filled(true).build();
     hit
 }
 
