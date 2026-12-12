@@ -112,7 +112,7 @@ fn width_k(name: &str, bold: bool) -> f32 {
 static SYMBOLS: [u32; 9] = [0x2190, 0x21FF, 0x2500, 0x25FF, 0x2600, 0x26FF, 0x2700, 0x27BF, 0];
 
 /// Segoe MDL2 icons used by the mod manager (a test checks every one in the source is here).
-pub(crate) static ICONS: &[u32] = &[0xE1D2, 0xE706, 0xE707, 0xE708, 0xE710, 0xE711, 0xE713, 0xE716, 0xE718, 0xE719, 0xE721, 0xE72C, 0xE734, 0xE735, 0xE73E, 0xE762, 0xE765, 0xE768, 0xE77B, 0xE7B8, 0xE7BA, 0xE7C1, 0xE7F2, 0xE7F4, 0xE7F8, 0xE7FC, 0xE80A, 0xE80F, 0xE816, 0xE8AB, 0xE8B4, 0xE8C8, 0xE8C9, 0xE8D2, 0xE8D7, 0xE8F1, 0xE8F4, 0xE909, 0xE90F, 0xE945, 0xE946, 0xE95E, 0xE9D9];
+pub(crate) static ICONS: &[u32] = &[0xE1D2, 0xE706, 0xE707, 0xE708, 0xE710, 0xE711, 0xE713, 0xE716, 0xE718, 0xE719, 0xE721, 0xE72C, 0xE734, 0xE735, 0xE73E, 0xE762, 0xE765, 0xE768, 0xE77B, 0xE7B8, 0xE7BA, 0xE7C1, 0xE7F2, 0xE7F4, 0xE7F8, 0xE7FC, 0xE80A, 0xE80F, 0xE816, 0xE8AB, 0xE8B4, 0xE8C8, 0xE8C9, 0xE8D2, 0xE8D7, 0xE8F1, 0xE8F4, 0xE909, 0xE90F, 0xE945, 0xE946, 0xE95E, 0xE9D9, 0xEA18];
 
 /// A Windows font file, read once and kept for the process (the atlas is rebuilt from it on font changes).
 fn read_font(f: &str) -> Option<&'static [u8]> {
@@ -173,7 +173,8 @@ pub(crate) fn theme(ctx: &mut Context) {
     st.child_rounding = 6.0;
     st.frame_rounding = 5.0;
     st.popup_rounding = 6.0;
-    st.grab_rounding = 4.0;
+    st.grab_rounding = 3.0;
+    st.grab_min_size = 6.0; // a slim handle never hides the value printed on the slider
     st.tab_rounding = 5.0;
     st.scrollbar_rounding = 6.0;
     st.frame_padding = [10.0, 4.0];
@@ -223,7 +224,7 @@ pub(crate) fn theme(ctx: &mut Context) {
     set(st, C::TabActive, tint(0.22));
     set(st, C::TabUnfocusedActive, tint(0.22));
     set(st, C::TextSelectedBg, tint(0.35));
-    set(st, C::SliderGrab, tint(0.8));
+    set(st, C::SliderGrab, tint(0.55));
     set(st, C::SliderGrabActive, gold);
     set(st, C::ResizeGrip, [1.0, 1.0, 1.0, 0.06]);
     set(st, C::ResizeGripHovered, tint(0.5));

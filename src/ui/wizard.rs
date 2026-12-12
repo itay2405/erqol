@@ -141,7 +141,7 @@ pub(super) fn draw(ui: &Ui, st: &mut UiState) {
                 title(ui, "How do you like to play?", "These change the game itself. Untick anything you'd rather keep the way the game made it.");
                 let mut stacks = c.stack_multiplier > 1;
                 grid(ui, &mut [
-                    ("\u{e8c9}", "No rune loss on death", "Keep your runes when you die.", &mut c.no_rune_loss),
+                    ("\u{ea18}", "No rune loss on death", "Keep your runes when you die.", &mut c.no_rune_loss),
                     ("\u{e7f2}", "No fall damage", "Falls don't hurt. Bottomless pits still kill.", &mut c.no_fall_damage),
                     ("\u{e72c}", "Fast respawn", "Skip the long fade after dying.", &mut c.fast_respawn),
                     ("\u{e7b8}", "Bigger stacks", "Carry three times as many of each consumable.", &mut stacks),
@@ -175,12 +175,12 @@ pub(super) fn draw(ui: &Ui, st: &mut UiState) {
         let bw = 130.0 * e;
         let last = step as usize == STEPS.len() - 1;
         if !last {
-            if ui.button_with_size("Skip setup", [bw, 0.0]) { c.setup_done = true; st.wizard = None; }
+            if kit::secondary(ui, "Skip setup", bw) { c.setup_done = true; st.wizard = None; }
         }
         let right = ui.window_content_region_max()[0] - if step > 0 { 2.0 * bw + 8.0 * e } else { bw };
         ui.same_line_with_pos(right);
         if step > 0 {
-            if ui.button_with_size("Back", [bw, 0.0]) { st.wizard = Some(step - 1); }
+            if kit::secondary(ui, "Back", bw) { st.wizard = Some(step - 1); }
             ui.same_line_with_spacing(0.0, 8.0 * e);
         }
         if kit::primary(ui, if last { "Start playing" } else if step == 0 { "Get started" } else { "Next" }, bw) {

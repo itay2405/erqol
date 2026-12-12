@@ -96,7 +96,7 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
             });
             let y = ui.cursor_pos()[1];
             ui.set_cursor_screen_pos([p0[0] + full - 2.0 * bw - 6.0 * e, p0[1]]);
-            if ui.button_with_size("Details", [bw, 0.0]) { open = Some(g.quest.id.clone()); }
+            if kit::secondary(ui, "Details", bw) { open = Some(g.quest.id.clone()); }
             ui.same_line_with_spacing(0.0, 6.0 * e);
             if let Some((l, p)) = &g.place {
                 if kit::primary(ui, "Go", bw) { go = Some(Waypoint { label: format!("{}: {}", g.quest.name, l), pos: *p }); }

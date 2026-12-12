@@ -20,10 +20,10 @@ pub(super) fn player(ui: &Ui) {
         if !cheats::flags_available() { ui.text_colored(WARN, "The game's debug switches weren't found on this game version: these toggles do nothing."); }
         kit::section(ui, "Survival");
         kit::toggle(ui, "No death", "Your HP never drops below 1.", &mut c.cheat_no_death);
-        kit::toggle(ui, "Infinite stamina", "", &mut c.cheat_stamina);
-        kit::toggle(ui, "Infinite FP", "", &mut c.cheat_fp);
+        kit::toggle(ui, "Infinite stamina", "Sprint, roll and swing without running dry.", &mut c.cheat_stamina);
+        kit::toggle(ui, "Infinite FP", "Spells and weapon skills cost no FP.", &mut c.cheat_fp);
         kit::toggle(ui, "Items aren't used up", "Flasks and consumables keep their count.", &mut c.cheat_items);
-        kit::toggle(ui, "Infinite arrows and bolts", "", &mut c.cheat_arrows);
+        kit::toggle(ui, "Infinite arrows and bolts", "Your quiver never runs out.", &mut c.cheat_arrows);
         kit::section(ui, "Combat");
         kit::toggle(ui, "One-hit kills", "Every hit you land kills, bosses included.", &mut c.cheat_one_hit);
         kit::section(ui, "Enemies");

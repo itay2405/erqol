@@ -1195,7 +1195,7 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                     TAB_PINS => pins.iter().filter(|p| matches(&q, &[&p.name])).count(),
                     TAB_STORAGE => d.items.iter().filter(|i| matches(&q, &[&i.name])).count(),
                     _ => return None,
-                })
+                }).filter(|n| *n > 0) // a zero next to a page is noise
             };
 
 
@@ -1430,7 +1430,8 @@ fn choices_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
             ui.dummy([0.0, 4.0]);
             ui.separator();
         }
-        if hidden > 0 { ui.text_disabled(format!("{hidden} more come up later; they stay hidden until you reach them.")); }
+        if hidden > 0 && hidden == crate::quests::choices().len() { empty(ui, "\u{e8ab}", &format!("No decisions reached yet. {hidden} come up as you play; they appear here before they lock anything.")); }
+        else if hidden > 0 { ui.text_disabled(format!("{hidden} more come up later; they stay hidden until you reach them.")); }
     });
 }
 
@@ -1540,6 +1541,7 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
     let rank = |k: &str| match k { "Main Story" => 0, "Ending" => 1, "Area" => 2, "NPC Quest" => 3, "Shadow of the Erdtree" => 4, _ => 5 };
     list.sort_by_key(|q| rank(&q.kind)); // stable: keeps the data file's order inside each group
     let list = list.as_slice();
+    let mut first_shown: Option<String> = None;
     ui.child_window("qlist").size([ui.content_region_avail()[0] * 0.40, hh]).build(|| {
         if !tracked.is_empty() {
             heading(ui, "Following");
@@ -1571,6 +1573,7 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
         ui.dummy([0.0, 2.0]);
         let mut last_kind = "";
         let shown: Vec<&&QuestView> = list.iter().filter(|q| filter == 3 || status(q) == filter).collect();
+        first_shown = shown.first().map(|q| q.id.clone());
         for q in &shown {
             if q.kind != last_kind { ui.dummy([0.0, 2.0]); ui.text_disabled(match q.kind.as_str() { "Main Story" => "MAIN STORY", "Ending" => "ENDINGS", "Area" => "OPTIONAL AREAS", "NPC Quest" => "NPC QUESTLINES", "Shadow of the Erdtree" => "SHADOW OF THE ERDTREE", _ => "OTHER" }); last_kind = &q.kind; }
             let mark = if q.complete() { "\u{2713} " } else if q.ended.is_some() { "\u{2715} " } else if tracked.contains(&q.id) { "\u{25c6} " } else if q.started { "\u{25c7} " } else { "    " };
@@ -1584,7 +1587,7 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
     vdiv(ui, hh);
     ui.child_window("qdetail").size([0.0, hh]).build(|| {
         // Nothing picked yet: open on the quest you're following.
-        if st.selected_quest.is_none() { st.selected_quest = st.tracked().first().cloned(); }
+        if st.selected_quest.is_none() { st.selected_quest = st.tracked().first().cloned().or(first_shown.clone()); }
         let Some(q) = st.selected_quest.clone().and_then(|id| d.quests.iter().find(|q| q.id == id)) else {
             empty(ui, "\u{e762}", "Pick a quest on the left");
             return;
@@ -1791,7 +1794,7 @@ fn tools_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     ui.dummy([0.0, 8.0]);
     heading(ui, "Game");
     let mut paused = menu::PAUSED.load(Ordering::Relaxed);
-    if ui.checkbox(format!("Paused  ({})", cfg.pause_key), &mut paused) { menu::PAUSED.store(paused, Ordering::Relaxed); }
+    if kit::toggle(ui, "Pause the game", &format!("Freezes the game anywhere, even where it normally keeps running. {} toggles it too.", cfg.pause_key), &mut paused) { menu::PAUSED.store(paused, Ordering::Relaxed); }
     if st.waypoint.is_some() {
         ui.same_line_with_spacing(0.0, 24.0);
         if ui.button("Clear waypoint") { st.waypoint = None; }

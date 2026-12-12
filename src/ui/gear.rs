@@ -215,7 +215,7 @@ pub fn loadouts(ui: &Ui, st: &mut UiState, d: &UiData) {
     }
     ui.separator();
     let mine: Vec<Loadout> = all.iter().filter(|l| l.char_name == d.char_name).cloned().collect();
-    if mine.is_empty() { ui.text_disabled("No loadouts for this character yet."); }
+    if mine.is_empty() { super::empty(ui, "\u{e7b8}", "No loadouts yet: name one above and save what you wear."); }
     let mut delete = None;
     for l in &mine {
         let _id = ui.push_id(l.name.as_str());
@@ -279,7 +279,7 @@ pub fn optimizer(ui: &Ui, st: &mut UiState, d: &UiData) {
     let pieces: [Vec<items::Piece>; 4] = cats.map(|c| d.items.iter().filter(|i| !i.storage)
         .filter_map(|i| i.info.as_ref().filter(|x| x.cat == c).and_then(|x| x.armor.as_ref().map(|a| items::Piece { handle: i.handle, weight: x.weight, absorb: a.absorb, poise: a.poise })))
         .collect());
-    if ui.button_with_size("Find the best set", [200.0 * super::em(ui), 30.0]) {
+    if super::kit::primary(ui, "Find the best set", 200.0 * super::em(ui)) {
         g.result = items::best_armor(&pieces, budget.max(0.0), g.goal).map(|(set, s)| {
             let mut out = [None; 4];
             for k in 0..4 { out[k] = set[k].map(|i| pieces[k][i].handle); }

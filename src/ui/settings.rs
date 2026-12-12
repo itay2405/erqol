@@ -126,10 +126,20 @@ pub(super) fn setup_tab(ui: &Ui, st: &mut UiState) {
             if kit::primary(ui, "Open setup", kit::ctrl_w(ui)) { st.wizard = Some(0); }
         });
         kit::row(ui, "reset", "Reset all settings", "Back to the defaults. Your key bindings are kept.", |ui| {
-            if ui.button_with_size("Reset to defaults", [kit::ctrl_w(ui), 0.0]) {
+            if kit::secondary(ui, "Reset to defaults", kit::ctrl_w(ui)) { ui.open_popup("Reset all settings?"); }
+            // One click must not wipe everything: ask first.
+            if let Some(_p) = ui.modal_popup_config("Reset all settings?").always_auto_resize(true).begin_popup() {
+                ui.text("Every setting goes back to its default. Your key bindings are kept.");
+                ui.dummy([0.0, 6.0]);
+                let w = 140.0 * super::em(ui);
+                if kit::secondary(ui, "Cancel", w) { ui.close_current_popup(); }
+                ui.same_line();
+                if kit::primary(ui, "Reset", w) {
+                ui.close_current_popup();
                 let keep = (c.manager_key.clone(), c.journal_key.clone(), c.map_key.clone(), c.minimap_key.clone(), c.overlay_toggle_key.clone(), c.pause_key.clone(), c.autorun_key.clone(), c.storage_key.clone(), c.setup_done);
                 *c = Config::default();
                 (c.manager_key, c.journal_key, c.map_key, c.minimap_key, c.overlay_toggle_key, c.pause_key, c.autorun_key, c.storage_key, c.setup_done) = keep;
+                }
             }
         });
         ui.dummy([0.0, 6.0 * super::em(ui)]);

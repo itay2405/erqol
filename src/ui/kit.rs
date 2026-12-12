@@ -115,6 +115,12 @@ pub fn card_title(ui: &Ui, t: &str) {
 }
 
 /// Primary call-to-action button (gold), returns clicked.
+/// A plain button the same height as `primary`, for its neighbours (Back, Details...).
+pub fn secondary(ui: &Ui, label: &str, w: f32) -> bool {
+    let _p = ui.push_style_var(imgui::StyleVar::FramePadding([14.0 * em(ui), 7.0 * em(ui)]));
+    ui.button_with_size(label, [w, 0.0])
+}
+
 pub fn primary(ui: &Ui, label: &str, w: f32) -> bool {
     use imgui::StyleColor as C;
     let _a = ui.push_style_color(C::Button, [0.84, 0.70, 0.42, 0.9]);
