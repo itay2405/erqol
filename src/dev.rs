@@ -199,6 +199,22 @@ pub fn tick() {
                 crate::ui::mapview::DEV_ZOOM.store(v.to_bits(), Ordering::Relaxed);
                 out(dev, &cmd);
             }
+            // gib <item name> [qty]: add one item through the cheats' add-item path; runes <n>; giga <group index>.
+            "gib" => {
+                let (name, qty) = match a.last().and_then(|q| q.parse::<u32>().ok()) { Some(q) if a.len() > 2 => (a[1..a.len() - 1].join(" "), q), _ => (a[1..].join(" "), 1) };
+                let r = crate::cheats::catalog().and_then(|c| c.iter().find(|x| x.name.eq_ignore_ascii_case(&name)).map(|x| { crate::cheats::give(x.id, qty, -1); format!("{:#x}", x.id) }));
+                out(dev, &format!("{cmd} => {}", r.unwrap_or("not found".into())));
+            }
+            "runes" => { let n: i64 = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(0); crate::cheats::add_runes(n); out(dev, &cmd); }
+            "giga" => {
+                let k: usize = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(99);
+                let r = crate::cheats::catalog().zip(crate::cheats::GROUPS.get(k)).map(|(c, (g, n))| {
+                    let v: Vec<(u32, u32)> = c.iter().filter(|x| x.group == *g).map(|x| (x.id, 1)).collect();
+                    let len = v.len(); crate::cheats::give_many(v); format!("{n}: {len}")
+                });
+                out(dev, &format!("{cmd} => {}", r.unwrap_or("bad group".into())));
+            }
+            "cheatlog" => { let m = crate::cheats::LAST.lock().unwrap().as_ref().map(|x| x.0.clone()); out(dev, &format!("{cmd} => {m:?} pending={} flags={:?}", crate::cheats::pending(), crate::cheats::flag_bytes())); }
             // cfg <key> = <toml value>: change a setting the way the mod manager does.
             "cfg" => {
                 let line = cmd.trim_start_matches("cfg").trim();

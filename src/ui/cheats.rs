@@ -166,7 +166,7 @@ pub(super) fn item_gib(ui: &Ui) {
 }
 
 fn give(s: &S, x: &cheats::Entry) {
-    let id = x.id + if x.max_level > 0 { s.level.clamp(0, x.max_level as i32) as u32 } else { 0 } + 100 * s.infusion as u32 * (x.infusions.len() > 1) as u32;
+    let id = x.id + s.level.clamp(0, x.max_level as i32) as u32 + 100 * s.infusion as u32 * (x.infusions.len() > 1) as u32;
     cheats::give(id, s.qty as u32, -1);
 }
 
@@ -179,7 +179,7 @@ pub(super) fn giga_gib(ui: &Ui) {
         let s = &mut *s.borrow_mut();
         ui.checkbox("Include Shadow of the Erdtree items", &mut s.dlc);
         ui.same_line_with_spacing(0.0, 24.0 * e);
-        ui.checkbox("Weapons fully upgraded", &mut s.max_level);
+        ui.checkbox("Fully upgraded (weapons, spirit ashes)", &mut s.max_level);
         ui.dummy([0.0, 6.0 * e]);
         let flags = TableFlags::ROW_BG | TableFlags::SIZING_STRETCH_PROP | TableFlags::PAD_OUTER_X;
         if let Some(_t) = ui.begin_table_with_flags("giga", 3, flags) {
@@ -204,7 +204,7 @@ pub(super) fn giga_gib(ui: &Ui) {
                     else {
                         s.confirm = None;
                         let stack = matches!(g, Group::Consumables | Group::Materials | Group::Upgrades);
-                        cheats::give_many(items.iter().map(|x| (x.id + if s.max_level && x.group == Group::Weapons { x.max_level as u32 } else { 0 }, if stack { 99 } else { 1 })));
+                        cheats::give_many(items.iter().map(|x| (x.id + if s.max_level { x.max_level as u32 } else { 0 }, if stack { 99 } else { 1 })));
                     }
                 }
             }

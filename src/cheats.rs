@@ -55,6 +55,8 @@ fn gib_fns() -> Option<(AddItemFn, *mut *mut u8)> {
     }).map(|(f, a)| (unsafe { std::mem::transmute::<usize, AddItemFn>(f) }, a as *mut *mut u8))
 }
 
+/// The flag bytes as the game holds them (dev harness check).
+pub fn flag_bytes() -> Vec<u8> { dbg_flags().map(|p| FLAG_OFFS.iter().map(|o| unsafe { *p.add(*o) }).collect()).unwrap_or_default() }
 pub fn gib_available() -> bool { gib_fns().is_some() }
 pub fn flags_available() -> bool { dbg_flags().is_some() }
 
@@ -192,7 +194,12 @@ pub fn catalog() -> Option<Arc<Vec<Entry>>> {
             0 | 9 | 10 | 11 => Group::Consumables,
             _ => Group::Key, // key items, remembrances, great runes, notes
         };
-        push(&mut v, C::Goods, id, g, 0, vec![]);
+        let Some(name) = crate::fmg::item_name(C::Goods, id) else { continue };
+        // Spirit ashes have one goods row per upgrade level (" +1".." +10"): list the base, upgrade with the slider.
+        // Flasks are left out: an extra flask duplicates your charges and breaks the flask split.
+        if leveled(&name) || name.starts_with("Flask of") { continue; }
+        let max = if g == Group::Spirits && crate::fmg::item_name(C::Goods, id + 10).is_some_and(|n| n.ends_with("+10")) { 10 } else { 0 };
+        push(&mut v, C::Goods, id, g, max, vec![]);
     }
     v.sort_by(|a, b| a.name.cmp(&b.name));
     let a = Arc::new(v);
@@ -200,8 +207,18 @@ pub fn catalog() -> Option<Arc<Vec<Entry>>> {
     Some(a)
 }
 
+/// "Name +7": an upgrade-level copy of another item.
+fn leveled(name: &str) -> bool {
+    name.rsplit_once(" +").is_some_and(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn leveled_names() {
+        assert!(super::leveled("Black Knife Tiche +10") && super::leveled("Fanged Imp Ashes +1"));
+        assert!(!super::leveled("Fanged Imp Ashes") && !super::leveled("Smithing Stone [1]"));
+    }
     #[test]
     fn flag_offsets_unique() {
         let mut o = super::FLAG_OFFS.to_vec();

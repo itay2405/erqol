@@ -437,10 +437,11 @@ requires = "main_stormveil"
 text = "Go to the Roundtable Hold and talk to Enia (the Two Fingers' audience)"
 at = "grace:Table of Lost Grace"
 done = "flag:400030 | talk:1020011"
+npc_at = "grace:Folly on the Lake"
 [[quest.step]]
 text = "Varré moves to the Rose Church (Liurnia). Read his message at his first spot by The First Step (missable), then talk to him there"
 done = "flag:400030"
-npc_at = "grace:The First Step"
+npc_at = "grace:Folly on the Lake"
 [[quest.step]]
 text = "Use the Festering Bloody Finger three times, or defeat Magnus the Beast Claw in Writheblood Ruins"
 done = "flag:400036 | flag:400031 | flag:400033"

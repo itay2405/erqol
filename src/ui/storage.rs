@@ -154,7 +154,9 @@ fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {
                 if info.is_some_and(|i| i.dlc) {
                     let r = ui.item_rect_min();
                     let tw = ui.calc_text_size(format!("{mark}{inf}{}{lvl}", it.name))[0];
-                    super::dlc_at(ui, &ui.get_window_draw_list(), [r[0] + tw + 8.0 * super::em(ui), r[1]]);
+                    // The selectable's rect includes the row padding: centre on its middle, not its top.
+                    let y = r[1] + (ui.item_rect_size()[1] - ui.text_line_height()) * 0.5;
+                    super::dlc_at(ui, &ui.get_window_draw_list(), [r[0] + tw + 10.0 * super::em(ui), y]);
                 }
                 ui.table_next_column();
                 ui.text_colored(DIM, info.map_or(it.cat, |i| i.kind));

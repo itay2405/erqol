@@ -64,6 +64,7 @@ Ten pages in an icon sidebar grouped as World, Story and Character, with Setting
 | **Collectibles** | Golden Seeds, Sacred Tears, Memory Stones, Larval Tears, Stonesword Keys, Ancient Dragon stones, pots, gloveworts, Scadutree Fragments and more: found / total from your save and a waypoint to the nearest one left. |
 | **Bosses / graces** | Checklists of 212 bosses and 419 graces, with what you have found. Each boss shows what it's **weak to** and how many **tries** you've had at it (deaths near it before it falls); hover it for its full damage negation and status resistances (from the game's own data). |
 | **Tools** | Rebirth (respec), storage chest and level up from anywhere; this character's and **this session's** stats (time, runes earned, deaths, bosses beaten). |
+| **Cheats** | For offline play, using the same game hooks as the community's Hexinton cheat table. **Player:** no death, one-hit kills, infinite stamina, FP, consumables and arrows, enemies don't notice you, freeze enemies, free shopping and no stat requirements (both undone when switched off), and add or remove runes. **Item Gib:** search any item, then add it with quantity, upgrade level and affinity (double-click a row to add one). **Giga Gib:** add every weapon, armor piece, talisman, spell, Ash of War, spirit ash, consumable or material at once, optionally fully upgraded and with or without DLC items. The sidebar shows how many cheats are on. Items and runes go into your save at the game's next autosave. |
 
 <div align="center">
 <img src="docs/map.jpg" width="49%" alt="World map tab"> <img src="docs/flowchart.jpg" width="49%" alt="Quest flowchart tab">
@@ -187,6 +188,7 @@ Every option is in **F6 → Mods**. Changes apply live and are saved to `erqol.t
 | `ui_font`, `hud_font` | `"Inter"` | Menu and HUD typeface: `Inter`, `Atkinson Hyperlegible`, `Segoe UI`, `Verdana`, `Calibri`, `Tahoma`, `Garamond` (each is scaled to the same text width, so layouts hold) |
 | `hide_extra` | `true` | Hide item lore, sell prices and storage limits |
 | `tracker_hide_boss` | `true` | Hide the quest tracker in boss arenas |
+| `cheat_no_death`, `cheat_one_hit`, `cheat_stamina`, `cheat_fp`, `cheat_items`, `cheat_arrows`, `cheat_hidden`, `cheat_freeze`, `cheat_free_shops`, `cheat_no_reqs` | `false` | The Cheats page toggles |
 | `minimap_range` / `minimap_size` | `200.0` / `170.0` | |
 | `journal_key`, `manager_key`, `map_key`, `minimap_key`, `overlay_toggle_key`, `pause_key` | `F5` `F6` `F10` `F7` `F8` `F9` | |
 
