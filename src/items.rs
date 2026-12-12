@@ -67,6 +67,12 @@ pub struct Info {
     pub quick: bool,
     /// Not an inventory item (tutorial info entries).
     pub hidden: bool,
+    /// The game's short effect line (talismans, consumables, spells, Ashes of War).
+    pub info: String,
+    /// What it does to you, from its effects: ("Dexterity +3", good for you?).
+    pub effects: Vec<(String, bool)>,
+    /// From Shadow of the Erdtree.
+    pub dlc: bool,
 }
 
 pub const ELEMENTS: [&str; 5] = ["Physical", "Magic", "Fire", "Lightning", "Holy"];
@@ -116,7 +122,18 @@ pub fn info(raw: u32, cat: C, param: u32) -> Option<Arc<Info>> {
     if let Some(i) = cache.get(&raw) { return Some(i.clone()); }
     let repo = unsafe { SoloParamRepository::instance() }.ok()?;
     load_graphs(repo);
-    let i = Arc::new(build(repo, cat, param)?);
+    let mut b = build(repo, cat, param)?;
+    let id = param as i32;
+    b.dlc = match cat {
+        C::Weapon => fmg::is_dlc(fmg::WEAPON, id - id % 10000),
+        C::Protector => fmg::is_dlc(fmg::PROTECTOR, id),
+        C::Accessory => fmg::is_dlc(fmg::ACCESSORY, id),
+        C::Goods => fmg::is_dlc(fmg::GOODS, id),
+        C::Gem => fmg::is_dlc(fmg::GEM, id),
+        #[allow(unreachable_patterns)]
+        _ => false,
+    };
+    let i = Arc::new(b);
     cache.insert(raw, i.clone());
     Some(i)
 }
@@ -173,7 +190,7 @@ fn load_graphs(repo: &SoloParamRepository) {
 fn caption(cats: &[u32], id: i32) -> String { fmg::text(cats, id).unwrap_or_default().replace("\r", "") }
 
 fn build(repo: &SoloParamRepository, cat: C, param: u32) -> Option<Info> {
-    let blank = |c: Cat, kind: &'static str| Info { cat: c, kind, desc: String::new(), weight: 0.0, sell: 0, level: 0, infusion: "", weapon: None, armor: None, spell: None, max_held: 0, max_stored: 0, quick: false, hidden: false };
+    let blank = |c: Cat, kind: &'static str| Info { cat: c, kind, desc: String::new(), weight: 0.0, sell: 0, level: 0, infusion: "", weapon: None, armor: None, spell: None, max_held: 0, max_stored: 0, quick: false, hidden: false, info: String::new(), effects: vec![], dlc: false };
     let id = param as i32;
     Some(match cat {
         C::Weapon => {
@@ -250,6 +267,7 @@ fn build(repo: &SoloParamRepository, cat: C, param: u32) -> Option<Info> {
                 resist: [p.resist_poison(), p.resist_blood(), p.resist_madness(), p.resist_curse()],
                 poise: p.toughness_correct_rate() * 1000.0,
             });
+            i.effects = effects(repo, &[p.resident_sp_effect_id(), p.resident_sp_effect_id2(), p.resident_sp_effect_id3()]);
             i
         }
         C::Accessory => {
@@ -258,6 +276,8 @@ fn build(repo: &SoloParamRepository, cat: C, param: u32) -> Option<Info> {
             i.weight = p.weight();
             i.sell = p.sell_value();
             i.desc = caption(fmg::ACCESSORY_CAPTION, id);
+            i.info = caption(fmg::ACCESSORY_INFO, id);
+            i.effects = effects(repo, &[p.ref_id(), p.resident_sp_effect_id1(), p.resident_sp_effect_id2(), p.resident_sp_effect_id3(), p.resident_sp_effect_id4()]);
             i
         }
         C::Gem => {
@@ -265,6 +285,7 @@ fn build(repo: &SoloParamRepository, cat: C, param: u32) -> Option<Info> {
             let mut i = blank(Cat::Ash, "Ash of War");
             i.sell = p.sell_value();
             i.desc = caption(fmg::GEM_CAPTION, id);
+            i.info = caption(fmg::GEM_INFO, id);
             i
         }
         C::Goods => {
@@ -278,11 +299,13 @@ fn build(repo: &SoloParamRepository, cat: C, param: u32) -> Option<Info> {
             i.quick = p.is_equip();
             i.hidden = p.goods_type() == 12;
             i.desc = caption(fmg::GOODS_CAPTION, id);
+            i.info = caption(fmg::GOODS_INFO, id);
             if matches!(c, Cat::Sorcery | Cat::Incantation) {
                 if let Some(m) = repo.get::<Magic>(param) {
                     i.spell = Some(Spell { fp: m.mp(), stamina: m.stamina(), slots: m.slot_length(), req: [m.requirement_intellect(), m.requirement_faith(), m.requirement_luck()] });
                 }
                 if i.desc.is_empty() { i.desc = caption(fmg::MAGIC_CAPTION, id); }
+                if i.info.is_empty() { i.info = caption(fmg::MAGIC_INFO, id); }
             }
             i
         }
@@ -290,6 +313,58 @@ fn build(repo: &SoloParamRepository, cat: C, param: u32) -> Option<Info> {
         _ => return None,
     })
 }
+
+/// Plain-language effects of SpEffect rows (talismans, armor): stats, max HP/FP/stamina, damage dealt
+/// and taken, poise, resistances, discovery, runes, FP costs. Conditional parts (on charged attacks, on
+/// skills) can't be told apart here; the game's own effect line says when.
+fn effects(repo: &SoloParamRepository, ids: &[i32]) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = vec![];
+    let pct = |r: f32| ((r - 1.0) * 100.0).round() as i32;
+    let rate = |r: f32| r != 0.0 && (r - 1.0).abs() > 0.004; // 0 and 1 both mean "unchanged" in these fields
+    for &id in ids.iter().filter(|&&i| i > 0) {
+        let Some(e) = repo.get::<SpEffectParam>(id as u32) else { continue };
+        let mut add = |t: String, good: bool| if !out.iter().any(|o| o.0 == t) { out.push((t, good)); };
+        for (n, v) in [("Vigor", e.add_life_force_status()), ("Mind", e.add_willpower_status()), ("Endurance", e.add_endure_status()), ("Strength", e.add_strength_status()),
+            ("Dexterity", e.add_dexterity_status()), ("Intelligence", e.add_magic_status()), ("Faith", e.add_faith_status()), ("Arcane", e.add_luck_status())] {
+            if v != 0 { add(format!("{n} {v:+}"), v > 0); }
+        }
+        for (n, r) in [("Max HP", e.max_hp_rate()), ("Max FP", e.max_mp_rate()), ("Max stamina", e.max_stamina_rate()), ("Equip load", e.equip_weight_change_rate())] {
+            if rate(r) { add(format!("{n} {:+}%", pct(r)), r > 1.0); }
+        }
+        let full = if e.condition_hp_rate() >= 100.0 { " at full HP" } else { "" };
+        let elems = ["Physical", "Magic", "Fire", "Lightning", "Holy"];
+        // Damage dealt: attack rate and damage correction, per element.
+        let atk = [nz(e.physics_attack_rate()) * nz(e.atk_enemy_dmg_correct_rate_physics()), nz(e.magic_attack_rate()) * nz(e.atk_enemy_dmg_correct_rate_magic()),
+            nz(e.fire_attack_rate()) * nz(e.atk_enemy_dmg_correct_rate_fire()), nz(e.thunder_attack_rate()) * nz(e.atk_enemy_dmg_correct_rate_thunder()),
+            nz(e.dark_attack_rate()) * nz(e.atk_enemy_dmg_correct_rate_dark())];
+        if atk.iter().all(|&r| (r - atk[0]).abs() < 0.004) { if rate(atk[0]) { add(format!("Attack {:+}%{full}", pct(atk[0])), atk[0] > 1.0); } }
+        else { for k in 0..5 { if rate(atk[k]) { add(format!("{} attack {:+}%{full}", elems[k], pct(atk[k])), atk[k] > 1.0); } } }
+        // Damage taken (above 1 = more).
+        let cut = [e.neutral_damage_cut_rate(), e.blow_damage_cut_rate(), e.slash_damage_cut_rate(), e.thrust_damage_cut_rate(), e.magic_damage_cut_rate(), e.fire_damage_cut_rate(), e.thunder_damage_cut_rate(), e.dark_damage_cut_rate()].map(nz);
+        if cut.iter().all(|&r| (r - cut[0]).abs() < 0.004) { if rate(cut[0]) { add(format!("Damage taken {:+}%", pct(cut[0])), cut[0] < 1.0); } }
+        else { for k in 0..8 { if rate(cut[k]) { add(format!("{} damage taken {:+}%", ABSORB[k], pct(cut[k])), cut[k] < 1.0); } } }
+        let t = e.toughness_damage_cut_rate();
+        if rate(t) { add(format!("Poise damage taken {:+}%", pct(t)), t < 1.0); }
+        for (n, a, b) in [("Immunity", e.change_poison_resist_point(), e.change_disease_resist_point()), ("Robustness", e.change_blood_resist_point(), e.change_freeze_resist_point()),
+            ("Focus", e.change_sleep_resist_point(), e.change_madness_resist_point()), ("Vitality", e.change_curse_resist_point(), 0)] {
+            let v = if a.abs() >= b.abs() { a } else { b };
+            if v != 0 { add(format!("{n} {v:+}"), v > 0); }
+        }
+        let d = e.item_drop_rate();
+        if d != 0.0 && d.abs() < 10.0 { add(format!("Item discovery {:+}", (d * 100.0).round() as i32), d > 0.0); }
+        if rate(e.soul_rate()) { add(format!("Runes from enemies {:+}%", pct(e.soul_rate())), e.soul_rate() > 1.0); }
+        if e.stamina_recover_change_speed() != 0 { add(format!("Stamina recovery {:+}/s", e.stamina_recover_change_speed()), e.stamina_recover_change_speed() > 0); }
+        for (n, r) in [("Sorcery FP cost", e.magic_consumption_rate()), ("Incantation FP cost", e.miracle_consumption_rate()), ("Skill FP cost", e.arts_consumption_rate())] {
+            if rate(r) { add(format!("{n} {:+}%", pct(r)), r < 1.0); }
+        }
+        let slots = e.change_magic_slot() as i32;
+        if slots != 0 { add(format!("Memory slots {slots:+}"), slots > 0); }
+    }
+    out
+}
+
+/// A rate field where 0 means "unset" (= 1).
+fn nz(r: f32) -> f32 { if r == 0.0 { 1.0 } else { r } }
 
 /// The game's scaling curve: output (as a fraction) for a stat value.
 pub fn curve(g: &Graph, x: f32) -> f32 {

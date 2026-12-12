@@ -93,8 +93,8 @@ fn shots() {
     let _ = crate::DIR.set(out.clone()); // keep the view/journal files out of the repo
     let mut ctx = Context::create();
     ctx.set_ini_filename(None);
-    crate::overlay::load_font(&mut ctx, &["GARA.TTF", "georgia.ttf"], 21.0);
-    crate::overlay::load_ui_fonts(&mut ctx);
+    let face = std::env::var("ERQOL_FACE").unwrap_or("Atkinson Hyperlegible".into());
+    crate::overlay::load_all(&mut ctx, &face, &face);
     crate::overlay::theme(&mut ctx);
     let font = { let t = ctx.fonts().build_rgba32_texture(); (t.data.to_vec(), t.width, t.height) };
     ctx.fonts().tex_id = TextureId::from(1usize);

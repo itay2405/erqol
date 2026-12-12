@@ -134,8 +134,43 @@ pub(crate) fn head(ui: &Ui, cols: &[(&str, f32)]) {
     for (n, _) in cols {
         ui.table_next_column();
         let _f = fonts()[1].map(|f| ui.push_font(f));
-        ui.text_colored([0.47, 0.47, 0.52, 1.0], n.to_uppercase());
+        ui.text_colored([0.56, 0.56, 0.6, 1.0], n.to_uppercase());
     }
+}
+
+/// Colour of the Shadow of the Erdtree tag.
+pub(crate) const DLC_COL: [f32; 4] = [0.66, 0.6, 0.98, 1.0];
+
+/// Small "DLC" pill drawn at a screen position (after text that was already laid out); returns its width.
+pub(crate) fn dlc_at(ui: &Ui, dl: &imgui::DrawListMut, p: [f32; 2]) -> f32 {
+    let e = em(ui);
+    let ts = ui.calc_text_size("DLC");
+    let (pw, ph) = (ts[0] + 12.0 * e, ts[1]);
+    let c = |a: f32| ImColor32::from_rgba_f32s(DLC_COL[0], DLC_COL[1], DLC_COL[2], a);
+    dl.add_rect(p, [p[0] + pw, p[1] + ph], c(0.15)).filled(true).rounding(ph * 0.5).build();
+    dl.add_rect(p, [p[0] + pw, p[1] + ph], c(0.5)).rounding(ph * 0.5).build();
+    dl.add_text([p[0] + 6.0 * e, p[1]], c(1.0), "DLC");
+    pw
+}
+
+/// "DLC" pill on the current line, after what was just drawn.
+pub(crate) fn dlc_tag(ui: &Ui) {
+    ui.same_line_with_spacing(0.0, 8.0 * em(ui));
+    let p = ui.cursor_screen_pos();
+    let w = dlc_at(ui, &ui.get_window_draw_list(), p);
+    ui.dummy([w, ui.text_line_height()]);
+}
+
+/// Centred empty state for a panel: a large dim icon over one quiet line.
+pub(crate) fn empty(ui: &Ui, icon: &str, text: &str) {
+    let avail = ui.content_region_avail();
+    let p = ui.cursor_pos();
+    let (it, tt) = ({ let _f = fonts()[2].map(|f| ui.push_font(f)); ui.calc_text_size(icon) }, ui.calc_text_size(text));
+    let top = p[1] + (avail[1] * 0.4 - it[1]).max(8.0);
+    ui.set_cursor_pos([p[0] + (avail[0] - it[0]) * 0.5, top]);
+    { let _f = fonts()[2].map(|f| ui.push_font(f)); ui.text_colored([0.38, 0.38, 0.42, 1.0], icon); }
+    ui.set_cursor_pos([p[0] + ((avail[0] - tt[0]) * 0.5).max(0.0), ui.cursor_pos()[1] + 4.0 * em(ui)]);
+    ui.text_disabled(text);
 }
 
 /// Small rounded status pill.
@@ -178,6 +213,8 @@ struct CharJournal {
     #[serde(default)] pins: Vec<Pin>,
     /// Your picks at split points (choice id -> option index), before you make them in game.
     #[serde(default)] plans: HashMap<String, usize>,
+    /// Deaths at each boss you haven't beaten yet (GameAreaParam id -> tries).
+    #[serde(default)] tries: HashMap<u32, u32>,
 }
 
 #[derive(Clone)]
@@ -230,6 +267,14 @@ pub struct UiState {
     walk: AutoWalk,
     /// Mod manager window position after you drag it by its header.
     win_pos: Option<[f32; 2]>,
+    /// Death counter and position last frame (a rise means you died there).
+    last_deaths: Option<u32>,
+    last_pos: Option<GPos>,
+    /// This session: start time (ms played), deaths and bosses beaten at the start, runes earned.
+    session: Option<(u32, u32, usize)>,
+    session_char: String,
+    last_runes: u32,
+    session_runes: u64,
 }
 
 /// Where the guidance points right now: along the walking route when there is one, else straight.
@@ -460,6 +505,7 @@ pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Optio
     }
     if let Some(id) = DEV_TRACK.lock().unwrap().take() { st.toggle_track(&id); }
     auto_upkeep(st, &d, cfg, ui.time());
+    count_tries(st, &d);
     let [w, h] = ui.io().display_size;
     let s = h / 1080.0;
     let tgt = target(st, &d);
@@ -474,7 +520,7 @@ pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Optio
     let map_on = cfg.minimap && crate::hotkeys::minimap_visible() && cam.is_some();
     // Tracker sits under the minimap (whose size the player can change).
     let top = if map_on { (2.0 * st.view.minimap_size + 30.0 + if cfg.show_level_cost { 74.0 } else { 50.0 } + if cfg.rune_reminder && !cfg.no_rune_loss { 24.0 } else { 0.0 }).max(300.0) } else { 300.0 } * s;
-    if cfg.quest_tracker { tracker(ui, st, &d, w, s, top, cam, aim_now.as_ref()); }
+    if cfg.quest_tracker && !(cfg.tracker_hide_boss && in_boss_arena(&d)) { tracker(ui, st, &d, w, s, top, cam, aim_now.as_ref()); }
     if map_on { if let Some(cam) = cam { minimap(ui, st, &d, cfg, w, s, cam, tgt.as_ref(), aim_now.as_ref(), tiles.as_deref_mut()); } }
     if let (Some(cam), Some(t)) = (cam, tgt.as_ref()) {
         world_marker(ui, &d, cam, t, aim_now.as_ref(), w, h, s);
@@ -640,7 +686,8 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
             (_, Some(f)) => Some(format!("Needed for {}", f.name)),
             _ => None,
         };
-        if let Some(c) = caption { let mut r = Row::new(0.0, hud::DIM, c, Bullet::None); r.a = 0.85; rows.push(r); }
+        let lean = crate::cfg().hide_extra; // the step and where to go; warnings and choices always stay
+        if let Some(c) = caption.filter(|_| !lean) { let mut r = Row::new(0.0, hud::DIM, c, Bullet::None); r.a = 0.85; rows.push(r); }
         let mut h = Row::new(0.0, hud::GOLD, q.name.clone(), Bullet::None);
         h.right = format!("{}/{}", q.done, q.steps.len());
         h.rule = true;
@@ -659,7 +706,7 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
             }
             _ => {}
         }
-        if let Some((npc, at, pos)) = &q.back {
+        if let Some((npc, at, pos)) = q.back.as_ref().filter(|_| !lean) {
             let already = g.place.as_ref().is_some_and(|(_, p)| pos.is_some_and(|b| b.dist2d(p) < 150.0));
             if !already {
                 let mut r = Row::new(10.0, hud::SKY, format!("Then return to {npc} at {at}"), Bullet::Ring(hud::SKY));
@@ -912,6 +959,31 @@ fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w
         let y = c[1] + r + 6.0 * s + (ts[1] + 2.0) * if cfg.show_level_cost { 2.0 } else { 1.0 };
         dl.add_text([c[0] - ts[0] * 0.5, y], c32([255, 150, 90], 0.95), &txt);
     }
+}
+
+/// Boss tries and session stats: a death within 80 m of a boss you haven't beaten counts as a try at it.
+fn count_tries(st: &mut UiState, d: &UiData) {
+    let beaten = d.places.iter().filter(|p| p.kind == Kind::Boss && p.done).count();
+    if st.session.is_none() || st.session_char != d.char_name {
+        (st.session, st.session_char, st.session_runes, st.last_runes, st.last_deaths) = (Some((d.play_time_ms, d.deaths, beaten)), d.char_name.clone(), 0, d.runes, None);
+    }
+    st.session_runes += d.runes.saturating_sub(st.last_runes) as u64;
+    st.last_runes = d.runes;
+    if let (Some(prev), Some(at)) = (st.last_deaths, st.last_pos) {
+        if d.deaths > prev {
+            let near = d.places.iter().filter(|p| p.kind == Kind::Boss && !p.done)
+                .filter_map(|p| p.pos.filter(|q| q.world == at.world).map(|q| (p.id, q.dist2d(&at))))
+                .filter(|x| x.1 < 80.0).min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((id, _)) = near { *st.me().tries.entry(id).or_insert(0) += 1; st.save(); }
+        }
+    }
+    st.last_deaths = Some(d.deaths);
+    if d.player.is_some() { st.last_pos = d.player; }
+}
+
+/// You're in a boss arena: within 50 m of a boss you haven't beaten.
+fn in_boss_arena(d: &UiData) -> bool {
+    d.player.is_some_and(|me| d.places.iter().any(|p| p.kind == Kind::Boss && !p.done && p.pos.is_some_and(|q| q.world == me.world && q.dist2d(&me) < 50.0)))
 }
 
 /// Runes to go from `level` to `level + 1` (the game's formula).
@@ -1191,7 +1263,7 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                     for (g, entries) in nav_groups() {
                         ui.dummy([0.0, 10.0 * e]);
                         ui.set_cursor_pos([ui.cursor_pos()[0] + 14.0 * e, ui.cursor_pos()[1]]);
-                        { let _f = fonts[1].map(|f| ui.push_font(f)); let _s = ui.push_style_var(V::Alpha(0.9)); ui.text_colored([0.46, 0.46, 0.51, 1.0], g); }
+                        { let _f = fonts[1].map(|f| ui.push_font(f)); let _s = ui.push_style_var(V::Alpha(0.9)); ui.text_colored([0.56, 0.56, 0.6, 1.0], g); }
                         ui.dummy([0.0, 2.0 * e]);
                         for en in entries { item(ui, st, en); }
                     }
@@ -1276,6 +1348,8 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                 }
             });
         });
+    // Esc closes the manager, unless it's closing a popup or leaving a text field first.
+    if ui.is_key_pressed(imgui::Key::Escape) && !ui.is_any_item_active() && !unsafe { imgui::sys::igIsPopupOpen(c"".as_ptr(), imgui::sys::ImGuiPopupFlags_AnyPopupId as i32) } { open = false; }
     if !open { crate::hotkeys::set_journal(false); }
     if st.page != st.view.page { st.view.page = st.page; st.save_view(); }
 }
@@ -1487,14 +1561,14 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
                 st.selected_quest = Some(q.id.clone());
             }
         }
-        if shown.is_empty() { ui.text_disabled("No matching quests."); }
+        if shown.is_empty() { empty(ui, "\u{e721}", "No matching quests"); }
     });
     vdiv(ui, hh);
     ui.child_window("qdetail").size([0.0, hh]).build(|| {
         // Nothing picked yet: open on the quest you're following.
         if st.selected_quest.is_none() { st.selected_quest = st.tracked().first().cloned(); }
         let Some(q) = st.selected_quest.clone().and_then(|id| d.quests.iter().find(|q| q.id == id)) else {
-            ui.text_disabled("Select a quest.");
+            empty(ui, "\u{e762}", "Pick a quest on the left");
             return;
         };
         let is_tracked = tracked.contains(&q.id);
@@ -1563,9 +1637,10 @@ fn places_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&crate::world::Plac
     sorted.sort_by(|a, b| dist_of(a.pos).total_cmp(&dist_of(b.pos)));
     let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP | imgui::TableFlags::PAD_OUTER_X;
     let boss = list.first().is_some_and(|p| p.kind == Kind::Boss);
-    let Some(_t) = ui.begin_table_with_flags("places", if boss { 4 } else { 3 }, flags) else { return };
+    let Some(_t) = ui.begin_table_with_flags("places", if boss { 5 } else { 3 }, flags) else { return };
+    let tries = st.journal.get(&st.char_name).map(|j| j.tries.clone()).unwrap_or_default();
     ui.table_setup_scroll_freeze(0, 1);
-    if boss { head(ui, &[("Name", 0.4), ("Region", 0.24), ("Weak to", 0.24), ("Distance", 0.12)]); } else { head(ui, &[("Name", 0.55), ("Region", 0.3), ("Distance", 0.15)]); }
+    if boss { head(ui, &[("Name", 0.36), ("Region", 0.22), ("Weak to", 0.24), ("Tries", 70.0), ("Distance", 0.12)]); } else { head(ui, &[("Name", 0.55), ("Region", 0.3), ("Distance", 0.15)]); }
     let wp = st.waypoint.as_ref().map(|w| w.label.clone());
     for (i, pl) in sorted.iter().enumerate() {
         let _id = ui.push_id_usize(i);
@@ -1588,6 +1663,8 @@ fn places_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&crate::world::Plac
         if boss {
             ui.table_next_column();
             if let Some(b) = &info { ui.text(b.weak().join(", ")); }
+            ui.table_next_column();
+            if let Some(n) = tries.get(&pl.id).filter(|n| **n > 0) { ui.text_colored(DIM, n.to_string()); }
         }
         ui.table_next_column();
         let dist = match (d.player, pl.pos) {
@@ -1712,6 +1789,16 @@ fn tools_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     stat(ui, "Play time", format!("{}h {:02}m", t / 3600, t / 60 % 60));
     stat(ui, "Deaths", d.deaths.to_string());
     stat(ui, "Quests", format!("{open} in progress  \u{b7}  {} done", d.quests.iter().filter(|q| q.complete()).count()));
+    if let Some((t0, d0, b0)) = st.session {
+        ui.dummy([0.0, 8.0 * em(ui)]);
+        heading(ui, "This session");
+        let t = d.play_time_ms.saturating_sub(t0) / 1000;
+        let beaten = d.places.iter().filter(|p| p.kind == Kind::Boss && p.done).count();
+        stat(ui, "Time", format!("{}h {:02}m", t / 3600, t / 60 % 60));
+        stat(ui, "Runes earned", group(st.session_runes.min(u32::MAX as u64) as u32));
+        stat(ui, "Deaths", d.deaths.saturating_sub(d0).to_string());
+        stat(ui, "Bosses beaten", beaten.saturating_sub(b0).to_string());
+    }
 }
 
 /// Minimap size and zoom (also on '-' / '=' and Shift + '-' / '=').

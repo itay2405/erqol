@@ -83,6 +83,14 @@ pub struct Config {
     pub ui_font_size: f32,
     /// Pop-up when you carry a lot of runes you'd lose on death (only while rune loss is on).
     pub rune_reminder: bool,
+    /// Hide details most players never need (item lore, sell prices, extra tracker lines).
+    pub hide_extra: bool,
+    /// Hide the quest tracker in boss arenas (near a boss you haven't beaten).
+    pub tracker_hide_boss: bool,
+    /// Typeface of the mod manager (one of overlay::FACES).
+    pub ui_font: String,
+    /// Typeface of the HUD: quest tracker, minimap, enemy bars.
+    pub hud_font: String,
 }
 
 impl Default for Config {
@@ -127,6 +135,10 @@ impl Default for Config {
             low_hp_at: 0.3,
             ui_font_size: 17.0,
             rune_reminder: true,
+            hide_extra: true,
+            tracker_hide_boss: true,
+            ui_font: "Atkinson Hyperlegible".into(),
+            hud_font: "Atkinson Hyperlegible".into(),
         }
     }
 }

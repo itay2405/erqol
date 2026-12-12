@@ -25,6 +25,7 @@ Black Flame's Protection	Incantation	2	grace:Table of Lost Grace	Sold by Brother
 Black Knife Tiche	Spirit ash	1	boss:1033420800	Defeat Alecto, Black Knife Ringleader (Evergaol (Liurnia)).	0	0	0	0	0
 Black Steel Greathammer	Weapon	5		Shadow of the Erdtree: guaranteed drop from the Black Knight at the Church of Consolation.	25	11	0	17	0
 Blasphemous Blade	Weapon	2	grace:Table of Lost Grace	Trade the Remembrance of the Blasphemous to Finger Reader Enia (Roundtable Hold).	22	15	0	21	0
+Bloodfiend's Arm	Weapon	5		Shadow of the Erdtree: random drop from the club-wielding Bloodfiends; farm the ones in Prospect Town.	28	11	0	0	16
 Bloodfiend's Fork	Weapon	5		Shadow of the Erdtree: random drop from Bloodfiends; at least six at Prospect Town, more near Ruined Forge Lava Intake and Stone Coffin Fissure.	14	8	0	0	13
 Bloodflame Blade	Incantation	1		A Teardrop Scarab in Liurnia drops it (the glowing beetle that runs off: hit it quickly).	0	0	0	12	10
 Bloodhound's Fang	Weapon	0	boss:1044350800	Defeat Bloodhound Knight Darriwil (Evergaol (Limgrave)).	18	17	0	0	0
@@ -61,6 +62,7 @@ Devonia's Hammer	Weapon	5		Shadow of the Erdtree: dropped by Devonia, Crucible K
 Dragon Communion Seal	Catalyst	0	grace:Stranded Graveyard	Fringefolk Hero's Grave (next to the very first grace): open the double Imp Seal with two Stonesword Keys, go down the chariot tunnel, take the upper branch to its end and kill the Banished Knight in the small room.	0	0	0	10	10
 Dragon Greatclaw	Weapon	2	boss:1045520800	Defeat Draconic Tree Sentinel (Field (Capital Outskirts)).	30	14	0	0	0
 Dragon Halberd	Weapon	1		Defeat the Dragonkin Soldier at Siofra River (underground, below Limgrave).	22	10	0	0	0
+Dragon-Hunter's Great Katana	Weapon	5	boss:43010800	Shadow of the Erdtree: defeat the Ancient Dragon-Man at the end of the Dragon's Pit (Gravesite Plain).	15	20	0	0	0
 Dragonclaw	Incantation	0	grace:Church of Dragon Communion	Buy it with a Dragon Heart at the Church of Dragon Communion: the islet reached through Coastal Cave (Limgrave). Dragon Hearts drop from the dragons in the open world.	0	0	0	17	13
 Dragonmaw	Incantation	1		Buy it with Dragon Hearts at the Cathedral of Dragon Communion (Caelid, south coast).	0	0	0	24	16
 Dragonscale Blade	Weapon	1	grace:Crystalline Woods	In Liurnia of the Lakes, around Crystalline Woods.	12	20	0	0	0
@@ -90,6 +92,7 @@ Glintblade Phalanx	Sorcery	0	grace:Waypoint Ruins Cellar	Sold by Sorceress Selle
 Glintstone Kris	Weapon	1	grace:Waypoint Ruins Cellar	Sorceress Sellen's quest: rewarded after meeting her in Raya Lucaria.	5	12	16	0	0
 Glintstone Pebble	Sorcery	0	grace:Waypoint Ruins Cellar	Sold by Sorceress Sellen.	0	0	10	0	0
 Godfrey Icon	Talisman	2	grace:Altus Highway Junction	In Altus Plateau, around Altus Highway Junction.	0	0	0	0	0
+Godslayer's Greatsword	Weapon	1	item:Godslayer's Greatsword	Lies in Divine Tower of Caelid (Greyoll's Dragonbarrow).	20	22	0	20	0
 Godslayer's Seal	Catalyst	0	item:Godslayer's Seal	Lies in Stormveil.	4	0	0	27	0
 Golden Order Greatsword	Weapon	4	boss:31120800	Defeat Misbegotten Crusader (Cave of the Forlorn).	16	21	0	28	0
 Golden Order Seal	Catalyst	2	item:Golden Order Seal	Lies in the world, near Minor Erdtree Church (Capital Outskirts). Also: In Leyndell, Royal Capital, around Divine Bridge.	0	0	17	17	0
@@ -138,10 +141,12 @@ Morning Star	Weapon	0	grace:Beside the Crater-Pocked Glade	In Weeping Peninsula,
 Nagakiba	Weapon	1	grace:Murkwater Cave	Bloody Finger Hunter Yura's quest: finish it (Mt. Gelmir, after Eleonora) or find his body; you can also kill him early (Murkwater Cave area).	18	22	0	0	0
 Night Comet	Sorcery	1	item:Night Comet	Lies in the world, near Sellia Under-Stair (Caelid).	0	0	38	0	0
 Noble's Slender Sword	Weapon	0		Random drop from Wandering Nobles (Limgrave and Liurnia).	8	11	0	0	0
+Obsidian Lamina	Weapon	5		Shadow of the Erdtree: Sir Ansbach's weapon; you get it when his questline ends (or by defeating him).	12	25	0	0	17
 Ordovis's Greatsword	Weapon	2	grace:Auriza Hero's Grave	Defeat Crucible Knight Ordovis at the end of Auriza Hero's Grave (Capital Outskirts).	25	13	0	15	0
 Ornamental Straight Sword	Weapon	1		Chapel of Anticipation (reached through the Four Belfries, Liurnia): defeat the Grafted Scion.	10	14	0	0	0
 Prelate's Inferno Crozier	Weapon	3		Random drop from Fire Prelates (big fire monks) at Fort Laiedd and the Fire Giant's Flame Peak.	45	8	0	0	0
 Radagon Icon	Talisman	1	item:Radagon Icon	Lies in Academy of Raya Lucaria.	0	0	0	0	0
+Rakshasa's Great Katana	Weapon	5	boss:2051440800	Shadow of the Erdtree: defeat Rakshasa in the Eastern Nameless Mausoleum, below Bonny Village (Scadu Altus).	12	27	0	0	0
 Ranni's Dark Moon	Sorcery	1	item:Ranni's Dark Moon	Lies in the world, near Altar South (Moonlight Altar). Also: Found in Moonlight Altar.	0	0	68	0	0
 Reduvia	Weapon	0	grace:Agheel Lake North	In Limgrave, around Agheel Lake North.	5	13	0	0	13
 Regalia of Eochaid	Weapon	1		Found in Gaol Cave (Caelid).	12	18	0	0	15

@@ -15,6 +15,11 @@ pub const PROTECTOR_CAPTION: &[u32] = &[26, 315, 415];
 pub const ACCESSORY_CAPTION: &[u32] = &[27, 318, 418];
 pub const GEM_CAPTION: &[u32] = &[37, 324, 424];
 pub const MAGIC_CAPTION: &[u32] = &[29, 327, 427];
+// Short effect lines shown in the game's inventory ("Info"), base / _dlc01 / _dlc02.
+pub const GOODS_INFO: &[u32] = &[20, 320, 420];
+pub const ACCESSORY_INFO: &[u32] = &[23, 317, 417];
+pub const GEM_INFO: &[u32] = &[36, 323, 423];
+pub const MAGIC_INFO: &[u32] = &[28, 326, 426];
 pub const PLACE: &[u32] = &[120, 19, 329, 429];
 
 unsafe fn rd<T: Copy>(p: usize) -> T { unsafe { std::ptr::read_unaligned(p as *const T) } }
@@ -66,6 +71,12 @@ fn read_wstr(p: usize) -> String {
 
 pub fn text(cats: &[u32], id: i32) -> Option<String> {
     cats.iter().find_map(|c| find(*c, id)).map(read_wstr).filter(|s| !s.is_empty() && s != "[ERROR]")
+}
+
+/// From Shadow of the Erdtree: its name lives only in the DLC text tables (ids 300 and up).
+pub fn is_dlc(cats: &[u32], id: i32) -> bool {
+    let has = |c: &u32| find(*c, id).map(read_wstr).is_some_and(|s| !s.is_empty() && s != "[ERROR]");
+    !cats.iter().filter(|c| **c < 300).any(has) && cats.iter().filter(|c| **c >= 300).any(has)
 }
 
 /// Display name for an inventory item id (category + param id).

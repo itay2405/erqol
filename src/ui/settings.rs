@@ -14,9 +14,25 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
     let sw = 260.0 * super::em(ui);
     ui.child_window("mods").build(|| {
 
-        section(ui, "This window");
+        section(ui, "Reading");
+        ui.checkbox("Hide extra details", &mut c.hide_extra);
+        note(ui, "Leaves out what you rarely need: item lore, sell prices, storage limits, and the tracker's extra lines. Effects, stats and warnings always show.");
+        let font_pick = |ui: &Ui, label: &str, id: &str, v: &mut String| {
+            ui.text(label);
+            ui.same_line_with_pos(120.0 * super::em(ui));
+            ui.set_next_item_width(240.0 * super::em(ui));
+            if let Some(_c) = ui.begin_combo(id, v.as_str()) {
+                for f in crate::overlay::FACES {
+                    let lbl = if f == crate::overlay::FACES[0] { format!("{f} (easiest to read)") } else if f == "Garamond" { "Garamond (game style)".into() } else { f.to_string() };
+                    if ui.selectable_config(lbl).selected(v == f).build() { *v = f.to_string(); }
+                }
+            }
+        };
+        font_pick(ui, "Menu font", "##uifont", &mut c.ui_font);
+        font_pick(ui, "HUD font", "##hudfont", &mut c.hud_font);
+        note(ui, "HUD: quest tracker, minimap, compass and enemy bars.");
         ui.text("Text size");
-        ui.same_line();
+        ui.same_line_with_pos(120.0 * super::em(ui));
         let cur = super::FONT_SIZES.iter().position(|&f| f >= c.ui_font_size).unwrap_or(3);
         let labels: Vec<String> = super::FONT_SIZES.iter().map(|f| format!("{f:.0}")).collect();
         let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
@@ -92,6 +108,11 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
 
         section(ui, "Quests & map");
         ui.checkbox("Quest tracker", &mut c.quest_tracker);
+        if c.quest_tracker {
+            ui.indent();
+            ui.checkbox("Hide it in boss arenas", &mut c.tracker_hide_boss);
+            ui.unindent();
+        }
         ui.checkbox("Follow new quests automatically, drop finished ones", &mut c.auto_follow);
         ui.checkbox("Navigation compass", &mut c.nav_compass);
         note(ui, "Top of the screen: which way to turn, how far, and how much to climb.");

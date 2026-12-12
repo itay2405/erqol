@@ -270,7 +270,11 @@ fn picker(ui: &Ui, st: &mut UiState, d: &UiData, cur: Option<&str>) {
                     let _f = super::fonts()[1].map(|f| ui.push_font(f));
                     dl.add_text([q[0] + 14.0 * e, q[1] + 8.0 * e], hud::c([238, 234, 226], 1.0), fit(&b.name, tw - 24.0 * e));
                 }
-                dl.add_text([q[0] + 14.0 * e, q[1] + 10.0 * e + lh], hud::c([140, 140, 150], 1.0), fit(main, tw - 24.0 * e));
+                let dlc = b.items.first().and_then(|r| infos().get(r.as_str())).is_some_and(|i| i.stage == 5);
+                let pill = if dlc { ui.calc_text_size("DLC")[0] + 20.0 * e } else { 0.0 };
+                let sub = fit(main, tw - 24.0 * e - pill);
+                dl.add_text([q[0] + 14.0 * e, q[1] + 10.0 * e + lh], hud::c([150, 150, 160], 1.0), &sub);
+                if dlc { super::dlc_at(ui, &dl, [q[0] + 22.0 * e + ui.calc_text_size(&sub)[0], q[1] + 10.0 * e + lh]); }
                 if mine { dl.add_circle([q[0] + tw - 12.0 * e, q[1] + 12.0 * e], 4.0 * e, hud::c(hud::GOLD, 1.0)).filled(true).build(); }
                 if hov {
                     ui.tooltip(|| {
@@ -288,7 +292,7 @@ fn picker(ui: &Ui, st: &mut UiState, d: &UiData, cur: Option<&str>) {
             if ui.is_mouse_hovering_rect([p[0], p[1]], [p[0] + label_w, p[1] + row_h]) { super::tip(ui, what); }
         }
         ui.dummy([0.0, 4.0]);
-        ui.text_disabled("Tiers follow community tier lists (patch 1.14 to 1.17). Every build here can finish the game.");
+        { let _c = ui.push_style_color(super::imgui::StyleColor::Text, DIM); ui.text_wrapped("Tiers average six community tier lists (patches 1.14 to 1.17.2) for each build's main weapon. Builds they don't rank sit in B or C. Every build here can finish the game."); }
     });
 }
 
@@ -373,6 +377,7 @@ fn item(ui: &Ui, st: &mut UiState, d: &UiData, b: &Build, g: &[Gear], it: &Gear,
     ui.dummy([0.0, 4.0]);
     let (glyph, col) = if replaced { ("\u{2713}", DIM) } else if have.is_some() { ("\u{2713}", GREEN) } else { ("\u{25c7}", GOLD) };
     ui.text_colored(col, format!("{glyph} {}", it.name));
+    if it.info.stage == 5 { super::dlc_tag(ui); }
     ui.same_line();
     ui.text_disabled(format!(" {}", it.info.kind));
     if it.temp {

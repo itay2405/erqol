@@ -151,6 +151,11 @@ fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {
                     st.storage.sel = Some(key(it));
                 }
                 if let Some(a) = &it.ash { if ui.is_item_hovered() { ui.tooltip_text(format!("Ash of War: {a}")); } }
+                if info.is_some_and(|i| i.dlc) {
+                    let r = ui.item_rect_min();
+                    let tw = ui.calc_text_size(format!("{mark}{inf}{}{lvl}", it.name))[0];
+                    super::dlc_at(ui, &ui.get_window_draw_list(), [r[0] + tw + 8.0 * super::em(ui), r[1]]);
+                }
                 ui.table_next_column();
                 ui.text_colored(DIM, info.map_or(it.cat, |i| i.kind));
                 ui.table_next_column();
@@ -166,7 +171,7 @@ fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {
                 ui.text_colored(rgba(hud::GOLD), key);
             }
         }
-        if list.is_empty() { ui.text_disabled("Nothing matches."); }
+        if list.is_empty() { super::empty(ui, "\u{e7b8}", if st.query.trim().is_empty() { "Nothing here" } else { "Nothing matches your search" }); }
     });
     super::vdiv(ui, h);
     ui.child_window("ms_detail").size([0.0, h]).build(|| {
@@ -192,6 +197,7 @@ fn detail(ui: &Ui, d: &UiData, g: &Group) {
     };
     let title = format!("{}{}{}", if info.infusion.is_empty() { String::new() } else { format!("{} ", info.infusion) }, it.name, if info.level > 0 { format!(" +{}", info.level) } else { String::new() });
     { let _f = super::fonts()[2].map(|f| ui.push_font(f)); ui.text_colored(GOLD, title); }
+    if info.dlc { super::dlc_tag(ui); }
     let mut sub = vec![info.kind.to_string()];
     if let Some(a) = &it.ash { sub.push(format!("Ash of War: {a}")); }
     let eq: Vec<&str> = g.copies.iter().filter_map(|c| c.equipped).collect();
@@ -203,6 +209,16 @@ fn detail(ui: &Ui, d: &UiData, g: &Group) {
     }
     ui.text_colored(DIM, sub.join("  \u{b7}  "));
     ui.dummy([0.0, 4.0]);
+    // What it does: the game's effect line, then each effect (green helps, red costs).
+    if !info.info.is_empty() || !info.effects.is_empty() {
+        if !info.info.is_empty() { ui.text_wrapped(&info.info); }
+        for (t, good) in &info.effects {
+            ui.text_colored(if *good { [0.55, 0.82, 0.55, 1.0] } else { [0.95, 0.5, 0.45, 1.0] }, if *good { "\u{25b2}" } else { "\u{25bc}" });
+            ui.same_line();
+            ui.text(t);
+        }
+        ui.dummy([0.0, 4.0]);
+    }
     equip_panel(ui, d, g, info);
 
     if let Some(w) = &info.weapon { weapon(ui, d, it, w); }
@@ -219,11 +235,13 @@ fn detail(ui: &Ui, d: &UiData, g: &Group) {
     }
     let mut facts = vec![];
     if info.weight > 0.0 { facts.push(format!("Weight {:.1}", info.weight)); }
-    if info.max_held > 0 { facts.push(format!("Hold {}", info.max_held)); }
-    if info.max_stored > 0 { facts.push(format!("Store {}", info.max_stored)); }
-    if info.sell > 0 { facts.push(format!("Sells for {}", info.sell)); }
+    let extra = !crate::cfg().hide_extra;
+    if extra && info.max_held > 0 { facts.push(format!("Hold {}", info.max_held)); }
+    if extra && info.max_stored > 0 { facts.push(format!("Store {}", info.max_stored)); }
+    if extra && info.sell > 0 { facts.push(format!("Sells for {}", info.sell)); }
     if !facts.is_empty() { ui.text_colored(DIM, facts.join("  \u{b7}  ")); }
-    if !info.desc.is_empty() {
+    // Lore: hidden with "Hide extra details", unless the item has nothing else to say.
+    if !info.desc.is_empty() && (extra || (info.info.is_empty() && info.effects.is_empty() && info.weapon.is_none() && info.armor.is_none() && info.spell.is_none())) {
         ui.dummy([0.0, 4.0]);
         let _c = ui.push_style_color(imgui::StyleColor::Text, [0.75, 0.74, 0.72, 1.0]);
         ui.text_wrapped(&info.desc);

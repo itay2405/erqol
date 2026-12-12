@@ -33,6 +33,8 @@ pub struct Overlay {
     tiles: Option<crate::maptiles::Tiles>,
     /// Running error of the two candidate HP-tag coordinate spaces (see tag_to_screen).
     tag_err: [f32; 2],
+    /// Typefaces in the font atlas now (manager, HUD); rebuilt when the settings change.
+    faces: (String, String),
 }
 
 // SAFETY: FontIds are only used on the render thread that created them.
@@ -41,7 +43,7 @@ unsafe impl Sync for Overlay {}
 
 impl Overlay {
     pub fn new() -> Self {
-        Self { small: None, big: None, floats: vec![], seed: 1, cfg: crate::cfg(), ui: Default::default(), tiles: None, tag_err: [0.0; 2] }
+        Self { small: None, big: None, floats: vec![], seed: 1, cfg: crate::cfg(), ui: Default::default(), tiles: None, tag_err: [0.0; 2], faces: Default::default() }
     }
 }
 
@@ -64,38 +66,53 @@ pub fn project(cam: &Cam, p: [f32; 3], w: f32, h: f32) -> Option<[f32; 2]> {
     Some([(nx + 1.0) * 0.5 * w, (1.0 - ny) * 0.5 * h])
 }
 
-/// The game's text is a Garamond-style serif: use Garamond (installed with Office), else the closest
-/// serif Windows ships, else Segoe UI.
-const SERIF: [&str; 4] = ["GARA.TTF", "pala.ttf", "georgia.ttf", "segoeui.ttf"];
-pub(crate) const SANS: [&str; 2] = ["segoeui.ttf", "arial.ttf"];
-pub(crate) const SANS_SEMI: [&str; 3] = ["seguisb.ttf", "segoeuib.ttf", "arialbd.ttf"];
-const SERIF_BOLD: [&str; 4] = ["GARABD.TTF", "palab.ttf", "georgiab.ttf", "segoeuib.ttf"];
+/// Typefaces offered in Settings. Atkinson Hyperlegible (Braille Institute, SIL OFL, fonts/OFL.txt) is
+/// built in and the default: made for legibility. The rest are Windows fonts; a missing one falls back to it.
+pub(crate) const FACES: [&str; 6] = ["Atkinson Hyperlegible", "Segoe UI", "Verdana", "Calibri", "Tahoma", "Garamond"];
+const ATKINSON: &[u8] = include_bytes!("../fonts/AtkinsonHyperlegible-Regular.ttf");
+const ATKINSON_BOLD: &[u8] = include_bytes!("../fonts/AtkinsonHyperlegible-Bold.ttf");
 
-/// Arrows, geometric shapes and check marks (from Segoe UI Symbol), merged into every font.
+fn face(name: &str, bold: bool) -> &'static [u8] {
+    let files: &[&str] = match (name, bold) {
+        ("Segoe UI", false) => &["segoeui.ttf"],
+        ("Segoe UI", true) => &["seguisb.ttf", "segoeuib.ttf"],
+        ("Verdana", false) => &["verdana.ttf"],
+        ("Verdana", true) => &["verdanab.ttf"],
+        ("Calibri", false) => &["calibri.ttf"],
+        ("Calibri", true) => &["calibrib.ttf"],
+        ("Tahoma", false) => &["tahoma.ttf"],
+        ("Tahoma", true) => &["tahomabd.ttf"],
+        ("Garamond", false) => &["GARA.TTF", "pala.ttf", "georgia.ttf"],
+        ("Garamond", true) => &["GARABD.TTF", "palab.ttf", "georgiab.ttf"],
+        _ => &[],
+    };
+    files.iter().find_map(|f| read_font(f)).unwrap_or(if bold { ATKINSON_BOLD } else { ATKINSON })
+}
+
 static SYMBOLS: [u32; 9] = [0x2190, 0x21FF, 0x2500, 0x25FF, 0x2600, 0x26FF, 0x2700, 0x27BF, 0];
 
 /// Segoe MDL2 icons used by the mod manager (pairs of first/last codepoint, 0-terminated).
 static ICONS: [u32; 35] = [0xE707, 0xE707, 0xE711, 0xE711, 0xE713, 0xE713, 0xE721, 0xE721, 0xE73E, 0xE73E, 0xE762, 0xE762, 0xE765, 0xE765,
     0xE7B8, 0xE7BA, 0xE7C1, 0xE7C1, 0xE80A, 0xE80A, 0xE816, 0xE816, 0xE8EC, 0xE8EC, 0xE90F, 0xE90F, 0xE945, 0xE946, 0xE734, 0xE735, 0xE81D, 0xE81D, 0xE8A1, 0xE8A1, 0];
 
+/// A Windows font file, read once and kept for the process (the atlas is rebuilt from it on font changes).
 fn read_font(f: &str) -> Option<&'static [u8]> {
-    std::fs::read(format!("C:\\Windows\\Fonts\\{f}")).ok().map(|b| &*Box::leak(b.into_boxed_slice()))
+    static CACHE: std::sync::Mutex<Option<std::collections::HashMap<String, Option<&'static [u8]>>>> = std::sync::Mutex::new(None);
+    let mut c = CACHE.lock().unwrap();
+    *c.get_or_insert_with(Default::default).entry(f.to_string())
+        .or_insert_with(|| std::fs::read(format!("C:\\Windows\\Fonts\\{f}")).ok().map(|b| &*Box::leak(b.into_boxed_slice())))
 }
 
-pub(crate) fn load_font(ctx: &mut Context, files: &[&str], size: f32) -> Option<FontId> { load(ctx, files, size, false) }
-
-/// Mod manager font: like load_font, plus the icons.
-pub(crate) fn load_ui_font(ctx: &mut Context, files: &[&str], size: f32) -> Option<FontId> { load(ctx, files, size, true) }
-
-fn load(ctx: &mut Context, files: &[&str], size: f32, icons: bool) -> Option<FontId> {
-    let data = files.iter().find_map(|f| read_font(f))?;
-    let config = imgui::FontConfig { oversample_h: 3, oversample_v: 2, rasterizer_multiply: 1.15, ..Default::default() };
+fn load(ctx: &mut Context, data: &[u8], size: f32, icons: bool) -> Option<FontId> {
+    let config = imgui::FontConfig { oversample_h: 3, oversample_v: 2, rasterizer_multiply: 1.1, ..Default::default() };
     let mut src = vec![FontSource::TtfData { data, size_pixels: size, config: Some(config) }];
-    if let Some(sym) = read_font("seguisym.ttf") {
+    let sym = read_font("seguisym.ttf");
+    if let Some(sym) = &sym {
         let glyph_ranges = imgui::FontGlyphRanges::from_slice(&SYMBOLS);
         src.push(FontSource::TtfData { data: sym, size_pixels: size * 0.9, config: Some(imgui::FontConfig { glyph_ranges, oversample_h: 2, ..Default::default() }) });
     }
-    if let Some(ic) = read_font("segmdl2.ttf").filter(|_| icons) {
+    let ic = read_font("segmdl2.ttf").filter(|_| icons);
+    if let Some(ic) = &ic {
         let glyph_ranges = imgui::FontGlyphRanges::from_slice(&ICONS);
         // Icons sit a little low in MDL2; nudge them onto the text's centre line.
         src.push(FontSource::TtfData { data: ic, size_pixels: size * 0.95, config: Some(imgui::FontConfig { glyph_ranges, oversample_h: 2, glyph_offset: [0.0, size * 0.12], ..Default::default() }) });
@@ -103,10 +120,17 @@ fn load(ctx: &mut Context, files: &[&str], size: f32, icons: bool) -> Option<Fon
     Some(ctx.fonts().add_font(&src))
 }
 
-/// Every mod manager text size, preloaded so the size setting switches instantly.
-pub(crate) fn load_ui_fonts(ctx: &mut Context) {
-    let v = crate::ui::FONT_SIZES.iter().map(|&px| [load_ui_font(ctx, &SANS, px), load_ui_font(ctx, &SANS_SEMI, px), load_ui_font(ctx, &SANS_SEMI, (px * 1.35).round())]).collect();
+/// Every font: HUD first (imgui's default: tracker, minimap, journal), then the mod manager at every
+/// text size (so the size setting switches instantly). Returns the HUD's small and big fonts.
+pub(crate) fn load_all(ctx: &mut Context, ui_face: &str, hud_face: &str) -> (Option<FontId>, Option<FontId>) {
+    // Sans faces read larger than Garamond at the same pixel size.
+    let k: f32 = if hud_face == "Garamond" { 1.0 } else { 0.9 };
+    load(ctx, face(hud_face, false), (21.0 * k).round(), false);
+    let small = load(ctx, face(hud_face, false), (17.0 * k).round(), false);
+    let big = load(ctx, face(hud_face, true), (32.0 * k).round(), false);
+    let v = crate::ui::FONT_SIZES.iter().map(|&px| [load(ctx, face(ui_face, false), px, true), load(ctx, face(ui_face, true), px, true), load(ctx, face(ui_face, true), (px * 1.35).round(), true)]).collect();
     crate::ui::FONTS.with(|f| *f.borrow_mut() = v);
+    (small, big)
 }
 
 /// The game's HP tag coordinates are in its 1920x1080 UI space. With the ultrawide patch the UI may
@@ -195,17 +219,27 @@ impl ImguiRenderLoop for Overlay {
         ctx.set_ini_filename(None);
         // Windows move only by their title bar: dragging inside (a map, a chart) never drags the window.
         ctx.io_mut().config_windows_move_from_title_bar_only = true;
-        let h = 1080.0f32; // fonts are sized for 1080p and scaled per frame
-        let _ui_font = load_font(ctx, &SERIF, 21.0); // first font = imgui default (journal, tracker, minimap)
-        self.small = load_font(ctx, &SERIF, (h / 62.0).round());
-        // Clean sans-serif for the mod manager window (the HUD keeps the game's serif).
-        load_ui_fonts(ctx);
+        // Keyboard navigation in the mod manager: Tab / arrows move, Enter or Space activates.
+        ctx.io_mut().config_flags |= imgui::ConfigFlags::NAV_ENABLE_KEYBOARD;
+        let c = crate::cfg();
+        self.faces = (c.ui_font.clone(), c.hud_font.clone());
+        (self.small, self.big) = load_all(ctx, &c.ui_font, &c.hud_font); // sized for 1080p, scaled per frame
         theme(ctx);
-        self.big = load_font(ctx, &SERIF_BOLD, (h / 34.0).round());
     }
 
     fn before_render<'a>(&'a mut self, ctx: &mut Context, rc: &'a mut dyn RenderContext) {
         self.cfg = crate::cfg();
+        // A font picked in Settings: rebuild the atlas and upload it (the old texture is left behind, once per change).
+        if self.faces.0 != self.cfg.ui_font || self.faces.1 != self.cfg.hud_font {
+            self.faces = (self.cfg.ui_font.clone(), self.cfg.hud_font.clone());
+            ctx.fonts().clear();
+            (self.small, self.big) = load_all(ctx, &self.faces.0, &self.faces.1);
+            let (data, w, h) = { let t = ctx.fonts().build_rgba32_texture(); (t.data.to_vec(), t.width, t.height) };
+            match rc.load_texture(&data, w, h) {
+                Ok(id) => ctx.fonts().tex_id = id,
+                Err(e) => crate::log!("[overlay] font atlas upload failed: {e:?}"),
+            }
+        }
         if self.cfg.minimap || crate::hotkeys::journal_open() { self.tiles.get_or_insert_with(crate::maptiles::Tiles::new).upload(rc); }
         // The game hides the OS cursor; let imgui draw one while the journal is open.
         ctx.io_mut().mouse_draw_cursor = crate::hotkeys::journal_open();
