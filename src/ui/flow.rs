@@ -42,7 +42,7 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     if !st.flow.detail {
         ui.same_line_with_spacing(0.0, 24.0);
         let names = ["Everything", "Main story & endings", "NPC questlines", "Shadow of the Erdtree"];
-        ui.set_next_item_width(220.0);
+        ui.set_next_item_width(220.0 * super::em(ui));
         if let Some(_c) = ui.begin_combo("##ovfilter", names[st.flow.filter as usize]) {
             for (i, n) in names.iter().enumerate() {
                 if ui.selectable_config(n).selected(st.flow.filter == i as u8).build() { st.flow.filter = i as u8; }
@@ -57,9 +57,9 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
         return;
     }
     let h = ui.content_region_avail()[1];
-    let lw = (ui.content_region_avail()[0] * 0.26).max(260.0);
+    let lw = (ui.content_region_avail()[0] * 0.26).max(260.0 * super::em(ui));
     ui.child_window("flow_list").size([lw, h]).build(|| list(ui, st, d));
-    ui.same_line();
+    super::vdiv(ui, h);
     ui.child_window("flow_chart").size([0.0, h]).build(|| {
         let q = st.flow.sel.as_ref().and_then(|id| d.quests.iter().find(|q| &q.id == id))
             .or_else(|| st.tracked().first().and_then(|id| d.quests.iter().find(|q| &q.id == id)))
@@ -369,7 +369,7 @@ fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
     if ui.is_item_hovered() { ui.tooltip(|| for (t, c) in &legend { ui.text_colored(rgba(*c), t); }); }
     ui.same_line_with_spacing(0.0, 16.0);
     ui.text_disabled(format!("Zoom {:.0}%  (?)", z * 100.0));
-    if ui.is_item_hovered() { ui.tooltip_text("Scroll: zoom around the cursor\nDrag: pan\nClick a step: set its waypoint\nClick a questline's name: open it on its own\nHover a column: its arrows light up"); }
+    if ui.is_item_hovered() { ui.tooltip_text("Scroll: zoom around the cursor\nDrag: pan\nClick a step: set its waypoint\nClick a questline's name: open it on its own\nHover a column or any part of an arrow: it lights up"); }
     if (z - 1.0).abs() > 0.01 {
         ui.same_line();
         if ui.small_button("100%") { st.flow.zoom = 1.0; st.flow.rescroll = Some(([0.0, 0.0], 3)); }
@@ -472,25 +472,11 @@ fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
             dl.add_line([xa, ym + 4.0 * z], [xb, ym + 4.0 * z], hud::c(hud::GOLD, 0.35)).build();
         }
 
-        // Column spines: one arrow from each box to the next, so every column reads downwards.
-        for (k, q) in qs.iter().enumerate() {
-            let x = x_of(k);
-            if x > view.1[0] + 40.0 || x + cw < view.0[0] - 40.0 { continue; }
-            let col = COLS[k % COLS.len()];
-            let cx = x + cw * 0.5;
-            let a_sp = if hot_col == Some(k) { 0.95 } else { 0.6 };
-            let mut prev = y0 - 12.0 * z;
-            let ends: Vec<f32> = (0..cols[k].len()).map(|i| box_of(k, i).0[1]).chain(std::iter::once(end_box(k).0[1])).collect();
-            for (i, &top) in ends.iter().enumerate() {
-                dl.add_line([cx, prev], [cx, top - 1.0], hud::c(col, a_sp)).thickness(2.0 * z.max(0.7)).build();
-                if i > 0 || q.steps.is_empty() { arrow(&dl, [cx, top - 1.0], [0.0, 1.0], 7.0 * z.max(0.7), hud::c(col, a_sp)); }
-                if i < cols[k].len() { prev = box_of(k, i).1[1] + 1.0; }
-            }
-        }
-
         // "Needs first" arrows: from the end of the questline you need, through the gaps between columns
         // and rows (never across a box), into the side of the step that needs it.
+        // Laid out first so hovering any segment of one (horizontal runs too) can light it up.
         let mut lanes: std::collections::HashMap<usize, f32> = Default::default();
+        let mut links: Vec<([[f32; 2]; 6], usize, usize, bool, bool)> = vec![]; // points, column, needed column, right, box hovered
         for (k, q) in qs.iter().enumerate() {
             for (i, it) in cols[k].iter().enumerate() {
                 let It::Step(si) = it else { continue };
@@ -508,17 +494,45 @@ fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
                 let yr = a[1] - gap_y * 0.5 + off * 0.3;
                 let sy = (ea[1] + eb[1]) * 0.5;
                 let pts = [[if right { eb[0] } else { ea[0] }, sy], [gs, sy], [gs, yr], [gt, yr], [gt, ty], [if right { a[0] } else { b[0] }, ty]];
-                let lit = hot_col == Some(k) || hot_col == Some(rk) || inside(a, b);
-                let dim = hot_col.is_some() && !lit;
-                let alpha = if lit { 1.0 } else if dim { 0.12 } else { 0.65 };
-                let rc = COLS[rk % COLS.len()];
-                let th = if lit { 2.4 } else { 1.5 } * z.max(0.7);
-                if lit { dl.add_polyline(pts.to_vec(), hud::c([0, 0, 0], 0.6)).thickness(th + 2.5).build(); }
-                dl.add_polyline(pts.to_vec(), hud::c(rc, alpha)).thickness(th).build();
-                let dir = if right { [1.0, 0.0] } else { [-1.0, 0.0] };
-                arrow(&dl, pts[5], dir, 9.0 * z.max(0.7), hud::c(rc, alpha));
-                dl.add_circle(pts[0], 3.5 * z.max(0.7), hud::c(rc, alpha)).filled(true).build();
+                links.push((pts, k, rk, right, inside(a, b)));
             }
+        }
+        // The arrow under the mouse (any of its segments, within a few pixels) wins over the column.
+        let hot_link = if hovered {
+            links.iter().enumerate()
+                .map(|(n, l)| (n, l.0.windows(2).map(|s| seg_dist(mouse, s[0], s[1])).fold(f32::MAX, f32::min)))
+                .filter(|x| x.1 < 6.0 * z.max(0.8)).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
+        } else { None };
+        let hot_col = if hot_link.is_some() { None } else { hot_col };
+        let col_lit = |k: usize| hot_col == Some(k) || hot_link.is_some_and(|n| links[n].1 == k || links[n].2 == k);
+
+        // Column spines: one arrow from each box to the next, so every column reads downwards.
+        for (k, q) in qs.iter().enumerate() {
+            let x = x_of(k);
+            if x > view.1[0] + 40.0 || x + cw < view.0[0] - 40.0 { continue; }
+            let col = COLS[k % COLS.len()];
+            let cx = x + cw * 0.5;
+            let a_sp = if col_lit(k) { 0.95 } else { 0.6 };
+            let mut prev = y0 - 12.0 * z;
+            let ends: Vec<f32> = (0..cols[k].len()).map(|i| box_of(k, i).0[1]).chain(std::iter::once(end_box(k).0[1])).collect();
+            for (i, &top) in ends.iter().enumerate() {
+                dl.add_line([cx, prev], [cx, top - 1.0], hud::c(col, a_sp)).thickness(2.0 * z.max(0.7)).build();
+                if i > 0 || q.steps.is_empty() { arrow(&dl, [cx, top - 1.0], [0.0, 1.0], 7.0 * z.max(0.7), hud::c(col, a_sp)); }
+                if i < cols[k].len() { prev = box_of(k, i).1[1] + 1.0; }
+            }
+        }
+
+        for (n, (pts, k, rk, right, on_box)) in links.iter().enumerate() {
+            let lit = hot_link == Some(n) || (hot_link.is_none() && (hot_col == Some(*k) || hot_col == Some(*rk) || *on_box));
+            let dim = (hot_col.is_some() || hot_link.is_some()) && !lit;
+            let alpha = if lit { 1.0 } else if dim { 0.12 } else { 0.65 };
+            let rc = COLS[rk % COLS.len()];
+            let th = if lit { 2.4 } else { 1.5 } * z.max(0.7);
+            if lit { dl.add_polyline(pts.to_vec(), hud::c([0, 0, 0], 0.6)).thickness(th + 2.5).build(); }
+            dl.add_polyline(pts.to_vec(), hud::c(rc, alpha)).thickness(th).build();
+            let dir = if *right { [1.0, 0.0] } else { [-1.0, 0.0] };
+            arrow(&dl, pts[5], dir, 9.0 * z.max(0.7), hud::c(rc, alpha));
+            dl.add_circle(pts[0], 3.5 * z.max(0.7), hud::c(rc, alpha)).filled(true).build();
         }
 
         for (k, q) in qs.iter().enumerate() {
@@ -634,7 +648,7 @@ fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
             dl.add_rect(ha, hb, hud::c([col[0] / 3, col[1] / 3, col[2] / 3], 1.0)).filled(true).rounding(6.0 * z).build();
             dl.add_rect(ha, [hb[0], ha[1] + 4.0 * z], hud::c(col, 1.0)).filled(true).rounding(2.0).build();
             let hh = inside(ha, hb);
-            dl.add_rect(ha, hb, hud::c(if hh || hot_col == Some(k) { hud::TEXT } else { col }, if hh { 1.0 } else { 0.75 })).rounding(6.0 * z).thickness(1.2).build();
+            dl.add_rect(ha, hb, hud::c(if hh || col_lit(k) { hud::TEXT } else { col }, if hh { 1.0 } else { 0.75 })).rounding(6.0 * z).thickness(1.2).build();
             let name = one_line(ui, &q.name, cw - 16.0 * z);
             let tw = ui.calc_text_size(&name)[0];
             hud::text(&dl, [x + (cw - tw) * 0.5, top + 8.0 * z], [245, 236, 214], 1.0, &name);
@@ -655,4 +669,20 @@ fn overview(ui: &Ui, st: &mut UiState, d: &UiData) {
         _ => None,
     };
     if let Some(id) = open { st.flow.sel = Some(id); st.flow.detail = true; }
+}
+
+/// Distance from point p to the segment a-b.
+fn seg_dist(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy).max(1e-6)).clamp(0.0, 1.0);
+    ((p[0] - a[0] - t * dx).powi(2) + (p[1] - a[1] - t * dy).powi(2)).sqrt()
+}
+
+#[cfg(test)]
+mod seg_tests {
+    #[test]
+    fn segment_distance() {
+        assert_eq!(super::seg_dist([5.0, 3.0], [0.0, 0.0], [10.0, 0.0]), 3.0); // over a horizontal run
+        assert_eq!(super::seg_dist([14.0, 0.0], [0.0, 0.0], [10.0, 0.0]), 4.0); // past its end
+    }
 }

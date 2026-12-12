@@ -32,14 +32,27 @@ const DIM: [f32; 4] = [0.58, 0.58, 0.61, 1.0];
 const DONE: [f32; 4] = [0.50, 0.78, 0.52, 1.0];
 const TEXT: [f32; 4] = [0.92, 0.91, 0.89, 1.0];
 
+/// Text sizes offered in Settings (pixels at 1080p).
+pub const FONT_SIZES: [f32; 7] = [14.0, 15.0, 16.0, 17.0, 19.0, 21.0, 24.0];
+
 thread_local! {
-    /// Mod manager fonts (body, semibold, title), loaded by the overlay; render thread only.
-    pub static SANS: std::cell::Cell<[Option<imgui::FontId>; 3]> = const { std::cell::Cell::new([None; 3]) };
+    /// Mod manager fonts per size (body, semibold, title), loaded by the overlay; render thread only.
+    pub static FONTS: std::cell::RefCell<Vec<[Option<imgui::FontId>; 3]>> = const { std::cell::RefCell::new(Vec::new()) };
 }
+
+/// The fonts for the size picked in Settings (body, semibold, title).
+pub(crate) fn fonts() -> [Option<imgui::FontId>; 3] {
+    let want = crate::cfg().ui_font_size;
+    let i = FONT_SIZES.iter().enumerate().min_by(|a, b| (a.1 - want).abs().total_cmp(&(b.1 - want).abs())).map_or(3, |x| x.0);
+    FONTS.with(|f| f.borrow().get(i).copied().unwrap_or([None; 3]))
+}
+
+/// Layout unit: 1.0 at the default 17 px text, so sizes and widths grow with the font.
+pub(crate) fn em(ui: &Ui) -> f32 { ui.current_font_size() / 17.0 }
 
 /// Text in the semibold font (section headings inside a page).
 pub(crate) fn heading(ui: &Ui, t: &str) {
-    let _f = SANS.get()[1].map(|f| ui.push_font(f));
+    let _f = fonts()[1].map(|f| ui.push_font(f));
     ui.text(t);
 }
 
@@ -61,9 +74,81 @@ pub(crate) fn seg(ui: &Ui, id: &str, labels: &[&str], cur: usize) -> Option<usiz
 
 /// A quiet "?" that explains on hover: help that used to be a paragraph on the page.
 pub(crate) fn help(ui: &Ui, t: &str) {
-    ui.same_line();
-    ui.text_disabled("(?)");
+    ui.same_line_with_spacing(0.0, 8.0 * em(ui));
+    let _f = fonts()[0].map(|f| ui.push_font(f));
+    ui.text_colored([0.45, 0.45, 0.5, 1.0], "\u{e946}");
     if ui.is_item_hovered() { tip(ui, t); }
+}
+
+/// Underline tabs (sub-pages of a page): returns the index clicked, if it changed.
+pub(crate) fn tabs(ui: &Ui, labels: &[&str], cur: usize) -> Option<usize> {
+    let e = em(ui);
+    let dl = ui.get_window_draw_list();
+    let x0 = ui.cursor_screen_pos()[0];
+    let mut hit = None;
+    let mut bottom = 0.0;
+    for (k, n) in labels.iter().enumerate() {
+        if k > 0 { ui.same_line_with_spacing(0.0, 22.0 * e); }
+        let p = ui.cursor_screen_pos();
+        let ts = ui.calc_text_size(n);
+        let hgt = ts[1] + 12.0 * e;
+        if ui.invisible_button(format!("##tab{k}{n}"), [ts[0], hgt]) && k != cur { hit = Some(k); }
+        let hov = ui.is_item_hovered();
+        let col = if k == cur { ImColor32::from_rgb(240, 226, 196) } else if hov { ImColor32::from_rgb(220, 220, 226) } else { ImColor32::from_rgb(140, 140, 150) };
+        dl.add_text([p[0], p[1] + 2.0 * e], col, n);
+        bottom = p[1] + hgt;
+        if k == cur { dl.add_rect([p[0], bottom - 2.0 * e], [p[0] + ts[0], bottom], ImColor32::from_rgb(230, 194, 122)).filled(true).rounding(1.0).build(); }
+    }
+    let x1 = ui.window_pos()[0] + ui.window_content_region_max()[0];
+    dl.add_line([x0, bottom], [x1, bottom], ImColor32::from_rgba(255, 255, 255, 18)).build();
+    hit
+}
+
+/// Elegant vertical divider between two side-by-side panels: call between them instead of
+/// same_line. A hairline that fades out at both ends, in a gutter.
+pub(crate) fn vdiv(ui: &Ui, h: f32) {
+    let e = em(ui);
+    ui.same_line_with_spacing(0.0, 0.0);
+    let p = ui.cursor_screen_pos();
+    let x = p[0] + 14.0 * e;
+    let dl = ui.get_window_draw_list();
+    let (on, off) = (ImColor32::from_rgba(255, 255, 255, 26), ImColor32::from_rgba(255, 255, 255, 0));
+    let f = (h * 0.12).min(60.0);
+    dl.add_rect_filled_multicolor([x, p[1]], [x + 1.0, p[1] + f], off, off, on, on);
+    dl.add_rect([x, p[1] + f], [x + 1.0, p[1] + h - f], on).filled(true).build();
+    dl.add_rect_filled_multicolor([x, p[1] + h - f], [x + 1.0, p[1] + h], on, on, off, off);
+    ui.dummy([28.0 * e, h]);
+    ui.same_line_with_spacing(0.0, 0.0);
+}
+
+/// Table columns, (name, width): above 1 a fixed width in pixels at 17 px text, else a stretch
+/// weight. Then a quiet header row (small caps, dim, no fill).
+pub(crate) fn head(ui: &Ui, cols: &[(&str, f32)]) {
+    let e = em(ui);
+    for (n, w) in cols {
+        let fixed = *w > 1.0;
+        let flags = if fixed { imgui::TableColumnFlags::WIDTH_FIXED } else { imgui::TableColumnFlags::WIDTH_STRETCH };
+        ui.table_setup_column_with(imgui::TableColumnSetup { flags, init_width_or_weight: if fixed { w * e } else { *w }, ..imgui::TableColumnSetup::new(*n) });
+    }
+    ui.table_next_row_with_flags(imgui::TableRowFlags::HEADERS);
+    for (n, _) in cols {
+        ui.table_next_column();
+        let _f = fonts()[1].map(|f| ui.push_font(f));
+        ui.text_colored([0.47, 0.47, 0.52, 1.0], n.to_uppercase());
+    }
+}
+
+/// Small rounded status pill.
+pub(crate) fn badge(ui: &Ui, t: &str, col: [f32; 4]) {
+    let e = em(ui);
+    let ts = ui.calc_text_size(t);
+    let p = ui.cursor_screen_pos();
+    let (pw, ph) = (ts[0] + 14.0 * e, ts[1] + 2.0 * e);
+    let c = |a: f32| ImColor32::from_rgba_f32s(col[0], col[1], col[2], a);
+    let dl = ui.get_window_draw_list();
+    dl.add_rect(p, [p[0] + pw, p[1] + ph], c(0.14)).filled(true).rounding(ph * 0.5).build();
+    dl.add_text([p[0] + 7.0 * e, p[1] + 1.0 * e], c(1.0), t);
+    ui.dummy([pw, ph]);
 }
 
 /// Wrapped tooltip.
@@ -143,6 +228,8 @@ pub struct UiState {
     /// Mod manager page (a TAB_* id), kept while the game runs.
     page: u8,
     walk: AutoWalk,
+    /// Mod manager window position after you drag it by its header.
+    win_pos: Option<[f32; 2]>,
 }
 
 /// Where the guidance points right now: along the walking route when there is one, else straight.
@@ -386,7 +473,7 @@ pub fn render(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config, cam: Optio
 
     let map_on = cfg.minimap && crate::hotkeys::minimap_visible() && cam.is_some();
     // Tracker sits under the minimap (whose size the player can change).
-    let top = if map_on { (2.0 * st.view.minimap_size + 30.0 + if cfg.show_level_cost { 74.0 } else { 50.0 }).max(300.0) } else { 300.0 } * s;
+    let top = if map_on { (2.0 * st.view.minimap_size + 30.0 + if cfg.show_level_cost { 74.0 } else { 50.0 } + if cfg.rune_reminder && !cfg.no_rune_loss { 24.0 } else { 0.0 }).max(300.0) } else { 300.0 } * s;
     if cfg.quest_tracker { tracker(ui, st, &d, w, s, top, cam, aim_now.as_ref()); }
     if map_on { if let Some(cam) = cam { minimap(ui, st, &d, cfg, w, s, cam, tgt.as_ref(), aim_now.as_ref(), tiles.as_deref_mut()); } }
     if let (Some(cam), Some(t)) = (cam, tgt.as_ref()) {
@@ -818,6 +905,13 @@ fn minimap(ui: &Ui, st: &mut UiState, d: &UiData, cfg: &crate::config::Config, w
         let col = if d.runes >= need { c32([255, 214, 120], 1.0) } else { c32([200, 190, 170], 0.85) };
         dl.add_text([c[0] - ts[0] * 0.5, c[1] + r + 6.0 * s + ts[1] + 2.0], col, &txt);
     }
+    // Runes at risk: you'd drop enough for two levels or more on death.
+    if cfg.rune_reminder && !cfg.no_rune_loss && d.level > 0 && d.runes >= level_cost(d.level) + level_cost(d.level + 1) {
+        let txt = format!("{} runes at risk", group(d.runes));
+        let ts = ui.calc_text_size(&txt);
+        let y = c[1] + r + 6.0 * s + (ts[1] + 2.0) * if cfg.show_level_cost { 2.0 } else { 1.0 };
+        dl.add_text([c[0] - ts[0] * 0.5, y], c32([255, 150, 90], 0.95), &txt);
+    }
 }
 
 /// Runes to go from `level` to `level + 1` (the game's formula).
@@ -933,29 +1027,29 @@ fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, aim: Option<&Aim>,
 }
 
 /// One sidebar entry: a page, or several related pages shown as segments of one page.
-struct Entry { label: &'static str, pages: &'static [(u8, &'static str)] }
+struct Entry { icon: &'static str, label: &'static str, pages: &'static [(u8, &'static str)] }
 
 fn nav_groups() -> [(&'static str, &'static [Entry]); 3] {
     use crate::hotkeys::*;
     [
         ("WORLD", &[
-            Entry { label: "Map", pages: &[(TAB_MAP, "")] },
-            Entry { label: "Where to go", pages: &[(TAB_WHERE, "")] },
-            Entry { label: "Places", pages: &[(TAB_BOSSES, "Bosses"), (TAB_GRACES, "Graces"), (TAB_PINS, "Pins")] },
-            Entry { label: "Find items", pages: &[(TAB_ITEMS, "Item finder"), (TAB_COLLECT, "Collectibles")] },
+            Entry { icon: "\u{e707}", label: "Map", pages: &[(TAB_MAP, "")] },
+            Entry { icon: "\u{e816}", label: "Where to go", pages: &[(TAB_WHERE, "")] },
+            Entry { icon: "\u{e7c1}", label: "Places", pages: &[(TAB_BOSSES, "Bosses"), (TAB_GRACES, "Graces"), (TAB_PINS, "Pins")] },
+            Entry { icon: "\u{e8ec}", label: "Find items", pages: &[(TAB_ITEMS, "Item finder"), (TAB_COLLECT, "Collectibles")] },
         ]),
         ("STORY", &[
-            Entry { label: "Quests", pages: &[(TAB_QUESTS, "Quests"), (TAB_NPCS, "Characters"), (TAB_ENDINGS, "Endings")] },
-            Entry { label: "Flowchart", pages: &[(TAB_FLOW, "Flowchart"), (TAB_CHOICES, "Choices")] },
+            Entry { icon: "\u{e762}", label: "Quests", pages: &[(TAB_QUESTS, "Quests"), (TAB_NPCS, "Characters"), (TAB_ENDINGS, "Endings")] },
+            Entry { icon: "\u{e80a}", label: "Flowchart", pages: &[(TAB_FLOW, "Flowchart"), (TAB_CHOICES, "Choices")] },
         ]),
         ("CHARACTER", &[
-            Entry { label: "Magic Storage", pages: &[(TAB_STORAGE, "")] },
-            Entry { label: "Build", pages: &[(TAB_BUILD, "")] },
-            Entry { label: "Tools", pages: &[(TAB_TOOLS, "")] },
+            Entry { icon: "\u{e7b8}", label: "Magic Storage", pages: &[(TAB_STORAGE, "")] },
+            Entry { icon: "\u{e945}", label: "Build", pages: &[(TAB_BUILD, "")] },
+            Entry { icon: "\u{e90f}", label: "Tools", pages: &[(TAB_TOOLS, "")] },
         ]),
     ]
 }
-const SETTINGS: Entry = Entry { label: "Settings", pages: &[(crate::hotkeys::TAB_MODS, "Features"), (crate::hotkeys::TAB_KEYS, "Keys")] };
+const SETTINGS: Entry = Entry { icon: "\u{e713}", label: "Settings", pages: &[(crate::hotkeys::TAB_MODS, "Features"), (crate::hotkeys::TAB_KEYS, "Keys")] };
 
 /// How each page works, behind the "?" next to its title.
 fn page_help(id: u8) -> &'static str {
@@ -983,18 +1077,23 @@ fn page_help(id: u8) -> &'static str {
 
 fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&Cam>, tiles: Option<&mut crate::maptiles::Tiles>) {
     use crate::hotkeys::{OPEN_TAB, TAB_BUILD, TAB_COLLECT, TAB_WHERE, TAB_STORAGE, TAB_BOSSES, TAB_CHOICES, TAB_ENDINGS, TAB_FLOW, TAB_GRACES, TAB_ITEMS, TAB_MAP, TAB_MODS, TAB_NPCS, TAB_PINS, TAB_QUESTS, TAB_TOOLS};
+    use imgui::{StyleColor as C, StyleVar as V};
     let jump = OPEN_TAB.swap(0, Ordering::Relaxed);
     let mut open = true;
-    let k = h / 1080.0;
-    let fonts = SANS.get();
+    let fonts = fonts();
     let _body = fonts[0].map(|f| ui.push_font(f));
-    ui.window("erqol")
-        .size([1280.0 * k, 800.0 * k], Condition::FirstUseEver)
-        .position([w * 0.5 - 640.0 * k, h * 0.08], Condition::FirstUseEver)
-        .size_constraints([760.0, 480.0], [w, h])
-        .collapsible(false)
-        .opened(&mut open)
-        .build(|| {
+    let e = em(ui);
+    let k = h / 1080.0 * e.max(1.0);
+    let mut win = ui.window("erqol")
+        .size([(1300.0 * k).min(w - 40.0), (820.0 * k).min(h - 40.0)], Condition::FirstUseEver)
+        .position([w * 0.5 - (650.0 * k).min(w * 0.5 - 20.0), h * 0.07], Condition::FirstUseEver)
+        .size_constraints([760.0 * e, 480.0 * e], [w, h])
+        .title_bar(false).collapsible(false).scroll_bar(false).scrollable(false);
+    if let Some(p) = st.win_pos { win = win.position(p, Condition::Always); }
+    let _pad = ui.push_style_var(V::WindowPadding([0.0, 0.0]));
+    win.build(|| {
+            drop(_pad);
+            let wpos = ui.window_pos();
             if let Some(q) = DEV_QUERY.lock().unwrap().take() { st.query = q; }
             if ui.io().key_ctrl && ui.is_key_pressed(imgui::Key::F) { st.focus_search = true; }
             let searching = !st.query.trim().is_empty();
@@ -1021,59 +1120,130 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                 })
             };
 
-            // Sidebar: search on top, then the grouped pages; Settings sits at the bottom.
-            let side = 196.0 * k;
-            let avail_h = ui.content_region_avail()[1];
+
+            // Sidebar: brand (drag to move the window), search, the grouped pages, Settings at the bottom.
+            let side = (212.0 * e).round();
+            let full_h = ui.content_region_avail()[1];
             {
-                let _bg = ui.push_style_color(imgui::StyleColor::ChildBg, [1.0, 1.0, 1.0, 0.025]);
-                let _pad = ui.push_style_var(imgui::StyleVar::WindowPadding([8.0, 10.0]));
-                ui.child_window("nav").size([side, avail_h]).always_use_window_padding(true).build(|| {
-                    ui.set_next_item_width(-1.0);
-                    if st.focus_search { ui.set_keyboard_focus_here(); st.focus_search = false; }
-                    ui.input_text("##search", &mut st.query).hint("Search   Ctrl+F").build();
+                let _bg = ui.push_style_color(C::ChildBg, [0.085, 0.085, 0.095, 1.0]);
+                let _p = ui.push_style_var(V::WindowPadding([12.0 * e, 14.0 * e]));
+                let _sp = ui.push_style_var(V::ItemSpacing([8.0 * e, 3.0 * e]));
+                ui.child_window("nav").size([side, full_h]).always_use_window_padding(true).build(|| {
+                    // Brand row doubles as the window's drag handle.
+                    let p0 = ui.cursor_pos();
+                    ui.invisible_button("##drag", [side - 24.0 * e, 34.0 * e]);
+                    if ui.is_item_active() && ui.is_mouse_dragging(imgui::MouseButton::Left) {
+                        let dlt = ui.io().mouse_delta;
+                        st.win_pos = Some([wpos[0] + dlt[0], wpos[1] + dlt[1]]);
+                    }
+                    if ui.is_item_hovered() { ui.set_mouse_cursor(Some(imgui::MouseCursor::ResizeAll)); }
+                    ui.set_cursor_pos([p0[0] + 4.0 * e, p0[1] + 2.0 * e]);
+                    { let _f = fonts[2].map(|f| ui.push_font(f)); ui.text_colored(GOLD, "erqol"); }
+                    ui.same_line();
+                    ui.set_cursor_pos([ui.cursor_pos()[0], p0[1] + 10.0 * e]);
+                    ui.text_disabled(concat!("v", env!("CARGO_PKG_VERSION")));
+                    ui.set_cursor_pos([p0[0], p0[1] + 42.0 * e]);
+                    // Search with its icon inside the box.
+                    {
+                        let _r = ui.push_style_var(V::FrameRounding(7.0 * e));
+                        let _fp = ui.push_style_var(V::FramePadding([30.0 * e, 6.0 * e]));
+                        ui.set_next_item_width(-1.0);
+                        if st.focus_search { ui.set_keyboard_focus_here(); st.focus_search = false; }
+                        let sp = ui.cursor_screen_pos();
+                        ui.input_text("##search", &mut st.query).hint("Search").build();
+                        let dl = ui.get_window_draw_list();
+                        dl.add_text([sp[0] + 10.0 * e, sp[1] + 6.0 * e], ImColor32::from_rgba(140, 140, 150, 255), "\u{e721}");
+                        if !searching {
+                            let t = "Ctrl+F";
+                            let tw = ui.calc_text_size(t)[0];
+                            dl.add_text([sp[0] + side - 24.0 * e - tw - 10.0 * e, sp[1] + 6.0 * e], ImColor32::from_rgba(95, 95, 104, 255), t);
+                        }
+                    }
                     if searching {
-                        if ui.is_item_hovered() { tip(ui, "Filters quests, characters, bosses, graces, items and pins, and the map. Numbers show the matches."); }
+                        ui.dummy([0.0, 2.0 * e]);
                         if ui.small_button("Clear search") { st.query.clear(); }
                     }
-                    let item = |ui: &Ui, st: &mut UiState, e: &Entry| {
-                        let on = e.pages.iter().any(|p| p.0 == st.page);
-                        let n: Option<usize> = if searching { e.pages.iter().filter_map(|p| hits(p.0)).reduce(|a, b| a + b) } else { None };
-                        let y = ui.cursor_pos()[1];
-                        let _c = on.then(|| ui.push_style_color(imgui::StyleColor::Text, GOLD));
-                        if ui.selectable_config(format!("{}##nav{}", e.label, e.pages[0].0)).selected(on).size([0.0, 28.0 * k]).build() && !on { st.page = e.pages[0].0; }
+                    let item = |ui: &Ui, st: &mut UiState, en: &Entry| {
+                        let on = en.pages.iter().any(|p| p.0 == st.page);
+                        let n: Option<usize> = if searching { en.pages.iter().filter_map(|p| hits(p.0)).reduce(|a, b| a + b) } else { None };
+                        let p = ui.cursor_screen_pos();
+                        let ih = 32.0 * e;
+                        let iw = ui.content_region_avail()[0];
+                        if ui.invisible_button(format!("##nav{}", en.pages[0].0), [iw, ih]) && !on { st.page = en.pages[0].0; }
+                        let hov = ui.is_item_hovered();
+                        let dl = ui.get_window_draw_list();
+                        if on || hov {
+                            let bg = if on { ImColor32::from_rgba(219, 184, 115, 30) } else { ImColor32::from_rgba(255, 255, 255, 10) };
+                            dl.add_rect(p, [p[0] + iw, p[1] + ih], bg).filled(true).rounding(7.0 * e).build();
+                        }
+                        if on { dl.add_rect([p[0], p[1] + 8.0 * e], [p[0] + 3.0 * e, p[1] + ih - 8.0 * e], ImColor32::from_rgba(230, 194, 122, 255)).filled(true).rounding(2.0).build(); }
+                        let ty = p[1] + (ih - ui.text_line_height()) * 0.5;
+                        let (ic, tc) = if on { ([230, 194, 122], [240, 226, 196]) } else if hov { ([200, 200, 208], [235, 235, 238]) } else { ([130, 130, 140], [196, 196, 202]) };
+                        dl.add_text([p[0] + 14.0 * e, ty], ImColor32::from_rgb(ic[0], ic[1], ic[2]), en.icon);
+                        dl.add_text([p[0] + 42.0 * e, ty], ImColor32::from_rgb(tc[0], tc[1], tc[2]), en.label);
                         if let Some(n) = n {
                             let t = n.to_string();
                             let tw = ui.calc_text_size(&t)[0];
-                            ui.set_cursor_pos([side - tw - 22.0, y + 5.0 * k]);
-                            ui.text_colored(if n > 0 { GOLD } else { DIM }, t);
+                            let c = if n > 0 { ImColor32::from_rgb(230, 194, 122) } else { ImColor32::from_rgb(95, 95, 104) };
+                            dl.add_text([p[0] + iw - tw - 10.0 * e, ty], c, &t);
                         }
                     };
                     for (g, entries) in nav_groups() {
-                        ui.dummy([0.0, 6.0 * k]);
-                        { let _f = fonts[1].map(|f| ui.push_font(f)); ui.text_colored([0.50, 0.50, 0.54, 1.0], g); }
-                        for e in entries { item(ui, st, e); }
+                        ui.dummy([0.0, 10.0 * e]);
+                        ui.set_cursor_pos([ui.cursor_pos()[0] + 14.0 * e, ui.cursor_pos()[1]]);
+                        { let _f = fonts[1].map(|f| ui.push_font(f)); let _s = ui.push_style_var(V::Alpha(0.9)); ui.text_colored([0.46, 0.46, 0.51, 1.0], g); }
+                        ui.dummy([0.0, 2.0 * e]);
+                        for en in entries { item(ui, st, en); }
                     }
-                    let bottom = ui.window_content_region_max()[1] - 28.0 * k;
+                    let bottom = ui.window_content_region_max()[1] - 32.0 * e;
                     if ui.cursor_pos()[1] < bottom { ui.set_cursor_pos([ui.cursor_pos()[0], bottom]); }
                     item(ui, st, &SETTINGS);
                 });
             }
-            ui.same_line_with_spacing(0.0, 16.0 * k);
-            ui.child_window("page").size([0.0, avail_h]).build(|| {
-                // Page header: title, sub-pages as segments, and the page's help behind "?".
+            // Hairline between the sidebar and the page.
+            {
+                let dl = ui.get_window_draw_list();
+                let x = wpos[0] + side;
+                dl.add_line([x, wpos[1]], [x, wpos[1] + full_h], ImColor32::from_rgba(255, 255, 255, 18)).build();
+            }
+            ui.same_line_with_spacing(0.0, 0.0);
+            let _p = ui.push_style_var(V::WindowPadding([24.0 * e, 18.0 * e]));
+            ui.child_window("page").size([0.0, full_h]).always_use_window_padding(true).build(|| {
+                drop(_p);
+                // Close button, top right.
+                {
+                    let sz = 28.0 * e;
+                    let cp = ui.cursor_pos();
+                    ui.set_cursor_pos([ui.window_content_region_max()[0] - sz + 8.0 * e, 8.0 * e]);
+                    let p = ui.cursor_screen_pos();
+                    if ui.invisible_button("##close", [sz, sz]) { open = false; }
+                    let hov = ui.is_item_hovered();
+                    let dl = ui.get_window_draw_list();
+                    if hov { dl.add_rect(p, [p[0] + sz, p[1] + sz], ImColor32::from_rgba(255, 255, 255, 16)).filled(true).rounding(6.0 * e).build(); }
+                    let tw = ui.calc_text_size("\u{e711}");
+                    dl.add_text([p[0] + (sz - tw[0]) * 0.5, p[1] + (sz - tw[1]) * 0.5], if hov { ImColor32::from_rgb(240, 240, 240) } else { ImColor32::from_rgb(140, 140, 150) }, "\u{e711}");
+                    if hov { ui.tooltip_text("Close"); }
+                    ui.set_cursor_pos(cp);
+                }
+                // Page header: icon and title, help, then the sub-pages as underline tabs.
                 let groups = nav_groups();
-                let entry = groups.iter().flat_map(|g| g.1.iter()).chain(std::iter::once(&SETTINGS)).find(|e| e.pages.iter().any(|p| p.0 == st.page));
-                if let Some(e) = entry {
-                    { let _f = fonts[2].map(|f| ui.push_font(f)); ui.text(e.label); }
+                let entry = groups.iter().flat_map(|g| g.1.iter()).chain(std::iter::once(&SETTINGS)).find(|en| en.pages.iter().any(|p| p.0 == st.page));
+                if let Some(en) = entry {
+                    {
+                        let _f = fonts[2].map(|f| ui.push_font(f));
+                        ui.text_colored(GOLD, en.icon);
+                        ui.same_line_with_spacing(0.0, 10.0 * e);
+                        ui.text(en.label);
+                    }
                     let hp = page_help(st.page);
                     if !hp.is_empty() { help(ui, hp); }
-                    if e.pages.len() > 1 {
-                        ui.same_line_with_spacing(0.0, 24.0 * k);
-                        let cur = e.pages.iter().position(|p| p.0 == st.page).unwrap_or(0);
-                        let labels: Vec<&str> = e.pages.iter().map(|p| p.1).collect();
-                        if let Some(i) = seg(ui, "sub", &labels, cur) { st.page = e.pages[i].0; }
+                    if en.pages.len() > 1 {
+                        ui.dummy([0.0, 2.0 * e]);
+                        let cur = en.pages.iter().position(|p| p.0 == st.page).unwrap_or(0);
+                        let labels: Vec<&str> = en.pages.iter().map(|p| p.1).collect();
+                        if let Some(i) = tabs(ui, &labels, cur) { st.page = en.pages[i].0; }
                     }
-                    ui.dummy([0.0, 2.0 * k]);
+                    ui.dummy([0.0, 8.0 * e]);
                 }
                 match st.page {
                     TAB_MAP => mapview::tab(ui, st, d, cam, tiles),
@@ -1169,11 +1339,7 @@ fn npcs_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
     let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP | imgui::TableFlags::BORDERS_INNER_H;
     if let Some(_t) = ui.begin_table_with_flags("npcs", 4, flags) {
         ui.table_setup_scroll_freeze(0, 1);
-        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.24, ..imgui::TableColumnSetup::new("Character") });
-        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.14, ..imgui::TableColumnSetup::new("Status") });
-        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.62, ..imgui::TableColumnSetup::new("Next") });
-        ui.table_setup_column_with(imgui::TableColumnSetup { flags: imgui::TableColumnFlags::WIDTH_FIXED, init_width_or_weight: 180.0, ..imgui::TableColumnSetup::new("") });
-        ui.table_headers_row();
+        head(ui, &[("Character", 0.4), ("Status", 150.0), ("Next", 0.6), ("", 180.0)]);
         for (i, q) in list.iter().enumerate() {
             let _id = ui.push_id_usize(i);
             let (stxt, scol) = status_of(q);
@@ -1182,7 +1348,7 @@ fn npcs_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
             ui.table_next_column();
             ui.text_colored(if is_t { GOLD } else { TEXT }, format!("{}{}", if is_t { "\u{25c6} " } else { "" }, q.name));
             ui.table_next_column();
-            ui.text_colored(scol, format!("{stxt} {}/{}", q.done, q.steps.len()));
+            badge(ui, &format!("{stxt}  {}/{}", q.done, q.steps.len()), scol);
             ui.table_next_column();
             let mut go = None;
             if let Some(n) = q.next() {
@@ -1323,7 +1489,7 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
         }
         if shown.is_empty() { ui.text_disabled("No matching quests."); }
     });
-    ui.same_line();
+    vdiv(ui, hh);
     ui.child_window("qdetail").size([0.0, hh]).build(|| {
         // Nothing picked yet: open on the quest you're following.
         if st.selected_quest.is_none() { st.selected_quest = st.tracked().first().cloned(); }
@@ -1332,12 +1498,12 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
             return;
         };
         let is_tracked = tracked.contains(&q.id);
-        { let _f = SANS.get()[2].map(|f| ui.push_font(f)); ui.text(&q.name); }
-        align_right(ui, 100.0);
-        if ui.button_with_size(if is_tracked { "Following" } else { "Follow" }, [100.0, 0.0]) { st.toggle_track(&q.id); }
+        { let _f = fonts()[2].map(|f| ui.push_font(f)); ui.text(&q.name); }
+        align_right(ui, 100.0 * em(ui));
+        if ui.button_with_size(if is_tracked { "Following" } else { "Follow" }, [100.0 * em(ui), 0.0]) { st.toggle_track(&q.id); }
         if is_tracked && ui.is_item_hovered() { ui.tooltip_text("Click to stop following"); }
         let (stxt, scol) = status_of(q);
-        ui.text_colored(scol, format!("{stxt} {}/{}", q.done, q.steps.len()));
+        badge(ui, &format!("{stxt}  {}/{}", q.done, q.steps.len()), scol);
         ui.same_line();
         ui.text_colored(DIM, format!("\u{b7}  {}  \u{b7}  {}", q.kind, q.region));
         if !q.summary.is_empty() { let _c = ui.push_style_color(imgui::StyleColor::Text, DIM); ui.text_wrapped(&q.summary); }
@@ -1389,19 +1555,17 @@ fn quests_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
 fn places_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&crate::world::Place], done_word: &str) {
     ui.checkbox(format!("Hide {}", done_word.to_lowercase()), &mut st.hide_done);
     if st.waypoint.is_some() {
-        align_right(ui, 130.0);
-        if ui.button_with_size("Clear waypoint", [130.0, 0.0]) { st.waypoint = None; }
+        align_right(ui, 130.0 * em(ui));
+        if ui.button_with_size("Clear waypoint", [130.0 * em(ui), 0.0]) { st.waypoint = None; }
     }
     let mut sorted: Vec<_> = list.iter().copied().filter(|p| !(st.hide_done && p.done)).collect();
     let dist_of = |q: Option<GPos>| match (d.player, q) { (Some(p), Some(q)) if p.world == q.world => q.dist2d(&p), _ => f32::MAX };
     sorted.sort_by(|a, b| dist_of(a.pos).total_cmp(&dist_of(b.pos)));
     let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP | imgui::TableFlags::PAD_OUTER_X;
-    let Some(_t) = ui.begin_table_with_flags("places", 3, flags) else { return };
+    let boss = list.first().is_some_and(|p| p.kind == Kind::Boss);
+    let Some(_t) = ui.begin_table_with_flags("places", if boss { 4 } else { 3 }, flags) else { return };
     ui.table_setup_scroll_freeze(0, 1);
-    ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.55, ..imgui::TableColumnSetup::new("Name") });
-    ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.3, ..imgui::TableColumnSetup::new("Region") });
-    ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.15, ..imgui::TableColumnSetup::new("Distance") });
-    ui.table_headers_row();
+    if boss { head(ui, &[("Name", 0.4), ("Region", 0.24), ("Weak to", 0.24), ("Distance", 0.12)]); } else { head(ui, &[("Name", 0.55), ("Region", 0.3), ("Distance", 0.15)]); }
     let wp = st.waypoint.as_ref().map(|w| w.label.clone());
     for (i, pl) in sorted.iter().enumerate() {
         let _id = ui.push_id_usize(i);
@@ -1412,9 +1576,19 @@ fn places_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&crate::world::Plac
         if ui.selectable_config(format!("{}{}", pl.name, if pl.done { "  \u{2713}" } else { "" })).selected(here).span_all_columns(true).build() {
             if let Some(pos) = pl.pos { st.waypoint = Some(Waypoint { label: pl.name.to_string(), pos }); }
         }
-        if ui.is_item_hovered() { ui.tooltip_text(if pl.pos.is_some() { "Set waypoint" } else { "No known position" }); }
+        let info = if boss { crate::items::boss(pl.id) } else { None };
+        if ui.is_item_hovered() {
+            match &info {
+                Some(b) => ui.tooltip(|| boss_card(ui, &pl.name, b, pl.pos.is_some())),
+                None => ui.tooltip_text(if pl.pos.is_some() { "Set waypoint" } else { "No known position" }),
+            }
+        }
         ui.table_next_column();
         ui.text_colored(DIM, &pl.region);
+        if boss {
+            ui.table_next_column();
+            if let Some(b) = &info { ui.text(b.weak().join(", ")); }
+        }
         ui.table_next_column();
         let dist = match (d.player, pl.pos) {
             (Some(p), Some(q)) if p.world == q.world => dist_label(p.dist2d(&q)),
@@ -1426,8 +1600,35 @@ fn places_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&crate::world::Plac
     if sorted.is_empty() { ui.table_next_row(); ui.table_next_column(); ui.text_disabled("Nothing matches."); }
 }
 
+/// Boss hover card: damage negation (red = takes extra, green = shrugs off) and status resistance.
+fn boss_card(ui: &Ui, name: &str, b: &crate::items::Boss, pos: bool) {
+    use crate::items::{ABSORB, STATUS};
+    let e = em(ui);
+    { let _f = fonts()[1].map(|f| ui.push_font(f)); ui.text_colored(GOLD, name); }
+    ui.dummy([0.0, 2.0 * e]);
+    let col = |v: f32| if v < 0.0 { [0.95, 0.5, 0.45, 1.0] } else if v >= 40.0 { [0.55, 0.8, 0.55, 1.0] } else { [0.9, 0.9, 0.9, 1.0] };
+    let x = ui.cursor_pos()[0];
+    ui.text_disabled("NEGATION");
+    ui.same_line_with_pos(x + 190.0 * e);
+    ui.text_disabled("RESISTANCE");
+    for k in 0..8 {
+        ui.text_colored(DIM, ABSORB[k]);
+        ui.same_line_with_pos(x + 92.0 * e);
+        ui.text_colored(col(b.absorb[k]), format!("{:>4.0}%", b.absorb[k]));
+        if k < 7 {
+            ui.same_line_with_pos(x + 190.0 * e);
+            ui.text_colored(DIM, STATUS[k]);
+            ui.same_line_with_pos(x + 300.0 * e);
+            let r = b.resist[k];
+            if r >= 999 { ui.text_disabled("Immune"); } else { ui.text_colored(if r < 200 { [0.55, 0.8, 0.55, 1.0] } else { [0.9, 0.9, 0.9, 1.0] }, r.to_string()); }
+        }
+    }
+    ui.dummy([0.0, 2.0 * e]);
+    ui.text_disabled(if pos { "Base values (NG+ adds more).  Click: set waypoint" } else { "Base values (NG+ adds more).  No known position" });
+}
+
 fn pins_tab(ui: &Ui, st: &mut UiState, d: &UiData, pins: &[Pin]) {
-    ui.set_next_item_width(240.0);
+    ui.set_next_item_width(240.0 * em(ui));
     let enter = ui.input_text("##pin", &mut st.pin_name).hint("Name (optional)").enter_returns_true(true).build();
     ui.same_line();
     if (ui.button("Pin where I stand") || enter) && d.player.is_some() {
@@ -1443,9 +1644,7 @@ fn pins_tab(ui: &Ui, st: &mut UiState, d: &UiData, pins: &[Pin]) {
     let mut rename = None;
     let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP;
     if let Some(_t) = ui.begin_table_with_flags("pins", 3, flags) {
-        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.6, ..imgui::TableColumnSetup::new("Pin") });
-        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: 0.15, ..imgui::TableColumnSetup::new("Distance") });
-        ui.table_setup_column_with(imgui::TableColumnSetup { flags: imgui::TableColumnFlags::WIDTH_FIXED, init_width_or_weight: 130.0, ..imgui::TableColumnSetup::new("") });
+        head(ui, &[("Pin", 0.6), ("Distance", 0.15), ("", 130.0)]);
         for (i, pin) in pins.iter().enumerate() {
             if !matches(&st.query, &[&pin.name]) { continue; }
             let _id = ui.push_id_usize(i);
@@ -1519,9 +1718,9 @@ fn tools_tab(ui: &Ui, st: &mut UiState, d: &UiData) {
 fn minimap_sliders(ui: &Ui, st: &mut UiState, cfg: &crate::config::Config) {
     let mut size = st.view.minimap_size;
     let mut range = cfg.minimap_range / st.view.minimap_zoom;
-    ui.set_next_item_width(260.0);
+    ui.set_next_item_width(260.0 * em(ui));
     let mut changed = ui.slider_config("Size", SIZE_MIN, SIZE_MAX).display_format("%.0f").build(&mut size);
-    ui.set_next_item_width(260.0);
+    ui.set_next_item_width(260.0 * em(ui));
     changed |= ui.slider_config("Shows (radius)", RANGE_MIN, RANGE_MAX).display_format("%.0f m").flags(imgui::SliderFlags::LOGARITHMIC).build(&mut range);
     if changed {
         st.view.minimap_size = size;

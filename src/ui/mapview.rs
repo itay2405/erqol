@@ -104,8 +104,8 @@ pub(super) fn tab(ui: &Ui, st: &mut UiState, d: &UiData, cam: Option<&Cam>, tile
         ui.checkbox("Lifts & ladders", &mut m.show_portals);
     });
     if st.waypoint.is_some() {
-        super::align_right(ui, 130.0);
-        if ui.button_with_size("Clear waypoint", [130.0, 0.0]) { st.waypoint = None; }
+        super::align_right(ui, 130.0 * super::em(ui));
+        if ui.button_with_size("Clear waypoint", [130.0 * super::em(ui), 0.0]) { st.waypoint = None; }
     }
     let m = &mut st.map;
 

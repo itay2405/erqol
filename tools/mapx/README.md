@@ -20,3 +20,9 @@ Rebuilds `Game/erqol/erqol_map.pak` (read-only access to the game archives; need
   "move object" or "ladder" in `AssetEnvironmentGeometryParam`, plus the two Grand Lifts (by their graces), linking the
   heights walking can't connect. Format: `ERNV`, version 2, node/link counts, node positions, world ids, CSR links
   (bit 31: one-way), then the lift/ladder table (u32 count; u8 kind 1 lift / 2 ladder, u8 world, 2 pad, bottom xyz, top xyz).
+
+## Boss resistances
+
+`data/boss_npc.tsv` maps each boss (GameAreaParam row) to an NpcParam row, matched by name against Paramdex's
+`ER/Names/NpcParam.txt` (spirit-summon rows skipped, "(Boss)" variants preferred, a few set by hand). The mod reads that
+row's damage negation and status resistance live, so it follows game patches.

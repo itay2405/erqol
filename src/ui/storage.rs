@@ -89,7 +89,7 @@ fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {
     // Filters, one compact row.
     if let Some(i) = seg(ui, "place", &["All", "Carried", "Chest"], st.storage.place as usize) { st.storage.place = i as u8; }
     ui.same_line_with_spacing(0.0, 16.0);
-    ui.set_next_item_width(190.0);
+    ui.set_next_item_width(190.0 * super::em(ui));
     let cat_label = st.storage.cat.map_or("All categories", |c| c.label());
     if let Some(_c) = ui.begin_combo("##cat", cat_label) {
         if ui.selectable_config("All categories").selected(st.storage.cat.is_none()).build() { st.storage.cat = None; }
@@ -100,13 +100,14 @@ fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {
         }
     }
     ui.same_line();
-    ui.set_next_item_width(210.0);
+    ui.set_next_item_width(180.0 * super::em(ui));
     if let Some(_c) = ui.begin_combo("##sort", format!("Sort: {}", SORTS[st.storage.sort as usize])) {
         for (i, n) in SORTS.iter().enumerate() {
             if ui.selectable_config(n).selected(st.storage.sort == i as u8).build() { st.storage.sort = i as u8; }
         }
     }
     ui.same_line();
+    if ui.content_region_avail()[0] < ui.calc_text_size("Equipped")[0] + ui.frame_height() * 2.0 { ui.new_line(); } // wrap at large text
     ui.checkbox("Equipped", &mut st.storage.equipped_only);
 
     let q = st.query.trim().to_string();
@@ -136,10 +137,7 @@ fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {
         let flags = TableFlags::ROW_BG | TableFlags::SCROLL_Y | TableFlags::RESIZABLE | TableFlags::SIZING_STRETCH_PROP | TableFlags::PAD_OUTER_X;
         if let Some(_t) = ui.begin_table_with_flags("ms_table", 4, flags) {
             ui.table_setup_scroll_freeze(0, 1);
-            for (c, wt) in [("Item", 0.56), ("Type", 0.24), ("Qty", 0.08), ("Key stat", 0.12)] {
-                ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: wt, ..imgui::TableColumnSetup::new(c) });
-            }
-            ui.table_headers_row();
+            super::head(ui, &[("Item", 0.5), ("Type", 0.22), ("Qty", 0.12), ("Stat", 0.16)]);
             for g in &list {
                 let it = g.rep;
                 ui.table_next_row();
@@ -170,7 +168,7 @@ fn items_view(ui: &Ui, st: &mut UiState, d: &UiData) {
         }
         if list.is_empty() { ui.text_disabled("Nothing matches."); }
     });
-    ui.same_line_with_spacing(0.0, 16.0);
+    super::vdiv(ui, h);
     ui.child_window("ms_detail").size([0.0, h]).build(|| {
         let g = st.storage.sel.as_ref().and_then(|k| list.iter().find(|g| &key(g.rep) == k)).or(list.first());
         match g { Some(g) => detail(ui, d, g), None => { ui.text_disabled("Select an item."); } }
@@ -193,7 +191,7 @@ fn detail(ui: &Ui, d: &UiData, g: &Group) {
         return;
     };
     let title = format!("{}{}{}", if info.infusion.is_empty() { String::new() } else { format!("{} ", info.infusion) }, it.name, if info.level > 0 { format!(" +{}", info.level) } else { String::new() });
-    { let _f = super::SANS.get()[2].map(|f| ui.push_font(f)); ui.text_colored(GOLD, title); }
+    { let _f = super::fonts()[2].map(|f| ui.push_font(f)); ui.text_colored(GOLD, title); }
     let mut sub = vec![info.kind.to_string()];
     if let Some(a) = &it.ash { sub.push(format!("Ash of War: {a}")); }
     let eq: Vec<&str> = g.copies.iter().filter_map(|c| c.equipped).collect();
@@ -287,7 +285,7 @@ fn equip_panel(ui: &Ui, d: &UiData, g: &Group, info: &items::Info) {
         return;
     }
     let it = g.rep;
-    if info.kind == "Great Rune" && ui.button_with_size("Equip as Great Rune", [200.0, 30.0]) { equip::request(Slot::Goods(equip::GREAT_RUNE), Some(it.handle)); }
+    if info.kind == "Great Rune" && ui.button_with_size("Equip as Great Rune", [200.0 * super::em(ui), 30.0]) { equip::request(Slot::Goods(equip::GREAT_RUNE), Some(it.handle)); }
     // A talisman can only be worn once.
     let worn_talisman = info.cat == Cat::Talisman && it.equipped.is_some();
     if !worn_talisman {
@@ -325,7 +323,7 @@ fn weapon(ui: &Ui, d: &UiData, it: &InvItem, w: &items::Weapon) {
         ui.table_next_column();
         for k in (0..5).filter(|k| ar[*k] > 0.0) {
             ui.text_colored(DIM, items::ELEMENTS[k]);
-            ui.same_line_with_pos(ui.cursor_pos()[0] + 100.0);
+            ui.same_line_with_pos(ui.cursor_pos()[0] + 100.0 * super::em(ui));
             ui.text(format!("{:.0}", ar[k]));
         }
         ui.table_next_column();
@@ -334,15 +332,16 @@ fn weapon(ui: &Ui, d: &UiData, it: &InvItem, w: &items::Weapon) {
             if sc <= 0.0 && w.req[k] == 0 { continue; }
             let x = ui.cursor_pos()[0];
             ui.text_colored(DIM, items::STATS[k]);
-            ui.same_line_with_pos(x + 44.0);
+            ui.same_line_with_pos(x + 44.0 * super::em(ui));
             if sc > 0.0 { ui.text(items::grade(sc)); } else { ui.text_disabled("-"); }
             if w.req[k] > 0 {
-                ui.same_line_with_pos(x + 84.0);
+                ui.same_line_with_pos(x + 84.0 * super::em(ui));
                 let ok = d.stats[k] >= w.req[k] as u32;
                 ui.text_colored(if ok { DIM } else { red }, format!("needs {}", w.req[k]));
             }
         }
     }
+    facts(ui, w);
     // Upgrade: stones for the next level, against what you own (carried + chest).
     if max > 0 && w.level < max {
         let have = |n: &str| d.items.iter().filter(|i| &*i.name == n).map(|i| i.qty).sum::<u32>();
@@ -353,6 +352,33 @@ fn weapon(ui: &Ui, d: &UiData, it: &InvItem, w: &items::Weapon) {
         ui.text_colored(if ok { [0.6, 0.85, 0.55, 1.0] } else { DIM }, format!("To +{}: {}", w.level + 1, need.join(", ")));
     }
     ui.dummy([0.0, 4.0]);
+}
+
+/// Damage types, status buildup, guard and critical, as a quiet key/value list.
+fn facts(ui: &Ui, w: &items::Weapon) {
+    let e = super::em(ui);
+    let row = |k: &str, v: &str| {
+        let x = ui.cursor_pos()[0];
+        ui.text_colored(DIM, k);
+        ui.same_line_with_pos(x + 92.0 * e);
+        ui.text(v);
+    };
+    ui.dummy([0.0, 4.0 * e]);
+    if !w.hits.is_empty() { row("Damage", &w.hits); }
+    if !w.status.is_empty() { row("Status", &w.status.iter().map(|(n, v)| format!("{n} {v}")).collect::<Vec<_>>().join(", ")); }
+    let g = w.guard;
+    if g[0] > 0.0 {
+        row("Guard", &format!("{:.0}% physical, boost {:.0}", g[0], g[5]));
+        if ui.is_item_hovered() {
+            super::tip(ui, &format!("Damage blocked\nPhysical {:.0}%  Magic {:.0}%  Fire {:.0}%\nLightning {:.0}%  Holy {:.0}%\nGuard boost {:.0}: higher means less stamina lost per block", g[0], g[1], g[2], g[3], g[4], g[5]));
+        }
+    }
+    if w.crit != 100 { row("Critical", &w.crit.to_string()); }
+}
+
+/// One line for compact places: "Standard / Pierce, Bleed 55".
+pub(super) fn weapon_line(w: &items::Weapon) -> String {
+    std::iter::once(w.hits.clone()).filter(|h| !h.is_empty()).chain(w.status.iter().map(|(n, v)| format!("{n} {v}"))).collect::<Vec<_>>().join(", ")
 }
 
 fn armor(ui: &Ui, d: &UiData, it: &InvItem, info: &items::Info, a: &items::Armor) {

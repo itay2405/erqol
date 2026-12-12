@@ -33,10 +33,7 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP | imgui::TableFlags::PAD_OUTER_X;
     let Some(_t) = ui.begin_table_with_flags("collect", 4, flags) else { return };
     ui.table_setup_scroll_freeze(0, 1);
-    for (c, wt) in [("Item", 0.40), ("Found", 0.12), ("", 0.26), ("Nearest", 0.22)] {
-        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: wt, ..imgui::TableColumnSetup::new(c) });
-    }
-    ui.table_headers_row();
+    super::head(ui, &[("Item", 0.40), ("Found", 0.12), ("", 0.26), ("Nearest", 0.22)]);
     for (name, what) in LIST {
         let spots: Vec<&Place> = d.places.iter().filter(|p| p.kind == Kind::Item && &*p.name == *name).collect();
         if spots.is_empty() { continue; }

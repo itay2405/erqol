@@ -113,7 +113,7 @@ fn picker(ui: &Ui, d: &UiData, g: &mut GearState) {
     if std::mem::take(&mut g.open_pick) { ui.open_popup("pick_item"); }
     ui.popup("pick_item", || {
         ui.text_colored(GOLD, format!("Choose for {}", equip::label(slot)));
-        ui.set_next_item_width(460.0);
+        ui.set_next_item_width(460.0 * super::em(ui));
         if ui.is_window_appearing() { ui.set_keyboard_focus_here(); }
         ui.input_text("##pq", &mut g.pick_q).hint("Filter...").build();
         let q = g.pick_q.to_lowercase();
@@ -123,7 +123,7 @@ fn picker(ui: &Ui, d: &UiData, g: &mut GearState) {
         let here = equip::label(slot);
         list.sort_by(|a, b| (a.equipped != Some(here)).cmp(&(b.equipped != Some(here))).then(a.name.cmp(&b.name)));
         let stats = d.stats;
-        ui.child_window("pick_list").size([460.0, 340.0]).build(|| {
+        ui.child_window("pick_list").size([460.0 * super::em(ui), 340.0 * super::em(ui)]).build(|| {
             if in_slot(d, slot).is_some() && ui.selectable("(empty this slot)") { equip::request(slot, None); ui.close_current_popup(); }
             for it in &list {
                 let x = it.info.as_deref().unwrap();
@@ -174,15 +174,16 @@ pub fn equipment(ui: &Ui, st: &mut UiState, d: &UiData) {
     let g = &mut st.storage.gear;
     let gs = |v: &[u32], tag: &str| v.iter().enumerate().map(|(k, n)| (Slot::Gear(*n), format!("{tag} {}", k + 1))).collect::<Vec<_>>();
     let w = ui.content_region_avail()[0];
-    ui.child_window("eq_left").size([w * 0.5 - 6.0, -60.0]).build(|| {
+    let hh = ui.content_region_avail()[1] - 60.0 * super::em(ui);
+    ui.child_window("eq_left").size([w * 0.5 - 14.0 * super::em(ui), hh]).build(|| {
         row(ui, d, g, "Right hand", &gs(&equip::RIGHT, "R"), 3);
         row(ui, d, g, "Left hand", &gs(&equip::LEFT, "L"), 3);
         row(ui, d, g, "Arrows and bolts", &[(Slot::Gear(6), "Arrows 1".into()), (Slot::Gear(8), "Arrows 2".into()), (Slot::Gear(7), "Bolts 1".into()), (Slot::Gear(9), "Bolts 2".into())], 4);
         row(ui, d, g, "Armor", &[(Slot::Gear(equip::HEAD), "Head".into()), (Slot::Gear(equip::CHEST), "Chest".into()), (Slot::Gear(equip::ARMS), "Arms".into()), (Slot::Gear(equip::LEGS), "Legs".into())], 2);
         row(ui, d, g, "Talismans", &gs(&equip::TALISMANS[..d.talisman_slots.clamp(1, 4)], "Talisman"), 2);
     });
-    ui.same_line_with_spacing(0.0, 12.0);
-    ui.child_window("eq_right").size([0.0, -60.0]).build(|| {
+    super::vdiv(ui, hh);
+    ui.child_window("eq_right").size([0.0, hh]).build(|| {
         let gd = |v: &[u32], tag: &str| v.iter().enumerate().map(|(k, n)| (Slot::Goods(*n), format!("{tag} {}", k + 1))).collect::<Vec<_>>();
         row(ui, d, g, "Quick items", &gd(&equip::QUICK, "Quick"), 2);
         row(ui, d, g, "Pouch", &gd(&equip::POUCH, "Pouch"), 2);
@@ -198,7 +199,7 @@ pub fn loadouts(ui: &Ui, st: &mut UiState, d: &UiData) {
     let g = &mut st.storage.gear;
     let all = g.loadouts.get_or_insert_with(load_all);
     ui.text_disabled("Save what you're wearing, put it all back on with one click.");
-    ui.set_next_item_width(320.0);
+    ui.set_next_item_width(320.0 * super::em(ui));
     ui.input_text("##ln", &mut g.new_name).hint("Name, e.g. Boss bleed build").build();
     ui.same_line();
     let name = g.new_name.trim().to_string();
@@ -256,7 +257,7 @@ pub fn loadouts(ui: &Ui, st: &mut UiState, d: &UiData) {
 pub fn optimizer(ui: &Ui, st: &mut UiState, d: &UiData) {
     let g = &mut st.storage.gear;
     ui.text_disabled("The best armor you carry for what you care about, within the roll you want.");
-    ui.set_next_item_width(240.0);
+    ui.set_next_item_width(240.0 * super::em(ui));
     if let Some(_c) = ui.begin_combo("Maximize", items::GOALS[g.goal]) {
         for (k, n) in items::GOALS.iter().enumerate() {
             if ui.selectable_config(n).selected(g.goal == k).build() { g.goal = k; g.result = None; }
@@ -278,7 +279,7 @@ pub fn optimizer(ui: &Ui, st: &mut UiState, d: &UiData) {
     let pieces: [Vec<items::Piece>; 4] = cats.map(|c| d.items.iter().filter(|i| !i.storage)
         .filter_map(|i| i.info.as_ref().filter(|x| x.cat == c).and_then(|x| x.armor.as_ref().map(|a| items::Piece { handle: i.handle, weight: x.weight, absorb: a.absorb, poise: a.poise })))
         .collect());
-    if ui.button_with_size("Find the best set", [200.0, 30.0]) {
+    if ui.button_with_size("Find the best set", [200.0 * super::em(ui), 30.0]) {
         g.result = items::best_armor(&pieces, budget.max(0.0), g.goal).map(|(set, s)| {
             let mut out = [None; 4];
             for k in 0..4 { out[k] = set[k].map(|i| pieces[k][i].handle); }
@@ -304,7 +305,7 @@ pub fn optimizer(ui: &Ui, st: &mut UiState, d: &UiData) {
     }
     load_bar(ui, other + weight, d.max_load);
     let differs = (0..4).any(|k| set[k] != in_slot(d, Slot::Gear(armor_slots[k])).map(|i| i.handle));
-    if differs && ui.button_with_size("Wear this set", [200.0, 30.0]) {
+    if differs && ui.button_with_size("Wear this set", [200.0 * super::em(ui), 30.0]) {
         for k in 0..4 {
             let slot = Slot::Gear(armor_slots[k]);
             if set[k] != in_slot(d, slot).map(|i| i.handle) { equip::request(slot, set[k]); }

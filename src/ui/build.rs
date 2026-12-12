@@ -6,7 +6,7 @@ use std::{collections::HashMap, sync::{Mutex, OnceLock}};
 use eldenring::cs::ItemCategory as C;
 use serde::Deserialize;
 
-use super::imgui::{TreeNodeFlags, Ui};
+use super::imgui::{ImColor32, TreeNodeFlags, Ui};
 use super::{dist_label, hud, UiState, Waypoint, DIM, DONE, GOLD};
 use crate::{items, world::{GPos, Kind, UiData}};
 
@@ -18,6 +18,8 @@ struct Build {
     id: String,
     name: String,
     spec: String,
+    /// S to D: how strong the build is in the current meta.
+    tier: String,
     style: String,
     #[serde(rename = "final")]
     fin: [u32; 8],
@@ -172,7 +174,7 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     if db.build.is_empty() { ui.text_disabled("No build data."); return; }
     if let Some(v) = super::DEV_BUILD.lock().unwrap().take() {
         match v.parse::<usize>() {
-            Ok(n) => { st.build.picking = true; st.build.spec = n.min(4); }
+            Ok(n) => { st.build.picking = true; st.build.spec = n.min(5); }
             Err(_) => { st.build.picking = false; choose(&d.char_name, &v); st.build.view = Some(v); }
         }
     }
@@ -183,79 +185,120 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
         Some(b) if !st.build.picking => {
             if ui.button("\u{25c0}  Change build") {
                 st.build.picking = true;
-                st.build.spec = SPECS.iter().position(|s| *s == b.spec).unwrap_or(0);
+                st.build.spec = 0;
             }
             let t = targets(b);
             let cur = current(d, b, &t);
             ui.dummy([0.0, 4.0]);
             let h = ui.content_region_avail()[1];
-            let lw = (ui.content_region_avail()[0] * 0.34).max(330.0);
+            let lw = (ui.content_region_avail()[0] * 0.34).max(330.0 * super::em(ui));
             ui.child_window("build_side").size([lw, h]).build(|| side(ui, d, b, &t, cur));
-            ui.same_line_with_spacing(0.0, 14.0);
+            super::vdiv(ui, h);
             ui.child_window("build_path").size([0.0, h]).build(|| path(ui, st, d, b, cur));
         }
         _ => picker(ui, st, d, b.map(|b| b.id.as_str())),
     }
 }
 
+const TIERS: [(&str, [u8; 3], &str); 5] = [
+    ("S", [255, 112, 112], "The strongest builds right now"),
+    ("A", [255, 170, 92], "Excellent, close to the top"),
+    ("B", [236, 206, 98], "Solid and fun; beats the whole game"),
+    ("C", [140, 200, 120], "Niche or harder to play"),
+    ("D", [120, 160, 222], "For fun"),
+];
+
+/// Tier list (like the big build sites): one row per tier, a coloured letter on the left and the
+/// builds as compact tiles; the description is on hover. Filter by main attribute on top.
 fn picker(ui: &Ui, st: &mut UiState, d: &UiData, cur: Option<&str>) {
     let db = db();
-    let labels: Vec<String> = SPECS.iter().map(|s| format!("{s} {}", db.build.iter().filter(|b| b.spec == *s).count())).collect();
+    let e = super::em(ui);
+    let mut labels = vec![format!("All {}", db.build.len())];
+    labels.extend(SPECS.iter().map(|s| format!("{s} {}", db.build.iter().filter(|b| b.spec == *s).count())));
     let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
-    if let Some(k) = super::seg(ui, "spec", &lr, st.build.spec) { st.build.spec = k; }
+    if let Some(k) = super::seg(ui, "spec", &lr, st.build.spec.min(5)) { st.build.spec = k; }
     if cur.is_some() {
-        super::align_right(ui, 150.0);
-        if ui.button_with_size("Back to my build", [150.0, 0.0]) { st.build.picking = false; }
+        super::align_right(ui, 150.0 * e);
+        if ui.button_with_size("Back to my build", [150.0 * e, 0.0]) { st.build.picking = false; }
     }
-    ui.dummy([0.0, 4.0]);
-    ui.child_window("build_cards").build(|| {
-        let gap = 10.0;
-        let ch = 104.0;
-        let cw = ((ui.content_region_avail()[0] - 2.0 * gap) / 3.0).floor();
-        let list: Vec<&Build> = db.build.iter().filter(|b| b.spec == SPECS[st.build.spec.min(4)]).collect();
-        for (k, b) in list.iter().enumerate() {
-            if k % 3 != 0 { ui.same_line_with_spacing(0.0, gap); }
+    ui.dummy([0.0, 6.0 * e]);
+    let spec = st.build.spec.min(5);
+    ui.child_window("build_tiers").build(|| {
+        let lh = ui.text_line_height();
+        let (gap, label_w) = (8.0 * e, 54.0 * e);
+        let th = lh * 2.0 + 18.0 * e;
+        let avail = ui.content_region_avail()[0] - label_w - 12.0 * e;
+        let per = ((avail + gap) / (190.0 * e + gap)).floor().max(1.0);
+        let tw = ((avail - gap * (per - 1.0)) / per).floor();
+        let dl = ui.get_window_draw_list();
+        for (t, col, what) in TIERS {
+            let list: Vec<&Build> = db.build.iter().filter(|b| b.tier == t && (spec == 0 || b.spec == SPECS[spec - 1])).collect();
+            if list.is_empty() { continue; }
+            let rows = (list.len() as f32 / per).ceil();
+            let row_h = rows * th + (rows - 1.0) * gap;
             let p = ui.cursor_screen_pos();
-            if ui.invisible_button(format!("##card{}", b.id), [cw, ch]) {
-                st.build.view = Some(b.id.clone());
-                st.build.picking = false;
-                choose(&d.char_name, &b.id);
-            }
-            let hov = ui.is_item_hovered();
-            let mine = cur == Some(b.id.as_str());
-            let dl = ui.get_window_draw_list();
-            dl.add_rect(p, [p[0] + cw, p[1] + ch], hud::c(if hov { [34, 34, 38] } else { [26, 26, 30] }, 1.0)).filled(true).rounding(8.0).build();
-            dl.add_rect(p, [p[0] + cw, p[1] + ch], if mine { hud::c(hud::GOLD, 0.9) } else if hov { hud::c([255, 255, 255], 0.16) } else { hud::c([255, 255, 255], 0.06) }).rounding(8.0).thickness(if mine { 1.5 } else { 1.0 }).build();
-            let lh = ui.text_line_height();
-            let main = b.items.first().map(|s| s.split('@').next().unwrap_or(s)).unwrap_or("");
-            let dlc = b.items.first().and_then(|r| infos().get(r.as_str())).is_some_and(|i| i.stage == 5);
-            let txt = |x: f32, y: f32, c: [u8; 3], t: &str| dl.add_text([p[0] + x, p[1] + y], hud::c(c, 1.0), t);
+            // Row band and the tier letter.
+            let x1 = ui.window_pos()[0] + ui.window_content_region_max()[0];
+            dl.add_rect([p[0], p[1] - 6.0 * e], [x1, p[1] + row_h + 6.0 * e], ImColor32::from_rgba(255, 255, 255, 6)).filled(true).rounding(10.0 * e).build();
+            dl.add_rect([p[0], p[1] - 6.0 * e], [p[0] + label_w, p[1] + row_h + 6.0 * e], hud::c(col, 0.9)).filled(true).rounding(10.0 * e).build();
             {
-                let _f = super::SANS.get()[1].map(|f| ui.push_font(f));
-                txt(14.0, 10.0, hud::GOLD, &b.name);
+                let _f = super::fonts()[2].map(|f| ui.push_font(f));
+                let ts = ui.calc_text_size(t);
+                dl.add_text([p[0] + (label_w - ts[0]) * 0.5, p[1] + (th - ts[1]) * 0.5], ImColor32::from_rgb(24, 22, 20), t);
             }
-            if mine { let w = ui.calc_text_size("Current")[0]; txt(cw - w - 14.0, 10.0, [140, 196, 120], "Current"); }
-            txt(14.0, 10.0 + lh, [150, 150, 158], &format!("{main}{}", if dlc { "  \u{b7}  DLC" } else { "" }));
-            let lines = hud::wrap_px(ui, &b.style, cw - 28.0);
-            for (j, l) in lines.iter().take(2).enumerate() {
-                let l = if j == 1 && lines.len() > 2 { format!("{}...", l.trim_end()) } else { l.to_string() };
-                txt(14.0, 18.0 + lh * (2 + j) as f32, [200, 198, 192], &l);
+            ui.set_cursor_screen_pos([p[0] + label_w + 12.0 * e, p[1]]);
+            let x0 = ui.cursor_pos()[0];
+            for (k, b) in list.iter().enumerate() {
+                if k as f32 % per != 0.0 { ui.same_line_with_spacing(0.0, gap); } else if k > 0 { ui.set_cursor_pos([x0, ui.cursor_pos()[1] + gap - ui.clone_style().item_spacing[1]]); }
+                let q = ui.cursor_screen_pos();
+                if ui.invisible_button(format!("##tile{}", b.id), [tw, th]) {
+                    st.build.view = Some(b.id.clone());
+                    st.build.picking = false;
+                    choose(&d.char_name, &b.id);
+                }
+                let hov = ui.is_item_hovered();
+                let mine = cur == Some(b.id.as_str());
+                dl.add_rect(q, [q[0] + tw, q[1] + th], hud::c(if hov { [40, 40, 45] } else { [27, 27, 31] }, 1.0)).filled(true).rounding(8.0 * e).build();
+                let border = if mine { hud::c(hud::GOLD, 0.95) } else if hov { hud::c(col, 0.7) } else { hud::c([255, 255, 255], 0.06) };
+                dl.add_rect(q, [q[0] + tw, q[1] + th], border).rounding(8.0 * e).thickness(if mine { 1.6 } else { 1.0 }).build();
+                // Attribute colour strip on the left edge.
+                let sc = spec_col(&b.spec);
+                dl.add_rect([q[0] + 1.0, q[1] + 10.0 * e], [q[0] + 4.0 * e, q[1] + th - 10.0 * e], hud::c(sc, 0.9)).filled(true).rounding(2.0).build();
+                let main = b.items.first().map(|s| s.split('@').next().unwrap_or(s)).unwrap_or("");
+                let fit = |t: &str, w: f32| { let mut s = t.to_string(); while s.len() > 1 && ui.calc_text_size(&s)[0] > w { s.pop(); } if s.len() < t.len() { s.pop(); s += "..."; } s };
+                {
+                    let _f = super::fonts()[1].map(|f| ui.push_font(f));
+                    dl.add_text([q[0] + 14.0 * e, q[1] + 8.0 * e], hud::c([238, 234, 226], 1.0), fit(&b.name, tw - 24.0 * e));
+                }
+                dl.add_text([q[0] + 14.0 * e, q[1] + 10.0 * e + lh], hud::c([140, 140, 150], 1.0), fit(main, tw - 24.0 * e));
+                if mine { dl.add_circle([q[0] + tw - 12.0 * e, q[1] + 12.0 * e], 4.0 * e, hud::c(hud::GOLD, 1.0)).filled(true).build(); }
+                if hov {
+                    ui.tooltip(|| {
+                        let _w = ui.push_text_wrap_pos_with_pos(ui.current_font_size() * 24.0);
+                        { let _f = super::fonts()[1].map(|f| ui.push_font(f)); ui.text_colored(GOLD, &b.name); }
+                        ui.text_colored([sc[0] as f32 / 255.0, sc[1] as f32 / 255.0, sc[2] as f32 / 255.0, 1.0], format!("{}  \u{b7}  {t} tier", b.spec));
+                        ui.text(&b.style);
+                        let dlc = b.items.first().and_then(|r| infos().get(r.as_str())).is_some_and(|i| i.stage == 5);
+                        ui.text_disabled(format!("Main weapon: {main}{}", if dlc { " (Shadow of the Erdtree)" } else { "" }));
+                        ui.text_disabled(format!("Final level {}  \u{b7}  click to follow this build", b.fin.iter().sum::<u32>().saturating_sub(79)));
+                    });
+                }
             }
-            if hov {
-                ui.tooltip(|| {
-                    let _w = ui.push_text_wrap_pos_with_pos(ui.calc_text_size("M")[0] * 34.0);
-                    ui.text_colored(GOLD, &b.name);
-                    ui.text(&b.style);
-                    ui.text_disabled(format!("Final: level {}", b.fin.iter().sum::<u32>().saturating_sub(79)));
-                });
-            }
-            if k % 3 == 2 { ui.dummy([0.0, gap - 8.0]); }
+            ui.set_cursor_screen_pos([p[0], p[1] + row_h + 18.0 * e]);
+            if ui.is_mouse_hovering_rect([p[0], p[1]], [p[0] + label_w, p[1] + row_h]) { super::tip(ui, what); }
         }
+        ui.dummy([0.0, 4.0]);
+        ui.text_disabled("Tiers follow community tier lists (patch 1.14 to 1.17). Every build here can finish the game.");
     });
 }
 
+/// Colour per main attribute (tile strip and hover).
+fn spec_col(s: &str) -> [u8; 3] {
+    match s { "Strength" => [222, 120, 90], "Dexterity" => [120, 200, 150], "Intelligence" => [110, 160, 240], "Faith" => [240, 210, 120], _ => [200, 90, 110] }
+}
+
 fn side(ui: &Ui, d: &UiData, b: &'static Build, t: &[[u32; 8]], cur: usize) {
-    { let _f = super::SANS.get()[1].map(|f| ui.push_font(f)); ui.text_colored(GOLD, &b.name); }
+    { let _f = super::fonts()[1].map(|f| ui.push_font(f)); ui.text_colored(GOLD, &b.name); }
     ui.text_disabled(&b.spec);
     { let _c = ui.push_style_color(super::imgui::StyleColor::Text, DIM); ui.text_wrapped(&b.style); }
     ui.dummy([0.0, 6.0]);
@@ -356,6 +399,8 @@ fn item(ui: &Ui, st: &mut UiState, d: &UiData, b: &Build, g: &[Gear], it: &Gear,
         let max = w.rates.len().saturating_sub(1);
         let to = if max == 10 { ((up as f32) / 2.5).round() as usize } else { up }.min(max);
         let ar = |l: usize| items::attack(w, l, d.stats, false).iter().sum::<f32>();
+        let facts = super::storage::weapon_line(w);
+        if !facts.is_empty() { ui.text_disabled(&facts); }
         match have {
             Some(lv) if (lv as usize) < to => {
                 let cost = items::upgrade_cost(max, lv as usize, to);
@@ -397,6 +442,7 @@ mod tests {
         for s in SPECS { assert!(db.build.iter().filter(|b| b.spec == s).count() >= 20, "{s}"); }
         for b in &db.build {
             assert!(SPECS.contains(&b.spec.as_str()), "{}", b.id);
+            assert!(TIERS.iter().any(|t| t.0 == b.tier), "{}: tier {}", b.id, b.tier);
             // Every item resolves to a stage, a kind and a source.
             assert_eq!(gear(b).len(), b.items.len() + b.temp.len(), "{}: missing build_items rows", b.id);
             for g in gear(b) { assert!(g.info.stage < db.stage.len() && !g.info.get.is_empty(), "{} {}", b.id, g.name); }

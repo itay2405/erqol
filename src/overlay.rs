@@ -74,11 +74,20 @@ const SERIF_BOLD: [&str; 4] = ["GARABD.TTF", "palab.ttf", "georgiab.ttf", "segoe
 /// Arrows, geometric shapes and check marks (from Segoe UI Symbol), merged into every font.
 static SYMBOLS: [u32; 9] = [0x2190, 0x21FF, 0x2500, 0x25FF, 0x2600, 0x26FF, 0x2700, 0x27BF, 0];
 
+/// Segoe MDL2 icons used by the mod manager (pairs of first/last codepoint, 0-terminated).
+static ICONS: [u32; 35] = [0xE707, 0xE707, 0xE711, 0xE711, 0xE713, 0xE713, 0xE721, 0xE721, 0xE73E, 0xE73E, 0xE762, 0xE762, 0xE765, 0xE765,
+    0xE7B8, 0xE7BA, 0xE7C1, 0xE7C1, 0xE80A, 0xE80A, 0xE816, 0xE816, 0xE8EC, 0xE8EC, 0xE90F, 0xE90F, 0xE945, 0xE946, 0xE734, 0xE735, 0xE81D, 0xE81D, 0xE8A1, 0xE8A1, 0];
+
 fn read_font(f: &str) -> Option<&'static [u8]> {
     std::fs::read(format!("C:\\Windows\\Fonts\\{f}")).ok().map(|b| &*Box::leak(b.into_boxed_slice()))
 }
 
-pub(crate) fn load_font(ctx: &mut Context, files: &[&str], size: f32) -> Option<FontId> {
+pub(crate) fn load_font(ctx: &mut Context, files: &[&str], size: f32) -> Option<FontId> { load(ctx, files, size, false) }
+
+/// Mod manager font: like load_font, plus the icons.
+pub(crate) fn load_ui_font(ctx: &mut Context, files: &[&str], size: f32) -> Option<FontId> { load(ctx, files, size, true) }
+
+fn load(ctx: &mut Context, files: &[&str], size: f32, icons: bool) -> Option<FontId> {
     let data = files.iter().find_map(|f| read_font(f))?;
     let config = imgui::FontConfig { oversample_h: 3, oversample_v: 2, rasterizer_multiply: 1.15, ..Default::default() };
     let mut src = vec![FontSource::TtfData { data, size_pixels: size, config: Some(config) }];
@@ -86,7 +95,18 @@ pub(crate) fn load_font(ctx: &mut Context, files: &[&str], size: f32) -> Option<
         let glyph_ranges = imgui::FontGlyphRanges::from_slice(&SYMBOLS);
         src.push(FontSource::TtfData { data: sym, size_pixels: size * 0.9, config: Some(imgui::FontConfig { glyph_ranges, oversample_h: 2, ..Default::default() }) });
     }
+    if let Some(ic) = read_font("segmdl2.ttf").filter(|_| icons) {
+        let glyph_ranges = imgui::FontGlyphRanges::from_slice(&ICONS);
+        // Icons sit a little low in MDL2; nudge them onto the text's centre line.
+        src.push(FontSource::TtfData { data: ic, size_pixels: size * 0.95, config: Some(imgui::FontConfig { glyph_ranges, oversample_h: 2, glyph_offset: [0.0, size * 0.12], ..Default::default() }) });
+    }
     Some(ctx.fonts().add_font(&src))
+}
+
+/// Every mod manager text size, preloaded so the size setting switches instantly.
+pub(crate) fn load_ui_fonts(ctx: &mut Context) {
+    let v = crate::ui::FONT_SIZES.iter().map(|&px| [load_ui_font(ctx, &SANS, px), load_ui_font(ctx, &SANS_SEMI, px), load_ui_font(ctx, &SANS_SEMI, (px * 1.35).round())]).collect();
+    crate::ui::FONTS.with(|f| *f.borrow_mut() = v);
 }
 
 /// The game's HP tag coordinates are in its 1920x1080 UI space. With the ultrawide patch the UI may
@@ -110,7 +130,7 @@ pub(crate) fn theme(ctx: &mut Context) {
     st.tab_rounding = 5.0;
     st.scrollbar_rounding = 6.0;
     st.frame_padding = [10.0, 4.0];
-    st.cell_padding = [8.0, 5.0];
+    st.cell_padding = [8.0, 6.0];
     st.window_padding = [14.0, 12.0];
     st.item_spacing = [8.0, 6.0];
     st.item_inner_spacing = [6.0, 4.0];
@@ -161,7 +181,7 @@ pub(crate) fn theme(ctx: &mut Context) {
     set(st, C::ResizeGrip, [1.0, 1.0, 1.0, 0.06]);
     set(st, C::ResizeGripHovered, tint(0.5));
     set(st, C::ResizeGripActive, gold);
-    set(st, C::TableHeaderBg, [0.10, 0.10, 0.11, 1.0]);
+    set(st, C::TableHeaderBg, [0.0, 0.0, 0.0, 0.0]);
     set(st, C::TableBorderStrong, [1.0, 1.0, 1.0, 0.08]);
     set(st, C::TableBorderLight, [1.0, 1.0, 1.0, 0.05]);
     set(st, C::TableRowBgAlt, [1.0, 1.0, 1.0, 0.02]);
@@ -179,7 +199,7 @@ impl ImguiRenderLoop for Overlay {
         let _ui_font = load_font(ctx, &SERIF, 21.0); // first font = imgui default (journal, tracker, minimap)
         self.small = load_font(ctx, &SERIF, (h / 62.0).round());
         // Clean sans-serif for the mod manager window (the HUD keeps the game's serif).
-        crate::ui::SANS.set([load_font(ctx, &SANS, 17.0), load_font(ctx, &SANS_SEMI, 17.0), load_font(ctx, &SANS_SEMI, 22.0)]);
+        load_ui_fonts(ctx);
         theme(ctx);
         self.big = load_font(ctx, &SERIF_BOLD, (h / 34.0).round());
     }

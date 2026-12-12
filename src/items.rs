@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::{Arc, Mutex, OnceLock}};
 
 use eldenring::cs::{
     AttackElementCorrectParam, CalcCorrectGraph, EquipParamAccessory, EquipParamGem, EquipParamGoods, EquipParamProtector, EquipParamWeapon, ItemCategory as C,
-    Magic, ReinforceParamWeapon, SoloParamRepository,
+    Magic, NpcParam, ReinforceParamWeapon, SoloParamRepository, SpEffectParam,
 };
 use fromsoftware_shared::FromStatic;
 
@@ -37,6 +37,14 @@ pub struct Weapon {
     /// Per upgrade level: attack rate per element, scaling rate per stat.
     pub rates: Vec<([f32; 5], [f32; 5])>,
     pub level: usize,
+    /// Damage types its attacks deal, e.g. "Standard / Pierce".
+    pub hits: String,
+    /// Status buildup per hit at this upgrade level (name, amount), before arcane scaling.
+    pub status: Vec<(&'static str, i32)>,
+    /// Guard: physical, magic, fire, lightning, holy damage blocked (%), then guard boost.
+    pub guard: [f32; 6],
+    /// Critical (riposte and backstab) multiplier, 100 = normal.
+    pub crit: i32,
 }
 
 pub struct Armor { pub absorb: [f32; 8], pub resist: [u16; 4], pub poise: f32 }
@@ -113,6 +121,40 @@ pub fn info(raw: u32, cat: C, param: u32) -> Option<Arc<Info>> {
     Some(i)
 }
 
+/// A boss's damage negation (%, ABSORB order; negative = takes extra) and status resistance
+/// (STATUS order; 999 = immune), from its NpcParam row. Base values: NG+ and area scaling come on top.
+pub struct Boss { pub absorb: [f32; 8], pub resist: [u16; 7] }
+pub const STATUS: [&str; 7] = ["Poison", "Scarlet rot", "Bleed", "Frost", "Sleep", "Madness", "Death blight"];
+static BOSSES: Mutex<Option<HashMap<u32, Option<Arc<Boss>>>>> = Mutex::new(None);
+
+pub fn boss(id: u32) -> Option<Arc<Boss>> {
+    let mut g = BOSSES.lock().unwrap();
+    let cache = g.get_or_insert_with(HashMap::new);
+    if let Some(b) = cache.get(&id) { return b.clone(); }
+    let repo = unsafe { SoloParamRepository::instance() }.ok()?;
+    let npc = include_str!("../data/boss_npc.tsv").lines().find_map(|l| l.split_once('\t').filter(|(a, _)| a.parse() == Ok(id)).and_then(|(_, b)| b.parse::<u32>().ok()));
+    let b = npc.and_then(|n| repo.get::<NpcParam>(n)).map(|r| {
+        let a = |x: f32| ((1.0 - x) * 100.0).round();
+        Arc::new(Boss {
+            absorb: [a(r.neutral_damage_cut_rate()), a(r.blow_damage_cut_rate()), a(r.slash_damage_cut_rate()), a(r.thrust_damage_cut_rate()),
+                a(r.magic_damage_cut_rate()), a(r.fire_damage_cut_rate()), a(r.thunder_damage_cut_rate()), a(r.dark_damage_cut_rate())],
+            resist: [r.resist_poison(), r.resist_desease(), r.resist_blood(), r.resist_freeze(), r.resist_sleep(), r.resist_madness(), r.resist_curse()],
+        })
+    });
+    cache.insert(id, b.clone());
+    b
+}
+
+impl Boss {
+    /// What hurts it most: damage types it takes extra from (or its lowest negation), and statuses that build up fast.
+    pub fn weak(&self) -> Vec<&'static str> {
+        let low = self.absorb.iter().copied().fold(f32::MAX, f32::min);
+        let mut v: Vec<&str> = (0..8).filter(|&k| self.absorb[k] < 0.0 || (low < 10.0 && self.absorb[k] == low && low < self.absorb[0])).map(|k| ABSORB[k]).collect();
+        v.extend((0..7).filter(|&k| self.resist[k] < 200).map(|k| STATUS[k]));
+        v
+    }
+}
+
 fn load_graphs(repo: &SoloParamRepository) {
     if GRAPHS.get().is_some() { return; }
     let m: HashMap<u8, Graph> = repo.rows::<CalcCorrectGraph>().filter(|(id, _)| *id < 256).map(|(id, r)| (id as u8, [
@@ -159,6 +201,19 @@ fn build(repo: &SoloParamRepository, cat: C, param: u32) -> Option<Info> {
                 [r.physics_atk_rate(), r.magic_atk_rate(), r.fire_atk_rate(), r.thunder_atk_rate(), r.dark_atk_rate()],
                 [r.correct_strength_rate(), r.correct_agility_rate(), r.correct_magic_rate(), r.correct_faith_rate(), r.correct_luck_rate()],
             ))).collect();
+            let hits = [(w.is_normal_attack_type(), "Standard"), (w.is_blow_attack_type(), "Strike"), (w.is_slash_attack_type(), "Slash"), (w.is_thrust_attack_type(), "Pierce")]
+                .iter().filter(|h| h.0).map(|h| h.1).collect::<Vec<_>>().join(" / ");
+            // Status effects: the weapon's SpEffects, shifted by the upgrade level's offsets.
+            let off = repo.get::<ReinforceParamWeapon>(rt + level as u32).map(|r| [r.sp_effect_id1(), r.sp_effect_id2(), r.sp_effect_id3()]).unwrap_or([0; 3]);
+            let mut status = vec![];
+            for (k, id) in [w.sp_effect_behavior_id0(), w.sp_effect_behavior_id1(), w.sp_effect_behavior_id2()].into_iter().enumerate() {
+                if id <= 0 { continue; }
+                let Some(e) = repo.get::<SpEffectParam>((id + off[k] as i32) as u32).or_else(|| repo.get::<SpEffectParam>(id as u32)) else { continue };
+                for (n, v) in [("Bleed", e.blood_attack_power()), ("Poison", e.poizon_attack_power()), ("Scarlet rot", e.disease_attack_power()), ("Frost", e.freeze_attack_power()),
+                    ("Sleep", e.sleep_attack_power()), ("Madness", e.madness_attack_power()), ("Death blight", e.curse_attack_power())] {
+                    if v > 0 { status.push((n, v)); }
+                }
+            }
             if c != Cat::Ammo || w.attack_base_physics() > 0 {
                 i.weapon = Some(Weapon {
                     base: [w.attack_base_physics() as f32, w.attack_base_magic() as f32, w.attack_base_fire() as f32, w.attack_base_thunder() as f32, w.attack_base_dark() as f32],
@@ -168,6 +223,10 @@ fn build(repo: &SoloParamRepository, cat: C, param: u32) -> Option<Info> {
                     elem_stat,
                     level: level.min(rates.len().saturating_sub(1)),
                     rates,
+                    hits,
+                    status,
+                    guard: [w.phys_guard_cut_rate(), w.mag_guard_cut_rate(), w.fire_guard_cut_rate(), w.thun_guard_cut_rate(), w.dark_guard_cut_rate(), w.stamina_guard_def() as f32],
+                    crit: 100 + w.throw_atk_rate() as i32,
                 });
             }
             i
@@ -383,4 +442,15 @@ mod tests {
     }
     #[test]
     fn grades() { assert_eq!(grade(150.0), "A"); assert_eq!(grade(10.0), "E"); assert_eq!(grade(0.0), "-"); }
+}
+
+#[cfg(test)]
+mod boss_tests {
+    #[test]
+    fn weakness_picks_extra_damage_and_low_resist() {
+        let b = super::Boss { absorb: [10.0, 10.0, -10.0, 10.0, 20.0, 0.0, 20.0, 40.0], resist: [154, 154, 154, 999, 999, 999, 999] };
+        assert_eq!(b.weak(), vec!["Slash", "Poison", "Scarlet rot", "Bleed"]);
+        let c = super::Boss { absorb: [10.0, 10.0, 10.0, 10.0, 20.0, 0.0, 20.0, 40.0], resist: [999; 7] };
+        assert_eq!(c.weak(), vec!["Fire"]); // no extra damage: the lowest negation, if below physical
+    }
 }

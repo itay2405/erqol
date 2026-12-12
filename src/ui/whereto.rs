@@ -85,10 +85,7 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
     let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP | imgui::TableFlags::PAD_OUTER_X;
     let Some(_t) = ui.begin_table_with_flags("where", 5, flags) else { return };
     ui.table_setup_scroll_freeze(0, 1);
-    for (c, wt) in [("Region", 0.34), ("Levels", 0.12), ("Graces", 0.12), ("", 0.2), ("", 0.22)] {
-        ui.table_setup_column_with(imgui::TableColumnSetup { init_width_or_weight: wt, ..imgui::TableColumnSetup::new(c) });
-    }
-    ui.table_headers_row();
+    super::head(ui, &[("Region", 0.34), ("Levels", 0.12), ("Graces", 0.12), ("", 0.2), ("", 0.22)]);
     let mut last_dlc = false;
     for (k, (name, regs, lo, hi)) in REGIONS.iter().enumerate() {
         let dlc = *hi == 0;
@@ -118,7 +115,7 @@ pub fn tab(ui: &Ui, st: &mut UiState, d: &UiData) {
         ui.table_next_column();
         ui.text_disabled(format!("{found}/{}", g.len()));
         ui.table_next_column();
-        ui.text_colored(col, tag);
+        super::badge(ui, tag, col);
         ui.table_next_column();
         // Waypoint: the nearest grace you haven't found yet (or the nearest one when all are found).
         let me = d.player;

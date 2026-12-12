@@ -11,14 +11,28 @@ const WARN: [f32; 4] = [0.95, 0.55, 0.35, 1.0];
 pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
     let old = crate::cfg();
     let mut c = old.clone();
+    let sw = 260.0 * super::em(ui);
     ui.child_window("mods").build(|| {
+
+        section(ui, "This window");
+        ui.text("Text size");
+        ui.same_line();
+        let cur = super::FONT_SIZES.iter().position(|&f| f >= c.ui_font_size).unwrap_or(3);
+        let labels: Vec<String> = super::FONT_SIZES.iter().map(|f| format!("{f:.0}")).collect();
+        let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+        if let Some(k) = super::seg(ui, "fontsize", &lr, cur) { c.ui_font_size = super::FONT_SIZES[k]; }
+        note(ui, "Size of the text in this window (17 = default). The layout follows it.");
 
         section(ui, "Death & falling");
         ui.checkbox("No rune loss on death", &mut c.no_rune_loss);
+        if !c.no_rune_loss {
+            ui.checkbox("Warn when many runes are at risk (under the minimap)", &mut c.rune_reminder);
+            note(ui, "Shows when you carry enough for two level-ups or more.");
+        }
         ui.checkbox("No fall damage", &mut c.no_fall_damage);
         if c.no_fall_damage {
             ui.indent();
-            ui.set_next_item_width(260.0);
+            ui.set_next_item_width(sw);
             ui.slider_config("Deadly drop (bottomless pits)", 40.0, 400.0).display_format("%.0f m").build(&mut c.fall_pit_depth);
             ui.unindent();
         }
@@ -28,7 +42,7 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
         ui.checkbox("Ultrawide (no black bars)", &mut c.ultrawide);
         note(ui, "If the picture doesn't change, switch resolution once or restart.");
         let mut fps = c.fps_limit as i32;
-        ui.set_next_item_width(260.0);
+        ui.set_next_item_width(sw);
         if ui.slider("FPS limit (60 = game default)", 30, 240, &mut fps) { c.fps_limit = fps as u32; }
         note(ui, "Turn VSync off in the game's settings for limits above your monitor's refresh rate.");
         ui.checkbox("Full refresh rate in exclusive fullscreen", &mut c.unlock_fullscreen_refresh);
@@ -38,27 +52,27 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
         ui.checkbox("Auto-continue to your last save", &mut c.auto_continue);
         note(ui, "Skips the title screen and its pop-ups, from the next launch. Press any key during startup to stop it."); 
         let mut keep = c.save_backups as i32;
-        ui.set_next_item_width(260.0);
+        ui.set_next_item_width(sw);
         if ui.slider("Save backups to keep (0 = off)", 0, 50, &mut keep) { c.save_backups = keep as u32; }
         note(ui, "A copy of your save is made each launch, in the erqol\\save_backups folder.");
 
         section(ui, "Camera");
         ui.checkbox("No camera auto-rotate while moving", &mut c.disable_camera_auto_rotate);
         ui.checkbox("Lock-on with no target doesn't reset the camera", &mut c.disable_camera_reset);
-        ui.set_next_item_width(260.0);
+        ui.set_next_item_width(sw);
         ui.slider_config("Field of view", 0.8, 1.5).display_format("x%.2f").build(&mut c.fov_scale);
         note(ui, "1.00 = the game's own. Applies live.");
 
         section(ui, "Items");
         let mut m = c.stack_multiplier as i32;
-        ui.set_next_item_width(260.0);
+        ui.set_next_item_width(sw);
         if ui.slider("Stack size multiplier (1 = off)", 1, 10, &mut m) { c.stack_multiplier = m as u32; }
         note(ui, "Carry more of each consumable (up to 999). Flasks are not affected. Turning it back down keeps what you hold.");
 
         section(ui, "Low HP warning");
         ui.checkbox("Pulse the screen edges red when HP is low", &mut c.low_hp_warning);
         if c.low_hp_warning {
-            ui.set_next_item_width(260.0);
+            ui.set_next_item_width(sw);
             let mut pct = c.low_hp_at * 100.0;
             if ui.slider_config("Warn below", 10.0, 60.0).display_format("%.0f%% HP").build(&mut pct) { c.low_hp_at = pct / 100.0; }
         }
@@ -69,9 +83,9 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
             ui.indent();
             ui.checkbox("Stance (posture) bar", &mut c.show_posture);
             ui.checkbox("Damage numbers", &mut c.damage_numbers);
-            ui.set_next_item_width(260.0);
+            ui.set_next_item_width(sw);
             ui.slider_config("Enemy bar range", 10.0, 100.0).display_format("%.0f m").build(&mut c.overlay_range);
-            ui.set_next_item_width(260.0);
+            ui.set_next_item_width(sw);
             ui.slider_config("Boss panel height", 0.3, 0.95).display_format("%.2f").build(&mut c.boss_panel_y);
             ui.unindent();
         }
@@ -101,7 +115,7 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
 }
 
 fn section(ui: &Ui, title: &str) {
-    ui.dummy([0.0, 10.0]);
+    ui.dummy([0.0, 10.0 * super::em(ui)]);
     if !title.is_empty() { super::heading(ui, title); }
 }
 

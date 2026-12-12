@@ -94,11 +94,7 @@ fn shots() {
     let mut ctx = Context::create();
     ctx.set_ini_filename(None);
     crate::overlay::load_font(&mut ctx, &["GARA.TTF", "georgia.ttf"], 21.0);
-    SANS.set([
-        crate::overlay::load_font(&mut ctx, &crate::overlay::SANS, 17.0),
-        crate::overlay::load_font(&mut ctx, &crate::overlay::SANS_SEMI, 17.0),
-        crate::overlay::load_font(&mut ctx, &crate::overlay::SANS_SEMI, 22.0),
-    ]);
+    crate::overlay::load_ui_fonts(&mut ctx);
     crate::overlay::theme(&mut ctx);
     let font = { let t = ctx.fonts().build_rgba32_texture(); (t.data.to_vec(), t.width, t.height) };
     ctx.fonts().tex_id = TextureId::from(1usize);
@@ -109,7 +105,11 @@ fn shots() {
     let pages = [("map", TAB_MAP), ("where", TAB_WHERE), ("bosses", TAB_BOSSES), ("pins", TAB_PINS), ("items", TAB_ITEMS), ("collect", TAB_COLLECT),
         ("quests", TAB_QUESTS), ("npcs", TAB_NPCS), ("endings", TAB_ENDINGS), ("flow", TAB_FLOW), ("choices", TAB_CHOICES), ("storage", TAB_STORAGE),
         ("build", TAB_BUILD), ("tools", TAB_TOOLS), ("mods", TAB_MODS), ("keys", TAB_KEYS)];
-    for (name, id) in pages {
+    let _ = crate::CONFIG.set(std::sync::RwLock::new(crate::config::Config::default()));
+    // Every page at the default text size, then a few at a larger one (the layout must follow).
+    let big = [("npcs_21", TAB_NPCS), ("storage_21", TAB_STORAGE), ("build_21", TAB_BUILD), ("mods_21", TAB_MODS), ("bosses_21", TAB_BOSSES)];
+    for (name, id) in pages.into_iter().chain(big) {
+        if name.ends_with("_21") { crate::CONFIG.get().unwrap().write().unwrap().ui_font_size = 21.0; }
         st.page = id;
         if id == TAB_ITEMS { st.query = "golden seed".into(); } else { st.query.clear(); }
         let mut img = vec![];

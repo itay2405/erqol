@@ -79,6 +79,10 @@ pub struct Config {
     pub low_hp_warning: bool,
     /// HP fraction that counts as low.
     pub low_hp_at: f32,
+    /// Mod manager text size in pixels at 1080p (one of ui::FONT_SIZES).
+    pub ui_font_size: f32,
+    /// Pop-up when you carry a lot of runes you'd lose on death (only while rune loss is on).
+    pub rune_reminder: bool,
 }
 
 impl Default for Config {
@@ -121,6 +125,8 @@ impl Default for Config {
             overlay_show_all: false,
             low_hp_warning: true,
             low_hp_at: 0.3,
+            ui_font_size: 17.0,
+            rune_reminder: true,
         }
     }
 }
