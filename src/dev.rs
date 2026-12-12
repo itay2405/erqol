@@ -156,7 +156,7 @@ pub fn tick() {
                 use crate::hotkeys::*;
                 let tab = match a.get(1).copied().unwrap_or("") {
                     "map" => TAB_MAP, "mods" => TAB_MODS, "npcs" => TAB_NPCS, "endings" => TAB_ENDINGS,
-                    "keys" => TAB_KEYS, "tools" => TAB_TOOLS, "bosses" => TAB_BOSSES, "graces" => TAB_GRACES,
+                    "keys" => TAB_KEYS, "tools" => TAB_TOOLS, "cheats" => TAB_CHEATS, "gib" => TAB_GIB, "giga" => TAB_GIGA, "bosses" => TAB_BOSSES, "graces" => TAB_GRACES,
                     "items" => TAB_ITEMS, "flow" => TAB_FLOW, "choices" => TAB_CHOICES, "pins" => TAB_PINS, "storage" => TAB_STORAGE, "build" => TAB_BUILD, "collect" => TAB_COLLECT, "where" => crate::hotkeys::TAB_WHERE, _ => TAB_QUESTS,
                 };
                 if a[0] == "open" { OPEN_TAB.store(tab, Ordering::Relaxed); }
@@ -206,7 +206,7 @@ pub fn tick() {
                 let key = line.split('=').next().unwrap_or("").trim();
                 let body: String = cur.lines().filter(|l| l.split('=').next().map(str::trim) != Some(key)).map(|l| format!("{l}\n")).collect();
                 let r = match toml::from_str::<crate::config::Config>(&format!("{line}\n{body}")) {
-                    Ok(c) => { crate::set_cfg(c); "ok".to_string() }
+                    Ok(c) => { crate::set_cfg_temp(c); "ok".to_string() }
                     Err(e) => e.to_string(),
                 };
                 out(dev, &format!("{cmd} => {r}"));

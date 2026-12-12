@@ -93,7 +93,7 @@ fn shots() {
     let _ = crate::DIR.set(out.clone()); // keep the view/journal files out of the repo
     let mut ctx = Context::create();
     ctx.set_ini_filename(None);
-    let face = std::env::var("ERQOL_FACE").unwrap_or("Atkinson Hyperlegible".into());
+    let face = std::env::var("ERQOL_FACE").unwrap_or("Inter".into());
     crate::overlay::load_all(&mut ctx, &face, &face);
     crate::overlay::theme(&mut ctx);
     let font = { let t = ctx.fonts().build_rgba32_texture(); (t.data.to_vec(), t.width, t.height) };
@@ -104,7 +104,7 @@ fn shots() {
     st.loaded = true;
     let pages = [("map", TAB_MAP), ("where", TAB_WHERE), ("bosses", TAB_BOSSES), ("pins", TAB_PINS), ("items", TAB_ITEMS), ("collect", TAB_COLLECT),
         ("quests", TAB_QUESTS), ("npcs", TAB_NPCS), ("endings", TAB_ENDINGS), ("flow", TAB_FLOW), ("choices", TAB_CHOICES), ("storage", TAB_STORAGE),
-        ("build", TAB_BUILD), ("tools", TAB_TOOLS), ("mods", TAB_MODS), ("keys", TAB_KEYS)];
+        ("build", TAB_BUILD), ("tools", TAB_TOOLS), ("mods", TAB_MODS), ("keys", TAB_KEYS), ("cheats", TAB_CHEATS), ("gib", TAB_GIB), ("giga", TAB_GIGA)];
     let _ = crate::CONFIG.set(std::sync::RwLock::new(crate::config::Config::default()));
     // Every page at the default text size, then a few at a larger one (the layout must follow).
     let big = [("npcs_21", TAB_NPCS), ("storage_21", TAB_STORAGE), ("build_21", TAB_BUILD), ("mods_21", TAB_MODS), ("bosses_21", TAB_BOSSES)];

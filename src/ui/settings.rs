@@ -16,14 +16,15 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
 
         section(ui, "Reading");
         ui.checkbox("Hide extra details", &mut c.hide_extra);
-        note(ui, "Leaves out what you rarely need: item lore, sell prices, storage limits, and the tracker's extra lines. Effects, stats and warnings always show.");
+        note(ui, "Leaves out what you rarely need: item lore, sell prices and storage limits. Effects, stats and warnings always show.");
         let font_pick = |ui: &Ui, label: &str, id: &str, v: &mut String| {
+            ui.align_text_to_frame_padding();
             ui.text(label);
             ui.same_line_with_pos(120.0 * super::em(ui));
             ui.set_next_item_width(240.0 * super::em(ui));
             if let Some(_c) = ui.begin_combo(id, v.as_str()) {
                 for f in crate::overlay::FACES {
-                    let lbl = if f == crate::overlay::FACES[0] { format!("{f} (easiest to read)") } else if f == "Garamond" { "Garamond (game style)".into() } else { f.to_string() };
+                    let lbl = if f == crate::overlay::FACES[0] { format!("{f} (default)") } else if f == "Garamond" { "Garamond (game style)".into() } else { f.to_string() };
                     if ui.selectable_config(lbl).selected(v == f).build() { *v = f.to_string(); }
                 }
             }
@@ -31,6 +32,7 @@ pub(super) fn mods_tab(ui: &Ui, st: &mut UiState) {
         font_pick(ui, "Menu font", "##uifont", &mut c.ui_font);
         font_pick(ui, "HUD font", "##hudfont", &mut c.hud_font);
         note(ui, "HUD: quest tracker, minimap, compass and enemy bars.");
+        ui.align_text_to_frame_padding();
         ui.text("Text size");
         ui.same_line_with_pos(120.0 * super::em(ui));
         let cur = super::FONT_SIZES.iter().position(|&f| f >= c.ui_font_size).unwrap_or(3);

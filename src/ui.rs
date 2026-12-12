@@ -7,6 +7,7 @@ mod guide;
 pub mod hud;
 pub mod mapview;
 mod settings;
+mod cheats;
 mod storage;
 mod gear;
 mod build;
@@ -38,6 +39,8 @@ pub const FONT_SIZES: [f32; 7] = [14.0, 15.0, 16.0, 17.0, 19.0, 21.0, 24.0];
 thread_local! {
     /// Mod manager fonts per size (body, semibold, title), loaded by the overlay; render thread only.
     pub static FONTS: std::cell::RefCell<Vec<[Option<imgui::FontId>; 3]>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The menu face's size factor (overlay::width_k), set when the fonts load.
+    pub static FONT_K: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
 }
 
 /// The fonts for the size picked in Settings (body, semibold, title).
@@ -48,7 +51,8 @@ pub(crate) fn fonts() -> [Option<imgui::FontId>; 3] {
 }
 
 /// Layout unit: 1.0 at the default 17 px text, so sizes and widths grow with the font.
-pub(crate) fn em(ui: &Ui) -> f32 { ui.current_font_size() / 17.0 }
+/// Layout unit: 1.0 at the 17 px text size (nominal: faces are scaled to Segoe UI widths, see overlay::width_k).
+pub(crate) fn em(ui: &Ui) -> f32 { ui.current_font_size() / (17.0 * FONT_K.with(|k| k.get())) }
 
 /// Text in the semibold font (section headings inside a page).
 pub(crate) fn heading(ui: &Ui, t: &str) {
@@ -143,13 +147,17 @@ pub(crate) const DLC_COL: [f32; 4] = [0.66, 0.6, 0.98, 1.0];
 
 /// Small "DLC" pill drawn at a screen position (after text that was already laid out); returns its width.
 pub(crate) fn dlc_at(ui: &Ui, dl: &imgui::DrawListMut, p: [f32; 2]) -> f32 {
+    // `p` is the top of a text line: the pill is centred on that line, its label in the smallest bold font.
     let e = em(ui);
+    let lh = ui.text_line_height();
+    let small = FONTS.with(|f| f.borrow().first().and_then(|x| x[1]));
+    let _f = small.map(|f| ui.push_font(f));
     let ts = ui.calc_text_size("DLC");
-    let (pw, ph) = (ts[0] + 12.0 * e, ts[1]);
+    let (pw, ph) = ((ts[0] + 10.0 * e).round(), (ts[1] + 1.0 * e).round());
+    let y = (p[1] + (lh - ph) * 0.5).round();
     let c = |a: f32| ImColor32::from_rgba_f32s(DLC_COL[0], DLC_COL[1], DLC_COL[2], a);
-    dl.add_rect(p, [p[0] + pw, p[1] + ph], c(0.15)).filled(true).rounding(ph * 0.5).build();
-    dl.add_rect(p, [p[0] + pw, p[1] + ph], c(0.5)).rounding(ph * 0.5).build();
-    dl.add_text([p[0] + 6.0 * e, p[1]], c(1.0), "DLC");
+    dl.add_rect([p[0], y], [p[0] + pw, y + ph], c(0.16)).filled(true).rounding(4.0 * e).build();
+    dl.add_text([(p[0] + (pw - ts[0]) * 0.5).round(), (y + (ph - ts[1]) * 0.5).round()], c(1.0), "DLC");
     pw
 }
 
@@ -690,8 +698,7 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
             (_, Some(f)) => Some(format!("Needed for {}", f.name)),
             _ => None,
         };
-        let lean = crate::cfg().hide_extra; // the step and where to go; warnings and choices always stay
-        if let Some(c) = caption.filter(|_| !lean) { let mut r = Row::new(0.0, hud::DIM, c, Bullet::None); r.a = 0.85; rows.push(r); }
+        if let Some(c) = caption { let mut r = Row::new(0.0, hud::DIM, c, Bullet::None); r.a = 0.85; rows.push(r); }
         let mut h = Row::new(0.0, hud::GOLD, q.name.clone(), Bullet::None);
         h.right = format!("{}/{}", q.done, q.steps.len());
         h.rule = true;
@@ -710,7 +717,7 @@ fn tracker(ui: &Ui, st: &UiState, d: &UiData, w: f32, s: f32, top: f32, cam: Opt
             }
             _ => {}
         }
-        if let Some((npc, at, pos)) = q.back.as_ref().filter(|_| !lean) {
+        if let Some((npc, at, pos)) = &q.back {
             let already = g.place.as_ref().is_some_and(|(_, p)| pos.is_some_and(|b| b.dist2d(p) < 150.0));
             if !already {
                 let mut r = Row::new(10.0, hud::SKY, format!("Then return to {npc} at {at}"), Bullet::Ring(hud::SKY));
@@ -997,7 +1004,7 @@ pub(crate) fn level_cost(level: u32) -> u32 {
     ((x + 0.1) * l * l + 1.0).floor() as u32
 }
 
-fn group(n: u32) -> String {
+pub(crate) fn group(n: u32) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, ch) in s.chars().enumerate() {
@@ -1105,7 +1112,7 @@ fn world_marker(ui: &Ui, d: &UiData, cam: &Cam, t: &Waypoint, aim: Option<&Aim>,
 /// One sidebar entry: a page, or several related pages shown as segments of one page.
 struct Entry { icon: &'static str, label: &'static str, pages: &'static [(u8, &'static str)] }
 
-fn nav_groups() -> [(&'static str, &'static [Entry]); 3] {
+fn nav_groups() -> [(&'static str, &'static [Entry]); 4] {
     use crate::hotkeys::*;
     [
         ("WORLD", &[
@@ -1122,6 +1129,9 @@ fn nav_groups() -> [(&'static str, &'static [Entry]); 3] {
             Entry { icon: "\u{e7b8}", label: "Magic Storage", pages: &[(TAB_STORAGE, "")] },
             Entry { icon: "\u{e945}", label: "Build", pages: &[(TAB_BUILD, "")] },
             Entry { icon: "\u{e90f}", label: "Tools", pages: &[(TAB_TOOLS, "")] },
+        ]),
+        ("CHEATS", &[
+            Entry { icon: "\u{e734}", label: "Cheats", pages: &[(TAB_CHEATS, "Player"), (TAB_GIB, "Item Gib"), (TAB_GIGA, "Giga Gib")] },
         ]),
     ]
 }
@@ -1145,6 +1155,9 @@ fn page_help(id: u8) -> &'static str {
         TAB_STORAGE => "Everything you carry and everything in the storage chest. Copies of the same item are combined unless they're upgraded or infused differently.",
         TAB_BUILD => "A meta build planned through the whole game: which attribute to level next, what to pick up and where, what to upgrade, and what to use until the build's own gear is in your hands.",
         TAB_TOOLS => "Game menus you can open from anywhere, and the minimap's size.",
+        TAB_CHEATS => "Toggles that change how the game plays, and runes. They use the game's own debug switches and are meant for offline play.",
+        TAB_GIB => "Add any item to your inventory: search, pick quantity, upgrade level and affinity. Double-click a row to add one.",
+        TAB_GIGA => "Add every item of a kind at once, like the Giga Gib in community cheat tables.",
         TAB_MODS => "Every feature can be switched on or off live.",
         TAB_KEYS => "Click Change, then press the new key (Esc cancels). Avoid keys the game uses (WASD, E, Q, R, F, M, G...).",
         _ => "",
@@ -1240,11 +1253,17 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                         ui.dummy([0.0, 2.0 * e]);
                         if ui.small_button("Clear search") { st.query.clear(); }
                     }
+                    // Row height: 32 at 17 px text, smaller when the groups wouldn't fit the window's height.
+                    let rows = nav_groups().iter().map(|g| g.1.len()).sum::<usize>() as f32 + 1.0;
+                    let fixed = nav_groups().len() as f32 * (12.0 * e + ui.text_line_height()) + 24.0 * e;
+                    let ih = (32.0 * e).min(((ui.content_region_avail()[1] - fixed) / rows).max(22.0 * e)).floor();
+                    let gap = if ih < 32.0 * e { 4.0 * e } else { 10.0 * e };
                     let item = |ui: &Ui, st: &mut UiState, en: &Entry| {
                         let on = en.pages.iter().any(|p| p.0 == st.page);
                         let n: Option<usize> = if searching { en.pages.iter().filter_map(|p| hits(p.0)).reduce(|a, b| a + b) } else { None };
+                        // Cheats show how many are on, so none stays on by accident.
+                        let n = n.or_else(|| (en.pages[0].0 == crate::hotkeys::TAB_CHEATS).then(|| crate::cheats::active(&crate::cfg())).filter(|k| *k > 0));
                         let p = ui.cursor_screen_pos();
-                        let ih = 32.0 * e;
                         let iw = ui.content_region_avail()[0];
                         if ui.invisible_button(format!("##nav{}", en.pages[0].0), [iw, ih]) && !on { st.page = en.pages[0].0; }
                         let hov = ui.is_item_hovered();
@@ -1266,13 +1285,13 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                         }
                     };
                     for (g, entries) in nav_groups() {
-                        ui.dummy([0.0, 10.0 * e]);
+                        ui.dummy([0.0, gap]);
                         ui.set_cursor_pos([ui.cursor_pos()[0] + 14.0 * e, ui.cursor_pos()[1]]);
                         { let _f = fonts[1].map(|f| ui.push_font(f)); let _s = ui.push_style_var(V::Alpha(0.9)); ui.text_colored([0.56, 0.56, 0.6, 1.0], g); }
                         ui.dummy([0.0, 2.0 * e]);
                         for en in entries { item(ui, st, en); }
                     }
-                    let bottom = ui.window_content_region_max()[1] - 32.0 * e;
+                    let bottom = ui.window_content_region_max()[1] - ih;
                     if ui.cursor_pos()[1] < bottom { ui.set_cursor_pos([ui.cursor_pos()[0], bottom]); }
                     item(ui, st, &SETTINGS);
                 });
@@ -1348,6 +1367,9 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                     TAB_CHOICES => choices_tab(ui, st, d),
                     TAB_PINS => pins_tab(ui, st, d, &pins),
                     TAB_TOOLS => tools_tab(ui, st, d),
+                    crate::hotkeys::TAB_CHEATS => cheats::player(ui, d),
+                    crate::hotkeys::TAB_GIB => cheats::item_gib(ui),
+                    crate::hotkeys::TAB_GIGA => cheats::giga_gib(ui),
                     TAB_MODS => settings::mods_tab(ui, st),
                     _ => settings::keys_tab(ui, st),
                 }
@@ -1418,14 +1440,14 @@ fn npcs_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
     let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP | imgui::TableFlags::BORDERS_INNER_H;
     if let Some(_t) = ui.begin_table_with_flags("npcs", 4, flags) {
         ui.table_setup_scroll_freeze(0, 1);
-        head(ui, &[("Character", 0.4), ("Status", 150.0), ("Next", 0.6), ("", 180.0)]);
+        head(ui, &[("Character", 0.36), ("Status", 140.0), ("Next", 0.64), ("", 200.0)]);
         for (i, q) in list.iter().enumerate() {
             let _id = ui.push_id_usize(i);
             let (stxt, scol) = status_of(q);
             let is_t = tracked.contains(&q.id);
             ui.table_next_row();
             ui.table_next_column();
-            ui.text_colored(if is_t { GOLD } else { TEXT }, format!("{}{}", if is_t { "\u{25c6} " } else { "" }, q.name));
+            { let _w = ui.push_text_wrap_pos_with_pos(0.0); ui.text_colored(if is_t { GOLD } else { TEXT }, format!("{}{}", if is_t { "\u{25c6} " } else { "" }, q.name)); }
             ui.table_next_column();
             badge(ui, &format!("{stxt}  {}/{}", q.done, q.steps.len()), scol);
             ui.table_next_column();
@@ -1453,7 +1475,7 @@ fn npcs_tab(ui: &Ui, st: &mut UiState, d: &UiData, list: &[&QuestView]) {
             }
         }
     }
-    if list.is_empty() { ui.text_disabled("No matching characters."); }
+    if list.is_empty() { empty(ui, "\u{e721}", "No matching characters"); }
     match act {
         Some((0, id, _)) => st.toggle_track(&id),
         Some((1, id, _)) => { st.selected_quest = Some(id); st.page = crate::hotkeys::TAB_QUESTS; }
@@ -1725,7 +1747,8 @@ fn pins_tab(ui: &Ui, st: &mut UiState, d: &UiData, pins: &[Pin]) {
     let mut remove = None;
     let mut rename = None;
     let flags = imgui::TableFlags::ROW_BG | imgui::TableFlags::SCROLL_Y | imgui::TableFlags::SIZING_STRETCH_PROP;
-    if let Some(_t) = ui.begin_table_with_flags("pins", 3, flags) {
+    if pins.is_empty() { empty(ui, "\u{e7c1}", "No pins yet: stand somewhere and pin it"); }
+    else if let Some(_t) = ui.begin_table_with_flags("pins", 3, flags) {
         head(ui, &[("Pin", 0.6), ("Distance", 0.15), ("", 130.0)]);
         for (i, pin) in pins.iter().enumerate() {
             if !matches(&st.query, &[&pin.name]) { continue; }
@@ -1752,7 +1775,6 @@ fn pins_tab(ui: &Ui, st: &mut UiState, d: &UiData, pins: &[Pin]) {
             if ui.small_button("Delete") { remove = Some(i); }
         }
     }
-    if pins.is_empty() { ui.text_disabled("No pins yet."); }
     if let Some(i) = remove { st.me().pins.remove(i); st.save(); }
     if let Some((i, t)) = rename.filter(|r| !r.1.trim().is_empty()) {
         if let Some(p) = st.me().pins.get_mut(i) { p.name = t.trim().to_string(); }

@@ -8,6 +8,7 @@ mod features;
 mod fmg;
 mod hotkeys;
 mod items;
+mod cheats;
 mod equip;
 mod maptiles;
 mod talk;
@@ -39,8 +40,12 @@ static CONFIG: OnceLock<std::sync::RwLock<Config>> = OnceLock::new();
 pub fn cfg() -> Config { CONFIG.get().map(|c| c.read().unwrap().clone()).unwrap_or_default() }
 /// Replace the settings, save erqol.toml and apply what can change live.
 pub fn set_cfg(c: Config) {
-    if let Some(l) = CONFIG.get() { *l.write().unwrap() = c.clone(); }
     if let Some(d) = DIR.get() { c.save(d); }
+    set_cfg_temp(c);
+}
+/// Apply settings for this run only, not saved (the dev harness: tests must not change the player's config).
+pub fn set_cfg_temp(c: Config) {
+    if let Some(l) = CONFIG.get() { *l.write().unwrap() = c.clone(); }
     features::sync(&c);
 }
 /// Folder holding erqol.dll (config, logs, saved journal).
@@ -121,6 +126,7 @@ pub unsafe extern "system" fn DllMain(hmodule: HMODULE, reason: u32, _: *mut ())
                     cursor::release();
                     dev::tick();
                     equip::tick();
+                    cheats::tick(&cfg);
                 })
             },
             CSTaskGroupIndex::FrameBegin,

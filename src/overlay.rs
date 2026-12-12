@@ -66,9 +66,12 @@ pub fn project(cam: &Cam, p: [f32; 3], w: f32, h: f32) -> Option<[f32; 2]> {
     Some([(nx + 1.0) * 0.5 * w, (1.0 - ny) * 0.5 * h])
 }
 
-/// Typefaces offered in Settings. Atkinson Hyperlegible (Braille Institute, SIL OFL, fonts/OFL.txt) is
-/// built in and the default: made for legibility. The rest are Windows fonts; a missing one falls back to it.
-pub(crate) const FACES: [&str; 6] = ["Atkinson Hyperlegible", "Segoe UI", "Verdana", "Calibri", "Tahoma", "Garamond"];
+/// Typefaces offered in Settings. Built in (SIL OFL, see fonts/): Inter, the default (drawn for screens,
+/// clear at small sizes, plain zero), and Atkinson Hyperlegible (Braille Institute; slashed zero, very
+/// distinct letters). The rest are Windows fonts; a missing one falls back to Inter.
+pub(crate) const FACES: [&str; 7] = ["Inter", "Atkinson Hyperlegible", "Segoe UI", "Verdana", "Calibri", "Tahoma", "Garamond"];
+const INTER: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
+const INTER_BOLD: &[u8] = include_bytes!("../fonts/Inter-SemiBold.ttf");
 const ATKINSON: &[u8] = include_bytes!("../fonts/AtkinsonHyperlegible-Regular.ttf");
 const ATKINSON_BOLD: &[u8] = include_bytes!("../fonts/AtkinsonHyperlegible-Bold.ttf");
 
@@ -84,9 +87,26 @@ fn face(name: &str, bold: bool) -> &'static [u8] {
         ("Tahoma", true) => &["tahomabd.ttf"],
         ("Garamond", false) => &["GARA.TTF", "pala.ttf", "georgia.ttf"],
         ("Garamond", true) => &["GARABD.TTF", "palab.ttf", "georgiab.ttf"],
+        ("Atkinson Hyperlegible", _) => return if bold { ATKINSON_BOLD } else { ATKINSON },
         _ => &[],
     };
-    files.iter().find_map(|f| read_font(f)).unwrap_or(if bold { ATKINSON_BOLD } else { ATKINSON })
+    files.iter().find_map(|f| read_font(f)).unwrap_or(if bold { INTER_BOLD } else { INTER })
+}
+
+/// Size factor that gives each face the text width Segoe UI has at the nominal size, so every layout
+/// (column widths, wrapping) holds whichever font is picked. Measured on a sample sentence, per face and weight.
+fn width_k(name: &str, bold: bool) -> f32 {
+    match (name, bold) {
+        ("Segoe UI", _) => 1.0,
+        ("Verdana", false) => 0.80,
+        ("Verdana", true) => 0.74,
+        ("Calibri", _) => 0.82,
+        ("Tahoma", _) => 0.90,
+        ("Garamond", _) => 0.94,
+        ("Atkinson Hyperlegible", false) => 0.94,
+        ("Atkinson Hyperlegible", true) => 0.90,
+        _ => 0.85, // Inter
+    }
 }
 
 static SYMBOLS: [u32; 9] = [0x2190, 0x21FF, 0x2500, 0x25FF, 0x2600, 0x26FF, 0x2700, 0x27BF, 0];
@@ -123,13 +143,15 @@ fn load(ctx: &mut Context, data: &[u8], size: f32, icons: bool) -> Option<FontId
 /// Every font: HUD first (imgui's default: tracker, minimap, journal), then the mod manager at every
 /// text size (so the size setting switches instantly). Returns the HUD's small and big fonts.
 pub(crate) fn load_all(ctx: &mut Context, ui_face: &str, hud_face: &str) -> (Option<FontId>, Option<FontId>) {
-    // Sans faces read larger than Garamond at the same pixel size.
-    let k: f32 = if hud_face == "Garamond" { 1.0 } else { 0.9 };
-    load(ctx, face(hud_face, false), (21.0 * k).round(), false);
-    let small = load(ctx, face(hud_face, false), (17.0 * k).round(), false);
-    let big = load(ctx, face(hud_face, true), (32.0 * k).round(), false);
-    let v = crate::ui::FONT_SIZES.iter().map(|&px| [load(ctx, face(ui_face, false), px, true), load(ctx, face(ui_face, true), px, true), load(ctx, face(ui_face, true), (px * 1.35).round(), true)]).collect();
+    // The HUD was laid out for Garamond: keep its widths.
+    let hud = |px: f32, bold: bool| (px * width_k(hud_face, bold) / width_k("Garamond", bold)).round();
+    load(ctx, face(hud_face, false), hud(21.0, false), false);
+    let small = load(ctx, face(hud_face, false), hud(17.0, false), false);
+    let big = load(ctx, face(hud_face, true), hud(32.0, true), false);
+    let ui = |px: f32, bold: bool| (px * width_k(ui_face, bold)).round();
+    let v = crate::ui::FONT_SIZES.iter().map(|&px| [load(ctx, face(ui_face, false), ui(px, false), true), load(ctx, face(ui_face, true), ui(px, true), true), load(ctx, face(ui_face, true), ui(px * 1.35, true), true)]).collect();
     crate::ui::FONTS.with(|f| *f.borrow_mut() = v);
+    crate::ui::FONT_K.with(|k| k.set(width_k(ui_face, false)));
     (small, big)
 }
 

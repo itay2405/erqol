@@ -436,7 +436,7 @@ requires = "main_stormveil"
 [[quest.step]]
 text = "Go to the Roundtable Hold and talk to Enia (the Two Fingers' audience)"
 at = "grace:Table of Lost Grace"
-done = "flag:400030"
+done = "flag:400030 | talk:1020011"
 [[quest.step]]
 text = "Varré moves to the Rose Church (Liurnia). Read his message at his first spot by The First Step (missable), then talk to him there"
 done = "flag:400030"

@@ -83,8 +83,20 @@ pub struct Config {
     pub ui_font_size: f32,
     /// Pop-up when you carry a lot of runes you'd lose on death (only while rune loss is on).
     pub rune_reminder: bool,
-    /// Hide details most players never need (item lore, sell prices, extra tracker lines).
+    /// Hide details most players never need (item lore, sell prices, storage limits).
     pub hide_extra: bool,
+    /// Cheats (offline): no death, one-hit kills, no stamina / FP / item / arrow use, enemies ignore you,
+    /// frozen enemies, free shops, no stat requirements.
+    pub cheat_no_death: bool,
+    pub cheat_one_hit: bool,
+    pub cheat_stamina: bool,
+    pub cheat_fp: bool,
+    pub cheat_items: bool,
+    pub cheat_arrows: bool,
+    pub cheat_hidden: bool,
+    pub cheat_freeze: bool,
+    pub cheat_free_shops: bool,
+    pub cheat_no_reqs: bool,
     /// Hide the quest tracker in boss arenas (near a boss you haven't beaten).
     pub tracker_hide_boss: bool,
     /// Typeface of the mod manager (one of overlay::FACES).
@@ -136,9 +148,19 @@ impl Default for Config {
             ui_font_size: 17.0,
             rune_reminder: true,
             hide_extra: true,
+            cheat_no_death: false,
+            cheat_one_hit: false,
+            cheat_stamina: false,
+            cheat_fp: false,
+            cheat_items: false,
+            cheat_arrows: false,
+            cheat_hidden: false,
+            cheat_freeze: false,
+            cheat_free_shops: false,
+            cheat_no_reqs: false,
             tracker_hide_boss: true,
-            ui_font: "Atkinson Hyperlegible".into(),
-            hud_font: "Atkinson Hyperlegible".into(),
+            ui_font: "Inter".into(),
+            hud_font: "Inter".into(),
         }
     }
 }

@@ -48,7 +48,7 @@ straight from launch into your save · automatic save backups · and many small 
 | **Save backups** | Each launch copies your save into `erqol\save_backups\` and keeps the newest 10. |
 
 ### Journal & mod manager (`F6`)
-Ten pages in an icon sidebar grouped as World, Story and Character, with Settings at the bottom; related pages share one entry and switch with tabs at the top (Places: bosses, graces, pins; Quests: quests, characters, endings). Lists and their details sit side by side with a thin divider. Each page explains itself behind the **ⓘ** next to its title instead of paragraphs of text. Drag the header to move the window. Settings → Reading: **text size** (14–24 px, the layout follows it), the **font** for the menu and for the HUD (default Atkinson Hyperlegible, made for easy reading; also Segoe UI, Verdana, Calibri, Tahoma or the game-style Garamond; they switch live), and **Hide extra details** (on by default: item lore, sell prices and the tracker's extra lines stay hidden; effects, stats and warnings always show). Keyboard: `Tab` / arrows move between controls, `Enter` activates, `Esc` closes. `F6` reopens the page you used last, even after a restart. The search box at the top of the sidebar (`Ctrl+F`) filters every page and shows the number of matches next to each page.
+Ten pages in an icon sidebar grouped as World, Story and Character, with Settings at the bottom; related pages share one entry and switch with tabs at the top (Places: bosses, graces, pins; Quests: quests, characters, endings). Lists and their details sit side by side with a thin divider. Each page explains itself behind the **ⓘ** next to its title instead of paragraphs of text. Drag the header to move the window. Settings → Reading: **text size** (14–24 px, the layout follows it), the **font** for the menu and for the HUD (default Inter, drawn for screens and clear at small sizes; also Atkinson Hyperlegible, Segoe UI, Verdana, Calibri, Tahoma or the game-style Garamond; they switch live), and **Hide extra details** (on by default: item lore, sell prices and storage limits stay hidden; effects, stats and warnings always show). Keyboard: `Tab` / arrows move between controls, `Enter` activates, `Esc` closes. `F6` reopens the page you used last, even after a restart. The search box at the top of the sidebar (`Ctrl+F`) filters every page and shows the number of matches next to each page.
 
 | | |
 |---|---|
@@ -184,8 +184,8 @@ Every option is in **F6 → Mods**. Changes apply live and are saved to `erqol.t
 | `minimap`, `quest_tracker`, `nav_compass`, `auto_follow`, `show_level_cost` | `true` | |
 | `rune_reminder` | `true` | "Runes at risk" under the minimap when you carry two level-ups' worth (only with `no_rune_loss` off) |
 | `ui_font_size` | `17.0` | Text size in the mod manager (14–24) |
-| `ui_font`, `hud_font` | `"Atkinson Hyperlegible"` | Menu and HUD typeface: `Atkinson Hyperlegible`, `Segoe UI`, `Verdana`, `Calibri`, `Tahoma`, `Garamond` |
-| `hide_extra` | `true` | Hide item lore, sell prices, storage limits and the tracker's extra lines |
+| `ui_font`, `hud_font` | `"Inter"` | Menu and HUD typeface: `Inter`, `Atkinson Hyperlegible`, `Segoe UI`, `Verdana`, `Calibri`, `Tahoma`, `Garamond` (each is scaled to the same text width, so layouts hold) |
+| `hide_extra` | `true` | Hide item lore, sell prices and storage limits |
 | `tracker_hide_boss` | `true` | Hide the quest tracker in boss arenas |
 | `minimap_range` / `minimap_size` | `200.0` / `170.0` | |
 | `journal_key`, `manager_key`, `map_key`, `minimap_key`, `overlay_toggle_key`, `pause_key` | `F5` `F6` `F10` `F7` `F8` `F9` | |
@@ -232,7 +232,7 @@ erqol is built so a game patch can't crash your game:
 
 ## 🔤 Font
 
-The built-in font is [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/) by the Braille Institute, under the SIL Open Font License (`fonts/OFL.txt`).
+Two fonts are built in, both under the SIL Open Font License: [Inter](https://rsms.me/inter/) by Rasmus Andersson (the default; `fonts/Inter-OFL.txt`) and [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/) by the Braille Institute (`fonts/Atkinson-OFL.txt`).
 
 ## 🔨 Building from source
 
