@@ -240,6 +240,10 @@ pub struct UiState {
     char_name: String,
     pin_name: String,
     focus_search: bool,
+    /// The search box had keyboard focus last frame.
+    search_active: bool,
+    /// Bumped to drop the search box's focus (a new ID), so text set from outside shows.
+    search_gen: u32,
     was_open: bool,
     view: View,
     /// 0 in progress, 1 not started, 2 completed, 3 all.
@@ -1166,7 +1170,7 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
     win.build(|| {
             drop(_pad);
             let wpos = ui.window_pos();
-            if let Some(q) = DEV_QUERY.lock().unwrap().take() { st.query = q; }
+            if let Some(q) = DEV_QUERY.lock().unwrap().take() { st.search_gen += 1; st.query = q; }
             if ui.io().key_ctrl && ui.is_key_pressed(imgui::Key::F) { st.focus_search = true; }
             let searching = !st.query.trim().is_empty();
             let q = st.query.clone();
@@ -1222,7 +1226,8 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
                         ui.set_next_item_width(-1.0);
                         if st.focus_search { ui.set_keyboard_focus_here(); st.focus_search = false; }
                         let sp = ui.cursor_screen_pos();
-                        ui.input_text("##search", &mut st.query).hint("Search").build();
+                        ui.input_text(format!("##search{}", st.search_gen), &mut st.query).hint("Search").build();
+                        st.search_active = ui.is_item_active();
                         let dl = ui.get_window_draw_list();
                         dl.add_text([sp[0] + 10.0 * e, sp[1] + 6.0 * e], ImColor32::from_rgba(140, 140, 150, 255), "\u{e721}");
                         if !searching {
@@ -1349,7 +1354,7 @@ fn journal(ui: &Ui, st: &mut UiState, d: &UiData, w: f32, h: f32, cam: Option<&C
             });
         });
     // Esc closes the manager, unless it's closing a popup or leaving a text field first.
-    if ui.is_key_pressed(imgui::Key::Escape) && !ui.is_any_item_active() && !unsafe { imgui::sys::igIsPopupOpen(c"".as_ptr(), imgui::sys::ImGuiPopupFlags_AnyPopupId as i32) } { open = false; }
+    if ui.is_key_pressed(imgui::Key::Escape) && (!ui.is_any_item_active() || (st.search_active && st.query.is_empty())) && !unsafe { imgui::sys::igIsPopupOpen(c"".as_ptr(), imgui::sys::ImGuiPopupFlags_AnyPopupId as i32) } { open = false; }
     if !open { crate::hotkeys::set_journal(false); }
     if st.page != st.view.page { st.view.page = st.page; st.save_view(); }
 }
